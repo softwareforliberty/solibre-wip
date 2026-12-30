@@ -54,7 +54,7 @@ struct Doc {
   }
 
   std::function<UndoResult()> Restorer(const std::string &name, int old) {
-    return [this, name, old]() {
+    return [this, name, old] {
       const int now = value;
       [[maybe_unused]] const auto again =
           stack->Register(name, Restorer(name, now));

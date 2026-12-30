@@ -171,10 +171,8 @@ std::optional<ResizeState::Millis> WorkerState::ResizeDeadline() const {
 }
 
 bool WorkerState::IsCurrent(const Buffer &buffer, const Open &window) const {
-  return buffer.width ==
-             static_cast<std::uint32_t>(DevicePixels(window.width, scale_)) &&
-         buffer.height ==
-             static_cast<std::uint32_t>(DevicePixels(window.height, scale_));
+  return std::cmp_equal(buffer.width, DevicePixels(window.width, scale_)) &&
+         std::cmp_equal(buffer.height, DevicePixels(window.height, scale_));
 }
 
 void WorkerState::OnResized(const worker::Resized &resized) {
@@ -216,7 +214,7 @@ std::optional<std::string> WorkerState::CheckKind(
   const auto open = std::ranges::count_if(windows_, [&](const auto &entry) {
     return entry.second.kind == window.kind && !entry.second.removed;
   });
-  if (static_cast<std::size_t>(open) >= most) {
+  if (std::cmp_greater_equal(open, most)) {
     return "window " + Number(window.window) +
            " is more desktop windows of its kind than the most";
   }

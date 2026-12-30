@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <iterator>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "frame.h"
@@ -65,12 +66,12 @@ std::optional<NodeId> StepFocus(const ResolvedFrame &frame,
     return std::nullopt;
   }
   if (at && forward) {
-    const auto next = std::upper_bound(places.begin(), places.end(), *at);
+    const auto next = std::ranges::upper_bound(places, *at);
     if (next != places.end()) {
       return frame.nodes.at(*next).id;
     }
   } else if (at) {
-    const auto before = std::lower_bound(places.begin(), places.end(), *at);
+    const auto before = std::ranges::lower_bound(places, *at);
     if (before != places.begin()) {
       return frame.nodes.at(*std::prev(before)).id;
     }
@@ -83,7 +84,7 @@ std::optional<NodeId> StepFocus(const ResolvedFrame &frame,
 bool Focusable(const ResolvedNode &node) {
   // A control inside a box with a focus stop is Tab's only as that stop.
   const bool other_stop =
-      node.tab_stop >= 0 && static_cast<NodeId>(node.tab_stop) != node.id;
+      node.tab_stop >= 0 && std::cmp_not_equal(node.tab_stop, node.id);
   return TakesFocus(node) && !node.hidden && !other_stop;
 }
 

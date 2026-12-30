@@ -17,11 +17,14 @@
 namespace solibre::display {
 
 // The codecs' four types live in the service kit; the display names them
-// here.
+// here. As aliases they are this header's own, which include-cleaner takes
+// as provided by it; a using-declaration's names it would not.
+// NOLINTBEGIN(readability-redundant-qualified-alias)
 using DecodeError = kit::codec::DecodeError;
 using EncodeError = kit::codec::EncodeError;
 using Incoming = kit::codec::Incoming;
 using Outgoing = kit::codec::Outgoing;
+// NOLINTEND(readability-redundant-qualified-alias)
 
 /// The most descriptors one packet carries.
 inline constexpr std::size_t kMaxDescriptors = 5;

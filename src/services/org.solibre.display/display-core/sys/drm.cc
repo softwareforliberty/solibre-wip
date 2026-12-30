@@ -53,6 +53,9 @@ template <typename Request>
 using IoctlRequest = decltype(RequestTypeOf(&::ioctl));
 
 /// `ioctl`, taken up again after a signal, as libdrm's `drmIoctl` does.
+// The kernel writes its answer through `argument`, which the lint cannot see
+// through ioctl's variadic declaration.
+// NOLINTNEXTLINE(misc-const-correctness)
 int Ioctl(int fd, unsigned request, void *argument) {
   const auto number = static_cast<IoctlRequest>(request);
   int result = ::ioctl(fd, number, argument);

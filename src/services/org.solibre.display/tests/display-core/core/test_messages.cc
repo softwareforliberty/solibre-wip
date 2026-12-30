@@ -13,33 +13,33 @@
 
 namespace {
 
-using solibre::display::CannotReachHelperMessage;
-using solibre::display::EscapedText;
-using solibre::display::KeepsFailingMessage;
-using solibre::display::NoAppOpensMessage;
-using solibre::display::WorkerEndedMessage;
-using EndedHow = solibre::display::protocol::processes::EndedHow;
 using solibre::display::AppNotRespondingMessage;
 using solibre::display::AppRespondingMessage;
 using solibre::display::CannotKeepVariantMessage;
+using solibre::display::CannotReachHelperMessage;
 using solibre::display::CannotSetModeMessage;
 using solibre::display::CannotStartDesktopMessage;
 using solibre::display::CannotStartFoundAppMessage;
 using solibre::display::CannotStartTestClientMessage;
 using solibre::display::CannotStartWorkerMessage;
 using solibre::display::DesktopKeepsFailingMessage;
+using solibre::display::EscapedText;
 using solibre::display::FatalMessage;
 using solibre::display::FileProblemMessage;
 using solibre::display::FileReadMessage;
 using solibre::display::FontMessage;
 using solibre::display::HelperProblemMessage;
+using solibre::display::KeepsFailingMessage;
 using solibre::display::KeymapFallbackMessage;
 using solibre::display::LostHelperMessage;
+using solibre::display::NoAppOpensMessage;
 using solibre::display::NoScreenMessage;
 using solibre::display::UnknownStartupAppMessage;
+using solibre::display::WorkerEndedMessage;
 using solibre::display::WorkerMissedDeadlinesMessage;
 using solibre::display::WorkerNotRespondingMessage;
 using solibre::display::WorkerProblemMessage;
+using solibre::display::protocol::processes::EndedHow;
 
 void TestTheMessagesWithNoReason() {
   CHECK(LostHelperMessage("device") == "display-core: lost the device helper");

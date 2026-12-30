@@ -32,7 +32,7 @@ class SOLIBRE_APP_FRAMEWORK_EXPORT RecentStore {
 /// id, an id holding `/` or starting with `.`, or the system names no valid
 /// edition, one that holds the list in memory for the run.
 [[nodiscard]] SOLIBRE_APP_FRAMEWORK_EXPORT std::unique_ptr<RecentStore>
-MakeRecentStore(toolkit::Application &application);
+MakeRecentStore(const toolkit::Application &application);
 
 }  // namespace solibre::appframework
 

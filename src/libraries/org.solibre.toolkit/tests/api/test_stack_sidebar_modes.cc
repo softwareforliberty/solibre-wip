@@ -450,8 +450,8 @@ void TestTheTooltipOfAnIconIsShownBesideTheStrip() {
   const Sent sent(harness);
   const std::uint32_t icon = sent.Tip("Beta");
   const std::uint32_t sidebar = sent.ParentOf(sent.ParentOf(icon));
-  Expect(LastFor<app::SetTooltip>(harness.Platform(), icon).beside ==
-         static_cast<std::int32_t>(sidebar));
+  Expect(std::cmp_equal(
+      LastFor<app::SetTooltip>(harness.Platform(), icon).beside, sidebar));
 }
 
 // Covers: R17: a click on a page row's icon of the strip selects it and shows
@@ -478,11 +478,10 @@ void TestAClickOnAParentsIconOpensAPopUpOfItsChildrenBesideTheStrip() {
                  return;
                }
                const auto &items = opens.front().items;
-               Expect(opens.front().anchor ==
-                      static_cast<std::int32_t>(probe.Tip("Beta")));
-               Expect(opens.front().beside ==
-                      static_cast<std::int32_t>(
-                          probe.ParentOf(probe.ParentOf(probe.Tip("Beta")))));
+               Expect(std::cmp_equal(opens.front().anchor, probe.Tip("Beta")));
+               Expect(std::cmp_equal(
+                   opens.front().beside,
+                   probe.ParentOf(probe.ParentOf(probe.Tip("Beta")))));
                Expect(items.size() == 3);
                if (items.size() != 3) {
                  return;

@@ -188,7 +188,7 @@ void SheetWindow::WatchGrid() {
   // Runs `call` on the session while this window lives.
   const auto on_event = [link](auto call) {
     return [link, call](auto &&...arguments) {
-      if (SheetWindow *const self = link->window) {
+      if (const SheetWindow *const self = link->window) {
         call(*self->session_, arguments...);
       }
     };
@@ -324,7 +324,7 @@ void SheetWindow::Settled(bool ok) {
 void SheetWindow::RequestPost() {
   const std::shared_ptr<Link> link = link_;
   application_->Post([link] {
-    if (SheetWindow *const self = link->window) {
+    if (const SheetWindow *const self = link->window) {
       self->session_->OnPost();
     }
   });

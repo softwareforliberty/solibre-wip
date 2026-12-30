@@ -157,7 +157,7 @@ namespace {
 // worker holds to (toolkit-showcase R23); none for a checkbox.
 std::vector<NodeState *> OthersInGroup(const NodeState &option) {
   namespace scene = display::scene;
-  NodeState *parent = option.Parent();
+  const NodeState *parent = option.Parent();
   std::vector<NodeState *> others;
   if (parent == nullptr || option.Props().choice_shape !=
                                display::protocol::app::ChoiceShape::kRadio) {
@@ -261,7 +261,7 @@ namespace {
 // What the grid's input makes of `key`, which came with the focus on
 // `focused`, the grid itself or its open field: nothing when it takes none.
 std::optional<display::GridEffects> GridKeyEffects(
-    NodeState &grid, const NodeState &focused,
+    const NodeState &grid, const NodeState &focused,
     const display::protocol::app::Key &key) {
   if (&grid != &focused) {
     return grid.OpenField() == &focused
@@ -368,15 +368,15 @@ void Dispatch::On(const display::protocol::app::AreaSet &set) {
       FindWindow(set.window) != nullptr) {
     text_->AreaSet(FieldKey{set.window, set.node}, set.serial);
   }
-  if (NodeState *node = FindNode(set.window, set.node)) {
-    // The copy has the text before the app hears it holds it; and a set that
-    // waits behind this one is the text last given, which is not yet held.
-    if (node->AnswerArea(std::nullopt, set.serial) &&
-        !node->Area()->HasUnsent()) {
-      // The caret went to the end of the text, which the app hears.
-      node->Events()->AreaCaret(node->Area()->Report());
-      node->Events()->AreaHeld();
-    }
+  if (NodeState *node = FindNode(set.window, set.node);
+      node && (node->AnswerArea(std::nullopt, set.serial) &&
+               !node->Area()->HasUnsent()))
+  // The copy has the text before the app hears it holds it; and a set that
+  // waits behind this one is the text last given, which is not yet held.
+  {
+    // The caret went to the end of the text, which the app hears.
+    node->Events()->AreaCaret(node->Area()->Report());
+    node->Events()->AreaHeld();
   }
 }
 
@@ -402,7 +402,7 @@ namespace {
 // What the grid's input makes of a press that came on `node`, the grid or its
 // bar or open edit's field: nothing for a press outside the grid.
 std::optional<display::GridEffects> PressEffects(
-    NodeState &grid, const NodeState &node,
+    const NodeState &grid, const NodeState &node,
     const display::protocol::app::GridPointer &pointer) {
   GridInput &input = *grid.Input();
   if (&grid != &node) {

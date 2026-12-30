@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -50,7 +51,8 @@ class Reference {
     return index < bytes_.size() ? static_cast<std::uint8_t>(bytes_[index]) : 0;
   }
   [[nodiscard]] bool In(std::size_t index, int low, int high) const {
-    return index < bytes_.size() && At(index) >= low && At(index) <= high;
+    return index < bytes_.size() && std::cmp_greater_equal(At(index), low) &&
+           std::cmp_less_equal(At(index), high);
   }
   [[nodiscard]] bool Continues(std::size_t from, std::size_t count) const {
     for (std::size_t i = 0; i < count; ++i) {

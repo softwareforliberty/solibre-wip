@@ -263,7 +263,7 @@ class FakeShaper : public TextShaper {
       run.advance += advance * scale_;
     }
     if (direction == Direction::kRightToLeft) {
-      std::reverse(run.glyphs.begin(), run.glyphs.end());
+      std::ranges::reverse(run.glyphs);
     }
     return run;
   }

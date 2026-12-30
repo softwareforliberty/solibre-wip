@@ -42,10 +42,9 @@ std::vector<std::uint32_t> SampleFrames(
     const solibre::toolkit::testing::Loopback &loop) {
   std::vector<std::uint32_t> frames;
   for (const auto &message : loop.Sent()) {
-    if (const auto *set = std::get_if<app::SetBox>(&message)) {
-      if (set->item.height == kSampleHeight) {
-        frames.push_back(set->node);
-      }
+    if (const auto *set = std::get_if<app::SetBox>(&message);
+        set && (set->item.height == kSampleHeight)) {
+      frames.push_back(set->node);
     }
   }
   return frames;

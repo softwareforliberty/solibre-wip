@@ -73,7 +73,8 @@ bool OptionsFit(const std::vector<std::string> &texts) {
 
 // Gives the choice node `choice` the text widget `text` as its one child,
 // styled as a choice's text. Built outside a window, this breaks no rule.
-void AdoptText(detail::WidgetNode &choice, Label &text, const std::string &of) {
+void AdoptText(detail::WidgetNode &choice, const Label &text,
+               const std::string &of) {
   [[maybe_unused]] const auto styled = detail::edit::Restyle(
       detail::Parts::Node(text).State(), detail::ChoiceTextLook(of));
   [[maybe_unused]] const auto joined =

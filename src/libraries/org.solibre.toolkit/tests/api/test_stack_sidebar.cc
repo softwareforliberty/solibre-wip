@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -376,8 +377,9 @@ void TestTheFooterKeysMoveTheFocusAmongItsRowsAndTheTabStopFollows() {
     }
     return std::uint32_t{0};
   }();
-  Expect(LastFor<app::SetBox>(harness.Platform(), column).focus_stop ==
-         static_cast<std::int32_t>(nodes.at("About")));
+  Expect(std::cmp_equal(
+      LastFor<app::SetBox>(harness.Platform(), column).focus_stop,
+      nodes.at("About")));
 }
 
 // Covers: R10: the app's page stack keeps working once the sidebar is gone with

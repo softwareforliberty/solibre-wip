@@ -90,7 +90,7 @@ void TestAPanelWindowIsSentAsAPanelWithNoOwnerField() {
 
 void TestEscapeClosesAPanelWindowAndReachesNoKeyHandler() {
   Harness harness;
-  Window &panel = [&]() -> Window & {
+  Window &panel = [&] -> Window & {
     auto made =
         harness.App().CreatePanelWindow(std::nullopt, "Tools", {200, 300});
     Expect(made.has_value());
@@ -232,7 +232,7 @@ void TestAPanelWindowOnTheDesktopsConnectionIsRefused() {
 }
 
 // jscpd:ignore-end
-}  // namespace
+
 // Covers: app-framework R32: a handler runs once when the window is closed
 // with `Close`, and not again when the application goes.
 void TestAnOnClosedHandlerRunsOnceWhenTheWindowIsClosed() {
@@ -288,6 +288,8 @@ void TestTwoOnClosedHandlersBothRunInTheOrderAdded() {
   }
   Expect((order == std::vector<int>{1, 2}));
 }
+
+}  // namespace
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 

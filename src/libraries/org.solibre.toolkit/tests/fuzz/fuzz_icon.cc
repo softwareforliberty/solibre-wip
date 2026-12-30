@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <span>
+#include <utility>
 
 #include <solibre/toolkit/error.h>
 
@@ -34,8 +35,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
     return 0;
   }
   const auto side = static_cast<std::size_t>(detail::kMaxIconSide);
-  Require(icon->width >= 1 && static_cast<std::size_t>(icon->width) <= side);
-  Require(icon->height >= 1 && static_cast<std::size_t>(icon->height) <= side);
+  Require(icon->width >= 1 && std::cmp_less_equal(icon->width, side));
+  Require(icon->height >= 1 && std::cmp_less_equal(icon->height, side));
   Require(icon->pixels.size() == static_cast<std::size_t>(icon->width) *
                                      static_cast<std::size_t>(icon->height));
   Require(detail::Premultiplied(icon->pixels).size() == icon->pixels.size());

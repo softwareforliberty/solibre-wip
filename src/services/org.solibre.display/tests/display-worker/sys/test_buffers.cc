@@ -105,7 +105,7 @@ void TestWhatIsDrawnShowsInTheCoresMapping() {
   Rig rig;
   const auto id = rig.Get().Make(2, 2);
   Expect(id.has_value());
-  auto *target = rig.Get().Target(*id);
+  const auto *target = rig.Get().Target(*id);
   Expect(target != nullptr);
   target->pixels[3] = 0xFF123456U;
   rig.Get().Send(*id, 1);

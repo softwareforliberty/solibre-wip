@@ -70,7 +70,7 @@ bool ReadHeader(std::string_view &text, int &width, int &height) {
          Field(TakeLine(text), "DEPTH", depth) &&
          Field(TakeLine(text), "MAXVAL", maxval) &&
          TakeLine(text) == "TUPLTYPE RGB_ALPHA" && TakeLine(text) == "ENDHDR" &&
-         depth == static_cast<int>(kBytesPerPixel) && maxval == kMaxChannel;
+         std::cmp_equal(depth, kBytesPerPixel) && maxval == kMaxChannel;
 }
 
 // Whether a side is one a raster may have.

@@ -89,7 +89,7 @@ Sample SampleAt(std::int64_t start, std::int64_t duration, bool animation,
                                  static_cast<double>(duration),
                              false};
   }
-  if (repeat != 0 && run >= repeat) {
+  if (repeat != 0 && std::cmp_greater_equal(run, repeat)) {
     return {};
   }
   const double share =

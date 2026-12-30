@@ -106,9 +106,6 @@ void TestADurationOutOfRangeShowsNothingNew() {
   Expect(status.Show("Msg", milliseconds{3600000}, kStart).has_value());
 }
 
-}  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 // Covers: toolkit-polish R32
 void TestItSaysWhetherAMessageShowsEvenWhenTheTextIsEmpty() {
   StatusMessage status;
@@ -118,6 +115,9 @@ void TestItSaysWhetherAMessageShowsEvenWhenTheTextIsEmpty() {
   Expect(status.Expire(kStart + milliseconds{2000}));
   Expect(!status.HasMessage());
 }
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestItSaysWhetherAMessageShowsEvenWhenTheTextIsEmpty();

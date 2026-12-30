@@ -47,20 +47,20 @@ class SyscallFaults {
   /// The count of calls starts again from zero.
   static void Script(Call call, int fd, std::vector<FaultStep> steps,
                      std::optional<std::thread::id> thread = std::nullopt) {
-    const std::lock_guard<std::mutex> lock(Mutex());
+    const std::scoped_lock lock(Mutex());
     SlotOf(call) = Slot{fd, thread, std::move(steps), 0, 0, true};
   }
 
   /// How many calls of `call` the script has matched since it was set.
   static int Calls(Call call) {
-    const std::lock_guard<std::mutex> lock(Mutex());
+    const std::scoped_lock lock(Mutex());
     return SlotOf(call).calls;
   }
 
   /// What the script gives for this call: nothing when the call is not one it
   /// matches, or when its steps are used up.
   static std::optional<FaultStep> Take(Call call, int fd) {
-    const std::lock_guard<std::mutex> lock(Mutex());
+    const std::scoped_lock lock(Mutex());
     Slot &slot = SlotOf(call);
     const bool matched =
         slot.armed && (slot.fd == kAnyFd || slot.fd == fd) &&

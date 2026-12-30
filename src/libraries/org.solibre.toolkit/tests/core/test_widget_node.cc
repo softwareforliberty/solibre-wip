@@ -34,11 +34,11 @@ using solibre::toolkit::GridCommit;
 using solibre::toolkit::Modifier;
 using solibre::toolkit::Modifiers;
 namespace edit = solibre::toolkit::detail::edit;
+using solibre::display::scene::Kind;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::RowsChange;
 using solibre::toolkit::detail::WidgetNode;
-using Kind = solibre::display::scene::Kind;
 
 void TestOnlyAClickRunsTheClickHandler() {
   WidgetNode node(Kind::kButton, Properties{});
@@ -246,8 +246,6 @@ void TestAFailedFocusRingEditPutsBackEveryNodeChanged() {
   Expect(refusing.State().Props().item.focus_ring);
 }
 
-}  // namespace
-
 // Covers: spreadsheet R34: each handler is given the cell its event happened
 // on, and the text and flags of the event that has them.
 void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
@@ -296,6 +294,8 @@ void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
          "sel 1,2;start 1,2 bar;pending 1,2 ab;drop 1,2;open 1,2 bar;"
          "commit 1,2 z after;cancel 1,2;clear 1,2;");
 }
+
+}  // namespace
 
 int main() {
   TestEachGridHandlerIsGivenTheCellItsEventHappenedOn();

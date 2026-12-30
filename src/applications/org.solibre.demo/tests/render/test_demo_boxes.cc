@@ -127,10 +127,9 @@ std::uint32_t ListNode(const solibre::toolkit::testing::Loopback &loop) {
 std::uint32_t ProgressNode(const solibre::toolkit::testing::Loopback &loop) {
   std::uint32_t node = 0;
   for (const auto &message : loop.Sent()) {
-    if (const auto *set = std::get_if<app::SetBox>(&message)) {
-      if (set->container.fill == "progress.track") {
-        node = set->node;
-      }
+    if (const auto *set = std::get_if<app::SetBox>(&message);
+        set && (set->container.fill == "progress.track")) {
+      node = set->node;
     }
   }
   return node;
@@ -142,10 +141,9 @@ std::uint32_t HeadingNode(const solibre::toolkit::testing::Loopback &loop,
                           const std::string &text) {
   std::uint32_t node = 0;
   for (const auto &message : loop.Sent()) {
-    if (const auto *set = std::get_if<app::SetText>(&message)) {
-      if (set->font == "font.heading" && set->text == text) {
-        node = set->node;
-      }
+    if (const auto *set = std::get_if<app::SetText>(&message);
+        set && (set->font == "font.heading" && set->text == text)) {
+      node = set->node;
     }
   }
   return node;

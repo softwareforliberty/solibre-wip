@@ -232,7 +232,7 @@ void AppOutbox::KeepInput(const app::FromWorker &message) {
   const auto kept = std::ranges::count_if(queue_, [](const Entry &entry) {
     return entry.message.has_value() && IsInput(*entry.message);
   });
-  if (static_cast<std::size_t>(kept) < kMaxKeptInput) {
+  if (std::cmp_less(kept, kMaxKeptInput)) {
     queue_.push_back({Entry::Kind::kMessage, CopyOf(message)});
   }
 }

@@ -27,9 +27,8 @@ constexpr std::size_t kMostSpansPassed = 256;
 
 // The stop of the last boundary at or before `rel` in the layout's text.
 const CaretStop &StopAt(const TextLayout &layout, std::size_t rel) {
-  const auto after = std::upper_bound(
-      layout.stops.begin(), layout.stops.end(), rel,
-      [](std::size_t at, const CaretStop &stop) { return at < stop.byte; });
+  const auto after =
+      std::ranges::upper_bound(layout.stops, rel, {}, &CaretStop::byte);
   return after == layout.stops.begin() ? layout.stops.front()
                                        : *std::prev(after);
 }
@@ -38,9 +37,8 @@ const CaretStop &StopAt(const TextLayout &layout, std::size_t rel) {
 // each other in byte order.
 std::pair<std::size_t, std::size_t> StopsOf(const TextLayout &layout,
                                             std::size_t line) {
-  const auto first = std::partition_point(
-      layout.stops.begin(), layout.stops.end(),
-      [line](const CaretStop &stop) { return stop.line < line; });
+  const auto first = std::ranges::partition_point(
+      layout.stops, [line](const CaretStop &stop) { return stop.line < line; });
   const auto last = std::partition_point(
       first, layout.stops.end(),
       [line](const CaretStop &stop) { return stop.line <= line; });
@@ -51,9 +49,8 @@ std::pair<std::size_t, std::size_t> StopsOf(const TextLayout &layout,
 // The line of the layout that holds `y` from its top; the first or last for
 // a `y` beyond them.
 std::size_t LineAt(const TextLayout &layout, double y) {
-  const auto after =
-      std::partition_point(layout.lines.begin(), layout.lines.end(),
-                           [y](const TextLine &line) { return line.top <= y; });
+  const auto after = std::ranges::partition_point(
+      layout.lines, [y](const TextLine &line) { return line.top <= y; });
   return after == layout.lines.begin()
              ? 0
              : static_cast<std::size_t>(after - layout.lines.begin()) - 1;
@@ -77,9 +74,8 @@ std::size_t NearestOn(const TextLayout &layout, std::size_t line, double x) {
 
 // The largest boundary of the layout before `rel`, or 0.
 std::size_t BoundaryBefore(const TextLayout &layout, std::size_t rel) {
-  const auto at = std::lower_bound(
-      layout.stops.begin(), layout.stops.end(), rel,
-      [](const CaretStop &stop, std::size_t byte) { return stop.byte < byte; });
+  const auto at =
+      std::ranges::lower_bound(layout.stops, rel, {}, &CaretStop::byte);
   return at == layout.stops.begin() ? 0 : std::prev(at)->byte;
 }
 

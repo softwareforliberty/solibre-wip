@@ -59,7 +59,7 @@ Result<void> AddList(Column &section) {
 }
 
 // The Grid section: 8 columns of 50 rows of numbers, in a grid 240 high.
-Result<void> AddGrid(PageHost &host, Column &section) {
+Result<void> AddGrid(const PageHost &host, Column &section) {
   const auto grid = AddTo(section, std::make_unique<toolkit::Grid>(host.App()));
   if (!grid) {
     return std::unexpected(grid.error());

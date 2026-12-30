@@ -63,7 +63,7 @@ using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
 // jscpd:ignore-end
-using Kind = scene::Kind;
+using scene::Kind;
 
 // One window with a node of the kind the dispatch addresses; the tests read
 // and set its parts.

@@ -326,7 +326,7 @@ AreaLayout::LaidSpan AreaLayout::LaidSpanAt(const scene::TextRope &text,
 double AreaLayout::Trim(const std::vector<std::size_t> &keep, std::size_t top) {
   std::vector<std::pair<std::uint64_t, std::size_t>> others;
   for (const auto &[start, item] : items_) {
-    if (!std::binary_search(keep.begin(), keep.end(), start)) {
+    if (!std::ranges::binary_search(keep, start)) {
       others.emplace_back(item.used, start);
     }
   }

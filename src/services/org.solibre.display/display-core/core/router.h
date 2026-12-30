@@ -43,7 +43,6 @@ struct WindowResized {
 struct Redraw {
   PixelRect area;
 };
-// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// A press that the desktop is told of and that goes nowhere else, with its
 /// release: one outside the desktop's windows, or on the dock, while a `menu`

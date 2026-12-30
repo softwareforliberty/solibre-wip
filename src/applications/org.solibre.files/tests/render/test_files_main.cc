@@ -407,10 +407,9 @@ NodeId TextNodeWhere(const Rig &rig, std::uint32_t window,
   const Tree &scene = SceneOf(rig, window);
   for (const NodeId id : scene.Ids()) {
     if (const auto *text =
-            std::get_if<solibre::display::TextProps>(&scene.Find(id)->props)) {
-      if (matches(text->text)) {
-        return id;
-      }
+            std::get_if<solibre::display::TextProps>(&scene.Find(id)->props);
+        text && matches(text->text)) {
+      return id;
     }
   }
   return 0;

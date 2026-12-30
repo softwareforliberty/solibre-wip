@@ -18,6 +18,18 @@ namespace {
 
 constexpr double kBorderWidth = 1;
 
+// A polygon of the figure placed at the hotspot, in device pixels.
+std::vector<PointF> Placed(std::span<const PointF> polygon,
+                           const PointF &hotspot, double scale) {
+  std::vector<PointF> points;
+  points.reserve(polygon.size());
+  for (const PointF &point : polygon) {
+    points.push_back(
+        {hotspot.x + point.x * scale, hotspot.y + point.y * scale});
+  }
+  return points;
+}
+
 }  // namespace
 
 int ScreenGeometry::LogicalWidth() const {
@@ -36,18 +48,6 @@ void DrawScene(DrawList &list, const ScreenGeometry &screen,
                               static_cast<double>(screen.height)},
                              background,
                              std::nullopt});
-}
-
-// A polygon of the figure placed at the hotspot, in device pixels.
-std::vector<PointF> Placed(std::span<const PointF> polygon,
-                           const PointF &hotspot, double scale) {
-  std::vector<PointF> points;
-  points.reserve(polygon.size());
-  for (const PointF &point : polygon) {
-    points.push_back(
-        {hotspot.x + point.x * scale, hotspot.y + point.y * scale});
-  }
-  return points;
 }
 
 void DrawCursor(DrawList &list, const PointF &pointer, double scale,

@@ -266,10 +266,11 @@ std::vector<DialogButton<AlertButton>> ShownButtons(
   for (std::size_t each = 0; each < buttons.size(); ++each) {
     const AlertButton button = buttons.at(each);
     if (button == AlertButton::kCancel || button == AlertButton::kKeepAsIs) {
-      shown.push_back({detail::ButtonText(button), ButtonRole::kCancel, {}});
+      shown.push_back(
+          {std::string(detail::ButtonText(button)), ButtonRole::kCancel, {}});
     } else {
       const bool last = each + 1 == buttons.size();
-      shown.push_back({detail::ButtonText(button),
+      shown.push_back({std::string(detail::ButtonText(button)),
                        last ? ButtonRole::kDefault : ButtonRole::kPlain,
                        button});
     }
@@ -301,9 +302,9 @@ Effects DocumentController::Impl::ShowAlert(const Effect &effect) {
     Apply(state_.Pressed(dialog, button));
   };
   if (buttons.size() == 1) {
-    auto made =
-        MessageDialog::Show(*application_, std::nullopt, options_.alert_title,
-                            text, detail::ButtonText(buttons.front()));
+    auto made = MessageDialog::Show(
+        *application_, std::nullopt, options_.alert_title, text,
+        std::string(detail::ButtonText(buttons.front())));
     if (!made) {
       return state_.Escaped(dialog);
     }

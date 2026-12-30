@@ -92,9 +92,6 @@ void TestEnablingAnItemThatIsNotThereOrIsASeparatorIsRefused() {
   Expect(items.SetEnabled(1, false).error() == Error::kOutOfRange);
 }
 
-}  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 // Covers: toolkit-polish R47: the first SetChecked, true or false, makes the
 // item checkable; an item never set is not.
 void TestSettingTheMarkMakesTheItemCheckable() {
@@ -151,6 +148,9 @@ void TestEachEntryHoldsRoomFromThePortUntilTheItemsGo() {
   }
   Expect(memory.Held() == 0);
 }
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestAnEntryWithoutMemoryGivesNoMemoryAndChangesNothing();

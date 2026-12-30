@@ -908,9 +908,6 @@ void TestATableMakesAWorkerWithTheRightItIsGiven() {
   Expect(!table.Add(2, 1.0).ThemeRight());
 }
 
-}  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 void TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone() {
   WorkerState fresh(1, 1, 1.0);
   CHECK(!fresh.HeldWindow());
@@ -920,6 +917,9 @@ void TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone() {
   CHECK(fresh.WindowCount() == 0);
   CHECK(fresh.HeldWindow());
 }
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestACursorNamesAWindowThatIsOpen();

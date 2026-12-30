@@ -123,11 +123,10 @@ std::vector<std::string> NotesTextHistory(Reloading &reloading) {
         history.push_back(text);
       }
     } else if (const auto *change =
-                   std::get_if<app::ChangeAreaTextOut>(&message)) {
-      if (change->window == afx::kWindow) {
-        text.replace(change->start, change->end - change->start, change->text);
-        history.push_back(text);
-      }
+                   std::get_if<app::ChangeAreaTextOut>(&message);
+               change && (change->window == afx::kWindow)) {
+      text.replace(change->start, change->end - change->start, change->text);
+      history.push_back(text);
     }
   }
   return history;

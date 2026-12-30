@@ -16,8 +16,8 @@ each checked against the checksum the repository's package lists give for
 that build. apt takes the other packages they need from Ubuntu.
 
 clang-tidy 23 has 89 checks that our `.clang-tidy` turns on and 18 lacked.
-The code was written to 18's checks, so 23's new checks are off until each
-is taken up, with these exceptions:
+The code was written to 18's checks, so at the switch 23's new checks were
+off until each was taken up, with these exceptions:
 
 - `clang-analyzer-security.VAList` stays on: it replaces 18's four
   `clang-analyzer-valist` checks.
@@ -36,8 +36,8 @@ as on. It runs, but its findings are dropped.
 23 also added two options to `misc-const-correctness`, and both are on by
 default. `AnalyzeParameters` makes it ask the same of parameters, and
 `AnalyzePointers` of what a pointer points to. 18 checked neither, so
-`.clang-tidy` turns both off, which spared 59 findings on the whole tree.
-They're to be taken up like the checks below.
+`.clang-tidy` turned both off at the switch, which spared 59 findings on the
+whole tree. Both were taken up with the checks below.
 
 Five checks 18 ran are gone from 23, with nothing to replace them: the
 analyzer's `core.CallAndMessageModeling`, `core.StackAddrEscapeBase`,
@@ -47,10 +47,8 @@ the last is for Objective-C.
 
 ## The checks turned off
 
-They are the last part of `.clang-tidy`'s `Checks` list, from
-`-bugprone-assignment-in-selection-statement` on. These are the 85 checks
-that list turned off on 2026-12-30, with what each found on the 19 sample
-sources. None was tried on the rest of the tree.
+These are the 85 checks `.clang-tidy` turned off at the switch, with what
+each found on the 19 sample sources.
 
 | Group | Checks | Found on the sample |
 | --- | --- | --- |
@@ -63,15 +61,76 @@ sources. None was tried on the rest of the tree.
 | performance | `string-view-conversions`, `use-std-move` | none |
 | readability | `ambiguous-smartptr-reset-call`, `enum-initial-value`, `inconsistent-ifelse-braces`, `math-missing-parentheses`, `redundant-lambda-parameter-list`, `redundant-nested-if`, `redundant-parentheses`, `redundant-qualified-alias`, `redundant-typename`, `trailing-comma`, `trivial-switch`, `use-concise-preprocessor-directives`, `use-std-min-max` | `trailing-comma` 77, `math-missing-parentheses` 6, `redundant-qualified-alias` 2 |
 
-Some may be aliases, of each other or of checks already on. `.clang-tidy`
-keeps an alias off where its target is on, so check clang-tidy 23's alias
-list before taking one up: an alias's line stays.
+## The checks taken up
 
-To take a check up, drop its line from `.clang-tidy` and run
+On 2026-12-30, with all 85 checks and both options on, the whole tree,
+the audit's edge sources included, had 10,959 findings. The full lint took
+1,086 s, against 1,063 s with them off, so they cost about 2% of its time.
+60 checks found nothing, every analyzer check among them. On that
+measurement 71 checks and both options were taken up. They found 319
+problems, and those were fixed: 171 by clang-tidy's fix-its, which the user
+allowed once more, and the rest by hand. The biggest groups were
+`misc-use-internal-linkage` (142), the two `misc-const-correctness` options
+(46), `modernize-use-integer-sign-comparison` (38) and `modernize-use-ranges`
+(27).
+
+- **`misc-use-internal-linkage`:** almost all of these were tests written
+  after a test file's unnamed namespace closed, so the namespace now ends at
+  `main`. Its `FixMode` is `None`: its fix makes a function `static`, where
+  the C++ guide puts it in an unnamed namespace.
+- **`misc-const-correctness`:** the libudev functions keep the non-const
+  handles of libudev's own signatures, and `drm.cc`'s `Ioctl` keeps the
+  pointer the kernel writes through. `RowAt` in `render/pixels.h` keeps its
+  target non-const too: const there would be shallow, as the target only
+  holds a span of the pixels its callers write, and every drawing function
+  would follow it. All three are marked.
+- **`readability-redundant-qualified-alias`:** its fix makes an alias a
+  using-declaration, which `misc-include-cleaner` does not take as the
+  header providing the name. So the two headers that name another's types
+  for their includers, `shared/transport.h` and the toolkit's
+  `core/node_state.h`, keep their aliases, marked.
+- **`modernize-use-string-view`:** each of the four functions it found
+  returns a name every caller makes a `std::string` of, so the callers now
+  make it themselves.
+- **`bugprone-crtp-constructor-accessibility`:** the config builder's
+  constructor is private, with its derived builder a friend.
+- **`modernize-use-ranges`:** a fix-it left an empty argument where it
+  dropped `end()`, and the ranges algorithms refuse a comparator that takes
+  its two arguments in one order only. So the searches by a member now pass
+  the member as a projection, as in `&CaretStop::byte`.
+- **The rest:** a test's grid sweep with a `double` counter now counts in
+  `int`, an `atoi` became `from_chars`, a test's unscoped enum became an
+  `enum class`, and an unmatched `NOLINTEND` in `router.h` went. The
+  audit's edge lint found one more sign comparison, in gui-check.
+  `DisplayModel::Snapshot` stays public through its private base, for the
+  tests, and is marked.
+
+Of the 85, three turned out to be aliases of checks already on. They stay
+off, as `.clang-tidy` keeps every alias whose target is on:
+`cppcoreguidelines-explicit-constructor` and `misc-explicit-constructor` of
+`google-explicit-constructor`, and `modernize-avoid-c-style-cast` of
+`google-readability-casting`. The four exception checks stay off as checks
+that cannot fire here.
+
+These stay off, each with what it found on the whole tree:
+
+- `modernize-use-designated-initializers` (6,650 in 511 files): the C++
+  guide asks for it, but it is a task of its own, best done while no other
+  work is open, as it touches nearly every file.
+- `readability-trailing-comma` (1,886), for good: it fights clang-format's
+  packing of lists.
+- `cppcoreguidelines-pro-bounds-avoid-unchecked-container-access` (1,339),
+  for good: it asks for `.at()`, which without exceptions only aborts.
+- `readability-math-missing-parentheses` (537) and `misc-multiple-inheritance`
+  (1), for good: both are a matter of taste.
+- `bugprone-signed-bitwise` (211), for good: almost all were POSIX's flags,
+  which are `int` by API.
+- `bugprone-suspicious-stringview-data-usage` (9), for good: all were
+  `from_chars` calls, which take an end pointer and need no terminator.
+
+To take one up, drop its line from `.clang-tidy` and run
 `scripts/on-commit/gate.bash --only 'c++ lint'`, which lints every source
-when `.clang-tidy` changes. Then fix what it finds, or turn the check off
-for good with a reason in `.clang-tidy`'s header, as with the checks that
-cannot fire here.
+when `.clang-tidy` changes. Then fix what it finds.
 
 ## Considered options
 

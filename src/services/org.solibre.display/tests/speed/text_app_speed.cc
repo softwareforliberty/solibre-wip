@@ -332,7 +332,7 @@ bool MeasureArea(const std::string &name,
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
-int main(int argc, char **argv) {
+int main(int argc, char *const *argv) {
   // The one argument is read by its place, as the command line gives it.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
   const bool quick = argc > 1 && std::string_view(argv[1]) == "--quick";

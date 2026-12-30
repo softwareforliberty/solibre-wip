@@ -19,7 +19,7 @@ using solibre::testing::Expect;
 using Paths = std::vector<std::string>;
 
 void TestAnAppWithNoIdKeepsTheListInMemory() {
-  solibre::toolkit::Application application;
+  const solibre::toolkit::Application application;
   const auto store = MakeRecentStore(application);
   Expect(store->Load().empty());
 
@@ -29,7 +29,7 @@ void TestAnAppWithNoIdKeepsTheListInMemory() {
 }
 
 void TestTwoStoresOfAppsWithNoIdShareNothing() {
-  solibre::toolkit::Application application;
+  const solibre::toolkit::Application application;
   const auto first = MakeRecentStore(application);
   const auto second = MakeRecentStore(application);
 

@@ -128,8 +128,10 @@ void ExpectAgreement(AreaLayout &toolkit_area, AreaLayout &worker_area,
   Expect(toolkit.ContentHeight() == worker.ContentHeight());
   const double height = worker.ContentHeight();
   const double step = 7 * scale;
-  for (double y = -step; y < height + step; y += step) {
-    for (double x = -step; x < kWidth * scale + step; x += step) {
+  for (int row = -1; row * step < height + step; ++row) {
+    const double y = row * step;
+    for (int column = -1; column * step < kWidth * scale + step; ++column) {
+      const double x = column * step;
       Expect(toolkit.BoundaryAt({x, y}) == worker.BoundaryAt({x, y}));
     }
   }
@@ -200,7 +202,9 @@ void TestAScrolledPastTextAgrees() {
   (void)both.worker_layout.area.LinesIn(both.rope, height - 64, 64);
   AreaLayoutLines toolkit(*both.toolkit_area, both.rope);
   AreaLayoutLines worker(both.worker_layout.area, both.rope);
-  for (double y = 0; y < height; y += 53) {
+  constexpr double kRowStep = 53;
+  for (int row = 0; row * kRowStep < height; ++row) {
+    const double y = row * kRowStep;
     for (const double x : {0.0, 33.0, 77.0, 500.0}) {
       Expect(toolkit.BoundaryAt({x, y}) == worker.BoundaryAt({x, y}));
     }

@@ -149,7 +149,7 @@ void TestAPeerThatClosesDuringTheWaitLosesTheChannel() {
   CoreChannel channel;
   channel.Use(std::move(pair.mine));
   Fill(channel, channel.Fd());
-  std::thread closer([peer = std::move(pair.peer)]() mutable {
+  std::thread closer([peer = std::move(pair.peer)] mutable {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     peer.Reset();
   });

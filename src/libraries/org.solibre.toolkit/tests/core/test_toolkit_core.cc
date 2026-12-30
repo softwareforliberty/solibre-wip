@@ -46,6 +46,7 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
+using scene::Kind;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
 using solibre::toolkit::AboutValues;
@@ -69,7 +70,6 @@ using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::MakeNode;
 using solibre::toolkit::testing::Messages;
 using std::chrono::milliseconds;
-using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
 constexpr std::array<std::string_view, 54> kNames{"hello",

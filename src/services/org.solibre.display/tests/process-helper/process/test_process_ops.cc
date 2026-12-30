@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -102,8 +103,8 @@ constexpr std::size_t kReadSize = 512;
 // ---- The program as its own child ----
 
 // Adds a `name=value` line for the parent.
-void Say(std::string &out, const std::string &name, const std::string &value) {
-  out += name + '=' + value + '\n';
+void Say(std::string &out, std::string_view name, std::string_view value) {
+  out.append(name).append(1, '=').append(value).append(1, '\n');
 }
 
 // The value of `name:` in /proc/self/status, with its blanks trimmed.
@@ -119,7 +120,7 @@ std::string StatusField(const std::string &name) {
   return "";
 }
 
-std::string KindOf(int fd) {
+std::string_view KindOf(int fd) {
   struct stat info {};
   if (::fstat(fd, &info) != 0) {
     return "none";
@@ -138,8 +139,14 @@ std::string OpenDescriptors() {
        std::filesystem::directory_iterator("/proc/self/fd")) {
     std::error_code error;
     const auto target = std::filesystem::read_symlink(entry.path(), error);
-    if (!error && !target.string().starts_with("/proc/")) {
-      found.push_back(std::atoi(entry.path().filename().c_str()));
+    const std::string name = entry.path().filename().string();
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    const char *const end = name.data() + name.size();
+    int fd = 0;
+    const auto parsed = std::from_chars(name.data(), end, fd);
+    if (!error && !target.string().starts_with("/proc/") &&
+        parsed.ec == std::errc() && parsed.ptr == end) {
+      found.push_back(fd);
     }
   }
   std::ranges::sort(found);

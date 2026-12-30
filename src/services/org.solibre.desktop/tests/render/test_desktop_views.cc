@@ -320,7 +320,7 @@ Announced Need(const FakeWorkerOutput &output, const std::string &what) {
 // The node of `window`'s text `text` in the scene the worker holds, whoever
 // built it (the toolkit's widgets for the bar, the worker for a menu from its
 // items); 0 when it has none.
-std::uint32_t TextIn(Rig &rig, const Announced &window,
+std::uint32_t TextIn(const Rig &rig, const Announced &window,
                      const std::string &text) {
   const auto *held = rig.Loop().Mirror().Committed(window.id);
   Expect(held != nullptr);
@@ -337,7 +337,7 @@ std::uint32_t TextIn(Rig &rig, const Announced &window,
 
 // The node `levels` above the text, in `window`: the button that holds a
 // title is one above its label, and an item two.
-std::uint32_t AboveText(Rig &rig, const Announced &window,
+std::uint32_t AboveText(const Rig &rig, const Announced &window,
                         const std::string &text, int levels) {
   std::uint32_t node = TextIn(rig, window, text);
   for (int level = 0; level < levels; ++level) {

@@ -19,8 +19,7 @@ namespace {
 
 // Whether a side is one a surface may have.
 bool IsSide(int side) {
-  return side > 0 &&
-         static_cast<std::uint32_t>(side) <= display::scene::kMaxSurfaceSide;
+  return side > 0 && std::cmp_less_equal(side, display::scene::kMaxSurfaceSide);
 }
 
 }  // namespace

@@ -56,6 +56,8 @@ void Release(udev_device *device) {
 }  // namespace
 
 extern "C" {
+// The signatures are libudev's, which take each handle as non-const.
+// NOLINTBEGIN(misc-const-correctness)
 
 struct udev_device *udev_device_new_from_syspath(struct udev *udev,
                                                  const char *syspath) {
@@ -208,4 +210,5 @@ int udev_device_get_is_initialized(struct udev_device *udev_device) {
   return udev_device == nullptr ? 0 : 1;
 }
 
+// NOLINTEND(misc-const-correctness)
 }  // extern "C"

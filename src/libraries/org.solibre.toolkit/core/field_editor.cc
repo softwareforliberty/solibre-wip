@@ -20,9 +20,8 @@ namespace {
 
 // The last grapheme boundary at or before `byte`, or 0.
 std::size_t BoundaryAtOrBefore(const TextLayout &layout, std::size_t byte) {
-  const auto after = std::upper_bound(
-      layout.stops.begin(), layout.stops.end(), byte,
-      [](std::size_t at, const CaretStop &stop) { return at < stop.byte; });
+  const auto after =
+      std::ranges::upper_bound(layout.stops, byte, {}, &CaretStop::byte);
   return after == layout.stops.begin() ? 0 : std::prev(after)->byte;
 }
 
@@ -34,9 +33,8 @@ std::size_t BoundaryBefore(const TextLayout &layout, std::size_t byte) {
 // The grapheme boundary after `byte`, or the end of the text.
 std::size_t BoundaryAfter(const TextLayout &layout, std::size_t byte,
                           std::size_t end) {
-  const auto after = std::upper_bound(
-      layout.stops.begin(), layout.stops.end(), byte,
-      [](std::size_t at, const CaretStop &stop) { return at < stop.byte; });
+  const auto after =
+      std::ranges::upper_bound(layout.stops, byte, {}, &CaretStop::byte);
   return after == layout.stops.end() ? end : after->byte;
 }
 

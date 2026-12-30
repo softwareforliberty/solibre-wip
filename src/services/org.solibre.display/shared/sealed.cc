@@ -127,7 +127,7 @@ std::expected<Mapping, std::string> MapSealed(int fd, std::size_t bytes,
   }
   struct stat info {};
   if (::fstat(fd, &info) != 0 || info.st_size < 0 ||
-      static_cast<std::size_t>(info.st_size) < bytes || bytes == 0) {
+      std::cmp_less(info.st_size, bytes) || bytes == 0) {
     return std::unexpected("buffer is too small");
   }
   const int prot =

@@ -1003,7 +1003,7 @@ void ButtonsWithTooltips(Rig &rig) {
   (void)rig.Frame();
 }
 
-using PointerKind = solibre::display::protocol::worker::PointerKind;
+using solibre::display::protocol::worker::PointerKind;
 
 // The pointer rests at (x, y) for 500 ms, and a frame shows what that brings.
 void RestAt(Rig &rig, int x, int y) {
@@ -1289,8 +1289,8 @@ void TestAListThatLosesRowsHoldsItsOffsetWithinTheContent() {
 
 // ----- The scroll bar (R72 to R75).
 
+using solibre::display::protocol::worker::PointerKind;
 using solibre::display::testing::SampleColour;
-using PointerKind = solibre::display::protocol::worker::PointerKind;
 
 // Covers: toolkit-demo R74: pressing on the thumb and moving the pointer moves
 // the content with it, keeping the pressed point under the pointer, at once.
@@ -2159,7 +2159,7 @@ void TestACommitThatKeepsTheFieldsTextKeepsItsCaret() {
   Expect(Resolved(rig, 6).caret.x == 10 + 40);
 }
 
-using CursorShape = solibre::display::protocol::worker::CursorShape;
+using solibre::display::protocol::worker::CursorShape;
 
 // Covers: toolkit-demo R50: the text shape over an enabled field, the arrow
 // elsewhere, each given once when it changes.
@@ -2556,7 +2556,7 @@ void TestTheShownTextMovesOnlyWhenTheAreaScrolls() {
 
 // ----- Text areas where a unit is two pixels and the area has a padding.
 
-using PointerKind = solibre::display::protocol::worker::PointerKind;
+using solibre::display::protocol::worker::PointerKind;
 
 // `count` lines of one or two digits, as the numbers 1 to `count`.
 std::string NumberedLines(int count) {

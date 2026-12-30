@@ -270,12 +270,12 @@ class FileSystem final : public fileoperations::FileSystem {
 
  private:
   std::optional<int> Fails(const std::string &call) {
-    if (const auto pass = passes.find(call); pass != passes.end()) {
-      if (pass->second > 0) {
-        --pass->second;
-        return std::nullopt;
-      }
+    if (const auto pass = passes.find(call);
+        (pass != passes.end()) && (pass->second > 0)) {
+      --pass->second;
+      return std::nullopt;
     }
+
     const auto found = failing.find(call);
     if (found == failing.end()) {
       return std::nullopt;

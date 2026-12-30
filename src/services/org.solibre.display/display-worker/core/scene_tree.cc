@@ -405,7 +405,7 @@ void SceneTrees::DropPending() {
   // A group kept for the commit is the transaction's, which is dropped.
   for (auto &[id, window] : committed_) {
     for (const NodeId node : window.tree.Ids()) {
-      if (auto *grid =
+      if (const auto *grid =
               std::get_if<GridProps>(&window.tree.Mutable(node)->props)) {
         grid->group->Clear();
       }

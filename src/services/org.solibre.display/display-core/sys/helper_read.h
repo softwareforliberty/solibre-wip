@@ -62,7 +62,7 @@ struct ProcessesInterface {
 
 template <typename Iface>
 concept HelperInterface =
-    requires(Incoming incoming, const typename Iface::Hello &hello) {
+    requires(Incoming incoming, const Iface::Hello &hello) {
       { Iface::kMaxSize } -> std::convertible_to<std::size_t>;
       { Iface::Decode(std::move(incoming)) };
       { Iface::Agrees(hello) } -> std::same_as<bool>;

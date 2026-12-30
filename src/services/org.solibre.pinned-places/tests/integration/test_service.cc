@@ -326,7 +326,7 @@ class Running {
       return 70;
     }
     svc::Service service(**loop, hub, keeper, list, log, socket_,
-                         []() -> std::expected<void, int> { return {}; });
+                         [] -> std::expected<void, int> { return {}; });
     return service.Run();
   }
 

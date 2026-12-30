@@ -136,7 +136,8 @@ std::optional<CellPos> GridEditor::Target(GridKey key) const {
       static_cast<std::int64_t>(selected_.row) + step->first;
   const std::int64_t column =
       static_cast<std::int64_t>(selected_.column) + step->second;
-  if (row < 0 || column < 0 || row >= rows_ || column >= columns_) {
+  if (row < 0 || column < 0 || std::cmp_greater_equal(row, rows_) ||
+      std::cmp_greater_equal(column, columns_)) {
     return std::nullopt;
   }
   return CellPos{static_cast<std::uint32_t>(row),

@@ -60,8 +60,7 @@ std::optional<std::uint32_t> Continued(std::string_view text, std::size_t at,
                                        std::uint8_t lead_byte,
                                        const Lead &lead) {
   std::uint32_t code = lead_byte & lead.payload_mask;
-  for (std::size_t i = 1; i <= static_cast<std::size_t>(lead.continuations);
-       ++i) {
+  for (std::size_t i = 1; std::cmp_less_equal(i, lead.continuations); ++i) {
     const auto next = static_cast<std::uint8_t>(text[at + i]);
     if ((next & kContinuationMask) != kContinuationTag) {
       return std::nullopt;

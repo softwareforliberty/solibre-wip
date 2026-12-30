@@ -816,7 +816,7 @@ void FocusAndForget(Rig &rig) {
 }
 
 // What the app was sent, of everything logged.
-Log AppLog(Rig &rig) {
+Log AppLog(const Rig &rig) {
   Log sent;
   for (const std::string &line : rig.output.Log()) {
     if (line.starts_with("app ")) {
@@ -2433,8 +2433,6 @@ void TestARefusedMenuSetIsTriedAgainAndANewSetReplacesIt() {
   Expect(!rig.worker.NextDeadline().has_value());
 }
 
-}  // namespace
-
 // ----- The environment and the desktop's windows (desktop R34, R35, R42).
 
 bool Logged(const FakeWorkerOutput &output, const std::string &entry) {
@@ -3792,6 +3790,8 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
       5, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu, 0, 0, 3};
   Expect(!TakesAll(rig.worker, {bare, {}}));
 }
+
+}  // namespace
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 

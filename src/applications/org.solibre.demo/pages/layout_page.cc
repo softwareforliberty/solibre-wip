@@ -186,7 +186,7 @@ void ShowCard(toolkit::Application &application) {
 
 // The Card layout section: a button that opens a window laid out by the card
 // layout.
-Result<void> AddCard(PageHost &host, Column &section) {
+Result<void> AddCard(const PageHost &host, Column &section) {
   toolkit::Application *const application = &host.App();
   const auto show = AddButton(section, "Show Card Layout",
                               [application] { ShowCard(*application); });

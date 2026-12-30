@@ -125,7 +125,8 @@ std::int64_t Region::Area() const {
     edges.push_back(rect.Right());
   }
   std::ranges::sort(edges);
-  edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+  const auto [first, last] = std::ranges::unique(edges);
+  edges.erase(first, last);
   // Slice the union into columns between edges, and add up each column's
   // covered height.
   std::int64_t area = 0;

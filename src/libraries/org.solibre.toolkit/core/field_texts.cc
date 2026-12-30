@@ -363,7 +363,7 @@ void FieldTexts::AreaSet(const FieldKey &area, std::uint32_t serial) {
 void FieldTexts::AreaRefused(const FieldKey &area, std::uint32_t serial) {
   const auto held = std::ranges::find_if(
       areas_, [&area](const HeldArea &one) { return one.area == area; });
-  NodeState *node = AreaNode(area);
+  const NodeState *node = AreaNode(area);
   if (held == areas_.end() || node == nullptr) {
     return;
   }

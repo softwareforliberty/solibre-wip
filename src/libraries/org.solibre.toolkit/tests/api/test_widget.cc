@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -366,7 +367,8 @@ void TestATooltipBesideAWidgetNamesItsNode() {
 
   const auto tooltips = SentOf<app::SetTooltip>(harness.Platform());
   Expect(tooltips.size() == 2);
-  Expect(tooltips.at(0).text == "Beside" && tooltips.at(0).beside == kBoxNode);
+  Expect(tooltips.at(0).text == "Beside" &&
+         std::cmp_equal(tooltips.at(0).beside, kBoxNode));
   Expect(tooltips.at(1).text == "Below" && tooltips.at(1).beside == -1);
 }
 

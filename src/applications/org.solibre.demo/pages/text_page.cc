@@ -140,7 +140,7 @@ Result<void> AddSearchField(Column &section) {
 
 // A text area 120 high in `line`, taking an equal share of the line's width
 // and holding `text`; its focus ring is `ring` (R57).
-Result<void> AddArea(PageHost &host, toolkit::Container &line,
+Result<void> AddArea(const PageHost &host, toolkit::Container &line,
                      std::string_view text, bool ring) {
   const auto area =
       AddTo(line, std::make_unique<toolkit::TextArea>(host.App()));
@@ -158,7 +158,7 @@ Result<void> AddArea(PageHost &host, toolkit::Container &line,
 
 // The Text area section: two areas side by side, the first with a focus ring
 // and the second without, and a caption saying which draws what (R57).
-Result<void> AddTextArea(PageHost &host, Column &section) {
+Result<void> AddTextArea(const PageHost &host, Column &section) {
   const auto line = AddLine(section);
   if (!line) {
     return std::unexpected(line.error());

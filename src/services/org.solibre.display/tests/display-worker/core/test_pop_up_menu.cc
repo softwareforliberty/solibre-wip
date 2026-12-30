@@ -462,9 +462,6 @@ void TestAScrollingMenuIsAsTallAsItsRoom() {
   Expect(std::ranges::count(heights(small), 248) == 0);
 }
 
-}  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 Items WithASubmenu() {
   Items items = SomeItems();
   scene::MenuItemSpec recent{10, "Open Recent", true, ""};
@@ -550,6 +547,9 @@ void TestTheRowAtAHeightIsAnItemASeparatorOrNone() {
   Expect(!made->RowAt(2).has_value());
   Expect(!made->RowAt(200).has_value());
 }
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestTheRowAtAHeightIsAnItemASeparatorOrNone();

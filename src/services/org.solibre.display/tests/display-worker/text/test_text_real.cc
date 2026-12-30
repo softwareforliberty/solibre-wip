@@ -366,8 +366,9 @@ void TestGlyphsAreInUnicodesVisualOrderThroughLay() {
       ++separators;
       return;
     }
-    if (unicode.Bidi(parsed.text, BaseDirection::kAuto).base_level !=
-        parsed.base_level) {
+    if (std::cmp_not_equal(
+            unicode.Bidi(parsed.text, BaseDirection::kAuto).base_level,
+            parsed.base_level)) {
       ++other_direction;
       return;
     }

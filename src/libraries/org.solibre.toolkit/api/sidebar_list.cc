@@ -83,8 +83,6 @@ std::vector<detail::SidebarRowSpec> SpecsOf(
   return specs;
 }
 
-}  // namespace
-
 // What one row is made of, which the list restyles.
 // Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -95,6 +93,8 @@ struct RowParts {
   Image *arrow_icon = nullptr;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+}  // namespace
 
 struct SidebarListCore::State {
   Application *application = nullptr;

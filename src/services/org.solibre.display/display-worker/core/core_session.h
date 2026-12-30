@@ -8,6 +8,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "drawing/theme.h"
@@ -68,7 +69,7 @@ class CoreSession {
   enum class Wants { kHello, kStart, kTheme, kFont, kDone };
 
   /// The problem for a message that is not the one the handshake wants.
-  [[nodiscard]] std::string Missing() const;
+  [[nodiscard]] std::string_view Missing() const;
 
   std::expected<std::optional<CoreHandshake>, std::string> OnHello(
       const protocol::worker::Hello &hello);

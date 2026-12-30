@@ -322,15 +322,14 @@ void TestTheKernelIsToldOnlyTheChangesSinceTheFrameOnScreen() {
 bool HasFill(const solibre::display::DrawList &list,
              const solibre::display::Colour &colour) {
   for (const auto &command : list) {
-    if (const auto *fill = std::get_if<FillRect>(&command)) {
-      if (fill->colour == colour) {
-        return true;
-      }
+    if (const auto *fill = std::get_if<FillRect>(&command);
+        fill && (fill->colour == colour)) {
+      return true;
     }
-    if (const auto *rounded = std::get_if<FillRoundedRect>(&command)) {
-      if (rounded->colour == colour) {
-        return true;
-      }
+
+    if (const auto *rounded = std::get_if<FillRoundedRect>(&command);
+        rounded && (rounded->colour == colour)) {
+      return true;
     }
   }
   return false;

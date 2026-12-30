@@ -156,8 +156,8 @@ struct Tally {
 };
 
 inline bool IsSkipped(unsigned line, const std::vector<Skip> &skips) {
-  return std::any_of(skips.begin(), skips.end(),
-                     [line](const Skip &skip) { return skip.line == line; });
+  return std::ranges::any_of(
+      skips, [line](const Skip &skip) { return skip.line == line; });
 }
 
 // Runs `agrees` over each case of a break file that is not skipped.

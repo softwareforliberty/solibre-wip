@@ -660,10 +660,9 @@ inline std::uint32_t TextNode(const Loopback &loop, const std::string &text,
                               std::uint32_t window = 0) {
   std::uint32_t found = 0;
   for (const detail::Message &message : loop.Sent()) {
-    if (const auto *set = std::get_if<app::SetText>(&message)) {
-      if (set->text == text && (window == 0 || set->window == window)) {
-        found = set->node;
-      }
+    if (const auto *set = std::get_if<app::SetText>(&message);
+        set && (set->text == text && (window == 0 || set->window == window))) {
+      found = set->node;
     }
   }
   return found;
@@ -674,10 +673,9 @@ inline std::uint32_t TextNode(const Loopback &loop, const std::string &text,
 inline std::uint32_t ParentOf(const Loopback &loop, std::uint32_t node,
                               std::uint32_t window = 0) {
   for (const detail::Message &message : loop.Sent()) {
-    if (const auto *add = std::get_if<app::NodeAdd>(&message)) {
-      if (add->node == node && (window == 0 || add->window == window)) {
-        return add->parent;
-      }
+    if (const auto *add = std::get_if<app::NodeAdd>(&message);
+        add && (add->node == node && (window == 0 || add->window == window))) {
+      return add->parent;
     }
   }
   return 0;

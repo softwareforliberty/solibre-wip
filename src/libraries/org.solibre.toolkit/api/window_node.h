@@ -192,7 +192,7 @@ class WindowNode final : public WindowEvents {
     if (focus < 0) {
       return false;
     }
-    NodeState *node = model_.Find(static_cast<std::uint32_t>(focus));
+    const NodeState *node = model_.Find(static_cast<std::uint32_t>(focus));
     for (; node != nullptr; node = node->Parent()) {
       NodeEvents *events = node->Events();
       if (events != nullptr && events->FocusKeyPressed(key, core_->Now())) {

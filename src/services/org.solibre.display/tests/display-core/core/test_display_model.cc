@@ -2919,7 +2919,7 @@ void TestAHeldProcessIsAWorkerWithAPidOrATestClientNotYetEnded() {
   const WorkerId id = rig.Connect(5);
   const auto held = rig.model.HeldProcesses();
   CHECK(held.workers.size() == 1);
-  CHECK(held.workers.at(0).pid == static_cast<std::int32_t>(100 + id));
+  CHECK(std::cmp_equal(held.workers.at(0).pid, 100 + id));
   CHECK(held.apps.size() == 1);
   CHECK(held.apps.at(0).pid == 700);
 }

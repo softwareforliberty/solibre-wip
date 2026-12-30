@@ -92,11 +92,10 @@ void DropPrivileges() {
     0, 0
   };
   ::setrlimit(RLIMIT_CORE, &none);
-  if (::geteuid() == 0) {
-    if (::setgroups(0, nullptr) != 0 || ::setgid(kNobody) != 0 ||
-        ::setuid(kNobody) != 0) {
-      ::_exit(14);
-    }
+  if ((::geteuid() == 0) &&
+      (::setgroups(0, nullptr) != 0 || ::setgid(kNobody) != 0 ||
+       ::setuid(kNobody) != 0)) {
+    ::_exit(14);
   }
 }
 

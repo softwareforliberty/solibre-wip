@@ -186,7 +186,7 @@ std::expected<AboutKeys, std::string> AboutOf(const kdl::Node &node) {
     if (!valid) {
       return Problem("invalid " + std::string(rule.key));
     }
-    about.*(rule.member) = *property.text;
+    about.*rule.member = *property.text;
   }
   return about;
 }

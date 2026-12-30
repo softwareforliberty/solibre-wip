@@ -60,7 +60,7 @@ using UniqueLocator = std::unique_ptr<Locator, LocatorReleaser>;
 SBCodepointSequence Sequence(std::string_view text) {
   // SheenBidi takes its string as a pointer to non-const that it only reads.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-  void *buffer = const_cast<char *>(text.data());
+  const void *buffer = const_cast<char *>(text.data());
   return SBCodepointSequence{SBStringEncodingUTF8, buffer, text.size()};
 }
 

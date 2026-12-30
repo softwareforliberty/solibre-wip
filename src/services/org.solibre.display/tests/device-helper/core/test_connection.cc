@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../../../../../tests/support/check.h"
@@ -61,7 +62,7 @@ void ExpectOpen(Connection &connection, std::string_view path,
 
 void ExpectError(const Handled &handled, int error) {
   CHECK(handled.reply.status == ReplyStatus::kError);
-  CHECK(handled.reply.value == static_cast<std::uint32_t>(error));
+  CHECK(std::cmp_equal(handled.reply.value, error));
   CHECK(!handled.descriptor.has_value());
 }
 

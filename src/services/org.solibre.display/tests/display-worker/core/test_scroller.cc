@@ -360,7 +360,7 @@ void TestAGlideBackwardsGoesTowardsTheStart() {
   const double lifted = scroller.Offset(Ms(1100));
   Expect(Near(lifted, 485));
   Expect(Near(scroller.Offset(Ms(1200)),
-              lifted - (GlideBySteps(0, 150, 100, 1e9)), 0.05));
+              lifted - GlideBySteps(0, 150, 100, 1e9), 0.05));
 }
 
 void TestAFingerLiftedBelow100UnitsPerSecondDoesNotGlide() {

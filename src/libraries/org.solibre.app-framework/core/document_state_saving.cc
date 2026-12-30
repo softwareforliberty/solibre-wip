@@ -39,7 +39,7 @@ Effects DocumentState::SaveNow(DocId doc) {
 }
 
 Effects DocumentState::SaveLocated(DocId doc) {
-  OpenDocument *document = FindDocument(doc);
+  const OpenDocument *document = FindDocument(doc);
   if (document == nullptr) {
     return {};
   }
@@ -93,7 +93,7 @@ Effects DocumentState::SaveChosen(DialogId dialog, const std::string &folder,
   }
   const DocId doc = shown->doc;
   Effects effects{CloseDialog(dialog)};
-  OpenDocument *document = FindDocument(doc);
+  const OpenDocument *document = FindDocument(doc);
   if (document == nullptr) {
     return effects;
   }

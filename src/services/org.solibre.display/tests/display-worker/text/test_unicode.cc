@@ -17,6 +17,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../../../../../tests/support/check.h"
@@ -194,7 +195,7 @@ std::vector<std::size_t> VisualOrder(const BidiCase &c,
       }
     }
     if ((run.level & 1U) != 0) {
-      std::reverse(in_run.begin(), in_run.end());
+      std::ranges::reverse(in_run);
     }
     order.insert(order.end(), in_run.begin(), in_run.end());
   }
@@ -204,7 +205,7 @@ std::vector<std::size_t> VisualOrder(const BidiCase &c,
 bool BidiAgrees(Unicode &unicode, const BidiCase &c) {
   const BidiParagraph paragraph = unicode.Bidi(c.text, c.direction);
   const auto runs = unicode.Reorder(paragraph, 0, c.text.size());
-  return paragraph.base_level == c.base_level &&
+  return std::cmp_equal(paragraph.base_level, c.base_level) &&
          paragraph.levels.size() == c.text.size() &&
          LevelsAgree(c, LineLevels(runs, c.text.size())) &&
          VisualOrder(c, runs) == c.order;

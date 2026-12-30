@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -368,7 +369,7 @@ void TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText() {
   Expect(sheet.harness.Run() == 1);
 
   const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
-  Expect(set.bar == static_cast<std::int32_t>(kBar));
+  Expect(std::cmp_equal(set.bar, kBar));
   const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
   Expect(opens.size() == 1);
   Expect(opens.at(0).node == kGrid && opens.at(0).row == 2 &&

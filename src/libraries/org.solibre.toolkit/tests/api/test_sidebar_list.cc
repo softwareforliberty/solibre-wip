@@ -330,7 +330,7 @@ struct Tree {
   bool TabStopIs(const std::string &label) {
     return std::ranges::any_of(
         SentOf<app::SetBox>(harness.Platform()), [&](const app::SetBox &box) {
-          return box.focus_stop == static_cast<std::int32_t>(Node(label));
+          return std::cmp_equal(box.focus_stop, Node(label));
         });
   }
   // The nodes the worker was asked to focus, in order.
@@ -488,7 +488,7 @@ void TestTheTabStopIsAddedBeforeTheBoxNamesIt() {
   bool named_before_added = false;
   for (const auto &message : tree.harness.Platform().Sent()) {
     if (const auto *add = std::get_if<app::NodeAdd>(&message)) {
-      added = added || static_cast<std::int32_t>(add->node) == stop;
+      added = added || std::cmp_equal(add->node, stop);
     } else if (const auto *box = std::get_if<app::SetBox>(&message)) {
       named_before_added =
           named_before_added || (box->focus_stop == stop && !added);

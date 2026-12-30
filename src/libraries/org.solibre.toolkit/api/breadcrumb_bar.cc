@@ -69,8 +69,8 @@ std::expected<void, Error> BreadcrumbBar::SetSegments(
 }
 
 std::expected<void, Error> BreadcrumbBar::SetMostShown(int most) {
-  if (most < static_cast<int>(kLeastMostShown) ||
-      most > static_cast<int>(kMostMostShown)) {
+  if (std::cmp_less(most, kLeastMostShown) ||
+      std::cmp_greater(most, kMostMostShown)) {
     return std::unexpected(Error::kOutOfRange);
   }
   most_shown_ = static_cast<std::size_t>(most);

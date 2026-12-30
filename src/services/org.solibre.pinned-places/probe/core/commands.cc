@@ -13,7 +13,7 @@ namespace solibre::pinned_places::probe {
 namespace {
 
 // The words of the spec's Refusals.
-std::string RefusalName(Refusal refusal) {
+std::string_view RefusalName(Refusal refusal) {
   return refusal == Refusal::kFull ? "full" : "invalid-path";
 }
 
@@ -43,7 +43,7 @@ int Request(ProbePins &pins, Kind kind, std::string_view path, Output &output) {
   const std::expected<bool, Refusal> done =
       kind == Kind::kPin ? pins.Pin(path) : pins.Unpin(path);
   if (!done.has_value()) {
-    output.Line("refused " + RefusalName(done.error()));
+    output.Line(std::string("refused ").append(RefusalName(done.error())));
     return kExitRefused;
   }
   // The request is sent by the wait that follows (R31).

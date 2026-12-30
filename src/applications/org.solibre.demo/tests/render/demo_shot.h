@@ -153,10 +153,9 @@ inline std::uint32_t ButtonLabelled(const toolkit::testing::Loopback &loop,
   std::uint32_t node = 0;
   for (const auto &message : loop.Sent()) {
     if (const auto *set =
-            std::get_if<display::protocol::app::SetButton>(&message)) {
-      if (set->item.label == label) {
-        node = set->node;
-      }
+            std::get_if<display::protocol::app::SetButton>(&message);
+        set && (set->item.label == label)) {
+      node = set->node;
     }
   }
   return node;
@@ -169,10 +168,9 @@ inline std::uint32_t StripButton(const toolkit::testing::Loopback &loop,
   std::uint32_t node = 0;
   for (const auto &message : loop.Sent()) {
     if (const auto *set =
-            std::get_if<display::protocol::app::SetTooltip>(&message)) {
-      if (set->text == title) {
-        node = set->node;
-      }
+            std::get_if<display::protocol::app::SetTooltip>(&message);
+        set && (set->text == title)) {
+      node = set->node;
     }
   }
   return node;
@@ -184,10 +182,9 @@ inline std::uint32_t LastField(const toolkit::testing::Loopback &loop,
   std::uint32_t node = 0;
   for (const auto &message : loop.Sent()) {
     if (const auto *set =
-            std::get_if<display::protocol::app::SetField>(&message)) {
-      if (set->placeholder == placeholder && set->node > node) {
-        node = set->node;
-      }
+            std::get_if<display::protocol::app::SetField>(&message);
+        set && (set->placeholder == placeholder && set->node > node)) {
+      node = set->node;
     }
   }
   return node;

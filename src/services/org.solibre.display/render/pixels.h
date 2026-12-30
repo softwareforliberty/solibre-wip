@@ -36,6 +36,9 @@ inline constexpr double kLimit = 1e9;
 }
 
 /// The row of `target` from column `x` for `count` pixels.
+// The caller writes the pixels it gives, so the target is not const, though
+// the span it holds would let it be.
+// NOLINTNEXTLINE(misc-const-correctness)
 [[nodiscard]] inline std::span<std::uint32_t> RowAt(PixelTarget &target, int y,
                                                     int x, int count) {
   const auto start =

@@ -92,7 +92,7 @@ inline Turns ChangedThenPress(std::function<void()> before,
 }
 
 // What the fake document read, in order.
-inline std::vector<std::string> Reads(DocumentRig &rig) {
+inline std::vector<std::string> Reads(const DocumentRig &rig) {
   std::vector<std::string> only;
   for (const auto &event : rig.log.events) {
     if (event.starts_with("read ")) {

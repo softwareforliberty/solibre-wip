@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <expected>
 #include <filesystem>
@@ -250,13 +251,22 @@ void TestExistsTellsAnythingNamedInTheFolder(const ScratchTree &tree) {
   Expect(!files.Exists(tree.Root() + "/missing", "file.txt"));
 }
 
+// What the first `write` does.
+enum class WriteKind : std::uint8_t {
+  kSystem,
+  kInterrupted,
+  kZero,
+  kShortWithOldInterrupt,
+  kFails,
+};
+
 // What the replaced system calls do, which a case sets and `Reset` clears. They
 // are plain functions, so what they count is global.
 struct Fake {
-  // The `write` calls so far, and what the first two do: 0 passes the call to
-  // the system.
+  // The `write` calls so far, and what the first does: kSystem passes the
+  // call to the system.
   int writes = 0;
-  int first_write = 0;
+  WriteKind first_write = WriteKind::kSystem;
   // `fsync` fails on the call with this number (from 1), with `EIO`.
   int fsync_fails_at = 0;
   int fsyncs = 0;
@@ -275,36 +285,30 @@ Fake fake;
 
 void Reset() { fake = Fake(); }
 
-enum WriteKind : int {
-  kSystem = 0,
-  kInterrupted = 1,
-  kZero = 2,
-  kShortWithOldInterrupt = 3,
-  kFails = 4,
-};
-
 ssize_t FakeWrite(int file, const void *bytes, std::size_t size) {
   ++fake.writes;
-  const int kind = fake.writes == 1 ? fake.first_write : kSystem;
+  const WriteKind kind =
+      fake.writes == 1 ? fake.first_write : WriteKind::kSystem;
   switch (kind) {
-    case kInterrupted:
+    case WriteKind::kInterrupted:
       errno = EINTR;
       return -1;
-    case kZero:
+    case WriteKind::kZero:
       errno = 0;
       return 0;
-    case kShortWithOldInterrupt: {
+    case WriteKind::kShortWithOldInterrupt: {
       // Half the bytes, which is a success, with a stale `EINTR` behind it.
       const ssize_t put = ::write(file, bytes, (size + 1) / 2);
       errno = EINTR;
       return put;
     }
-    case kFails:
+    case WriteKind::kFails:
       errno = ENOSPC;
       return -1;
-    default:
-      return ::write(file, bytes, size);
+    case WriteKind::kSystem:
+      break;
   }
+  return ::write(file, bytes, size);
 }
 
 int FakeFsync(int file) {
@@ -354,7 +358,7 @@ Result SaveHello(const ScratchTree &tree, const FileCalls &calls) {
 
 void TestAWriteThatIsInterruptedIsTriedAgain(const ScratchTree &tree) {
   Reset();
-  fake.first_write = kInterrupted;
+  fake.first_write = WriteKind::kInterrupted;
   FileCalls calls;
   calls.write = FakeWrite;
 
@@ -369,7 +373,7 @@ void TestAWriteThatIsInterruptedIsTriedAgain(const ScratchTree &tree) {
 // again: it is `EIO`, and the save leaves nothing behind.
 void TestAWriteOfNothingIsAnIoError(const ScratchTree &tree) {
   Reset();
-  fake.first_write = kZero;
+  fake.first_write = WriteKind::kZero;
   FileCalls calls;
   calls.write = FakeWrite;
 
@@ -382,7 +386,7 @@ void TestAWriteOfNothingIsAnIoError(const ScratchTree &tree) {
 
 void TestAShortWriteGoesOnFromWhereItEnded(const ScratchTree &tree) {
   Reset();
-  fake.first_write = kShortWithOldInterrupt;
+  fake.first_write = WriteKind::kShortWithOldInterrupt;
   FileCalls calls;
   calls.write = FakeWrite;
 
@@ -394,7 +398,7 @@ void TestAShortWriteGoesOnFromWhereItEnded(const ScratchTree &tree) {
 
 void TestAWriteThatFailsGivesItsErrnoAndLeavesNothing(const ScratchTree &tree) {
   Reset();
-  fake.first_write = kFails;
+  fake.first_write = WriteKind::kFails;
   FileCalls calls;
   calls.write = FakeWrite;
   SysDocumentFiles files = FilesWith(calls);

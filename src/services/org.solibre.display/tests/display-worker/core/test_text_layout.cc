@@ -403,7 +403,7 @@ void TestAGraphemeNeedsAFaceThatMapsEveryCodePointOfIt() {
 }
 
 // The text was shaped in one run, in the node's own font.
-void ExpectShapedOnceInTheNodesFont(Fixture &f) {
+void ExpectShapedOnceInTheNodesFont(const Fixture &f) {
   Expect(f.shaper.RunCalls().size() == 1);
   Expect(f.shaper.RunCalls().at(0).face ==
          (FaceRef{kSampleBodyId, std::nullopt}));

@@ -33,6 +33,7 @@ namespace {
 // jscpd:ignore-start (each file names the symbols it uses)
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
+using scene::Kind;
 using solibre::testing::Expect;
 using solibre::toolkit::Cell;
 using solibre::toolkit::Error;
@@ -46,7 +47,6 @@ using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakeWindowEvents;
-using Kind = scene::Kind;
 using Node = std::unique_ptr<NodeState>;
 // jscpd:ignore-end
 

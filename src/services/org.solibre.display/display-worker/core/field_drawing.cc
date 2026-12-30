@@ -15,9 +15,8 @@ namespace {
 // jscpd:ignore-start (the toolkit's editor snaps to the same boundaries)
 // The last grapheme boundary of `layout` at or before `byte`, or 0.
 std::size_t BoundaryAtOrBefore(const TextLayout &layout, std::size_t byte) {
-  const auto after = std::upper_bound(
-      layout.stops.begin(), layout.stops.end(), byte,
-      [](std::size_t at, const CaretStop &stop) { return at < stop.byte; });
+  const auto after =
+      std::ranges::upper_bound(layout.stops, byte, {}, &CaretStop::byte);
   return after == layout.stops.begin() ? 0 : std::prev(after)->byte;
 }
 // jscpd:ignore-end

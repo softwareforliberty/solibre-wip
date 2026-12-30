@@ -20,6 +20,8 @@ udev_list_entry *FirstEntry(std::vector<udev_list_entry> &entries) {
 }  // namespace solibre::udev
 
 extern "C" {
+// The signatures are libudev's, which take each handle as non-const.
+// NOLINTBEGIN(misc-const-correctness)
 
 struct udev_list_entry *udev_list_entry_get_next(
     struct udev_list_entry *list_entry) {
@@ -37,4 +39,5 @@ const char *udev_list_entry_get_value(struct udev_list_entry *list_entry) {
   return list_entry->value->c_str();
 }
 
+// NOLINTEND(misc-const-correctness)
 }  // extern "C"

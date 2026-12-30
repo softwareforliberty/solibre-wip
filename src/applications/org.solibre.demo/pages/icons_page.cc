@@ -41,7 +41,7 @@ constexpr int kLarge = 48;
 
 // Adds a 16 unit image to `line`: an image has the width of its icon, so it
 // must not shrink in a row.
-Result<std::reference_wrapper<Image>> AddImage(PageHost &host,
+Result<std::reference_wrapper<Image>> AddImage(const PageHost &host,
                                                toolkit::Row &line) {
   const auto image = AddTo(line, std::make_unique<Image>(host.App()));
   if (!image) {
@@ -54,7 +54,7 @@ Result<std::reference_wrapper<Image>> AddImage(PageHost &host,
 }
 
 // The App icon section: the demo's icon.
-Result<void> AddAppIcon(PageHost &host, const std::string &bundle,
+Result<void> AddAppIcon(const PageHost &host, const std::string &bundle,
                         Column &section) {
   const auto icon = AddTo(section, std::make_unique<toolkit::AppIcon>(
                                        host.App(), bundle, kBundleIcon));
@@ -65,7 +65,7 @@ Result<void> AddAppIcon(PageHost &host, const std::string &bundle,
 }
 
 // The Icon tile section: the demo's icon on the dock's running fill.
-Result<void> AddIconTile(PageHost &host, const std::string &bundle,
+Result<void> AddIconTile(const PageHost &host, const std::string &bundle,
                          Column &section) {
   const auto tile =
       AddTo(section, std::make_unique<toolkit::IconTile>(
@@ -79,7 +79,7 @@ Result<void> AddIconTile(PageHost &host, const std::string &bundle,
 
 // The Image section: a stock icon and a bundle icon, and a placeholder that a
 // switch shows or clears.
-Result<void> AddImages(PageHost &host, const std::string &bundle,
+Result<void> AddImages(const PageHost &host, const std::string &bundle,
                        Column &section) {
   const auto line = AddLine(section);
   const auto holder = AddLine(section);

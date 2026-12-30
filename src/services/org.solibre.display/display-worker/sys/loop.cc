@@ -143,9 +143,9 @@ int Loop::Run() {
 }
 
 void Loop::Serve(int tag, std::uint32_t events) {
-  if (tag == static_cast<int>(kAppTag)) {
+  if (std::cmp_equal(tag, kAppTag)) {
     ServeApp(events);
-  } else if (tag == static_cast<int>(kCoreTag)) {
+  } else if (std::cmp_equal(tag, kCoreTag)) {
     ServeCore();
   } else {
     ServeListener();

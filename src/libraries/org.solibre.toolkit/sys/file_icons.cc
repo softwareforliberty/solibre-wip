@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <solibre/paths.h>
@@ -89,7 +90,7 @@ std::optional<std::vector<std::uint8_t>> FileIcons::Read(
   }
   struct stat info {};
   if (::fstat(file.Get(), &info) != 0 || !S_ISREG(info.st_mode) ||
-      static_cast<std::size_t>(info.st_size) > kMaxIconBytes) {
+      std::cmp_greater(info.st_size, kMaxIconBytes)) {
     return std::nullopt;
   }
   return ReadAll(file.Get());

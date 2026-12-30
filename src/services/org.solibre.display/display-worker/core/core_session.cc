@@ -4,6 +4,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -28,7 +29,7 @@ Variant VariantOf(worker::ThemeVariant variant) {
 
 }  // namespace
 
-std::string CoreSession::Missing() const {
+std::string_view CoreSession::Missing() const {
   switch (wants_) {
     case Wants::kHello:
       return "expected hello";
@@ -74,7 +75,7 @@ std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnMessage(
       font != nullptr && wants_ == Wants::kFont) {
     return OnFont(std::move(*font));
   }
-  return Problem(Missing());
+  return Problem(std::string(Missing()));
 }
 
 std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnHello(

@@ -189,8 +189,7 @@ void Builder::FillParagraphs() {
   for (const ParagraphRange &range : ranges) {
     paragraphs_.push_back(std::make_unique<TextParagraph>(context_, range));
     first_grapheme_.push_back(static_cast<std::size_t>(
-        std::lower_bound(grapheme_starts_.begin(), grapheme_starts_.end(),
-                         range.begin) -
+        std::ranges::lower_bound(grapheme_starts_, range.begin) -
         grapheme_starts_.begin()));
     const std::size_t index = paragraphs_.size() - 1;
     for (const LineSpan &span : FillLines(*paragraphs_.back(), index)) {
@@ -225,8 +224,7 @@ std::size_t Builder::LineEnd(const TextParagraph &paragraph,
                              std::size_t first) const {
   const double room = width_ + kEpsilon;
   const std::vector<std::size_t> &opportunities = paragraph.Opportunities();
-  auto next =
-      std::upper_bound(opportunities.begin(), opportunities.end(), first);
+  auto next = std::ranges::upper_bound(opportunities, first);
   std::size_t best = 0;
   for (; next != opportunities.end(); ++next) {
     if (paragraph.Extent(first, paragraph.TrimmedEnd(*next)) > room) {
@@ -418,9 +416,8 @@ CaretStop Builder::LineStartStop(std::size_t line,
 }  // namespace
 
 double TextLayout::CaretX(std::size_t byte) const {
-  const auto after = std::upper_bound(
-      stops.begin(), stops.end(), byte,
-      [](std::size_t at, const CaretStop &stop) { return at < stop.byte; });
+  const auto after =
+      std::ranges::upper_bound(stops, byte, {}, &CaretStop::byte);
   return after == stops.begin() ? 0 : std::prev(after)->x;
 }
 

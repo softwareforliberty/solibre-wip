@@ -67,6 +67,10 @@ constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
 constexpr std::size_t kMaxBackoff = 3;
 
+// Of what this namespace holds, only Node, Retain and Release are named in
+// the header.
+namespace {
+
 /// Bytes shared by every leaf cut from them: the header, then the bytes.
 struct Block {
   std::atomic<std::uint32_t> refs{1};
@@ -80,6 +84,8 @@ struct Block {
   [[nodiscard]] char *Bytes() { return reinterpret_cast<char *>(this + 1); }
   // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
 };
+
+}  // namespace
 
 /// A leaf (height 0) views bytes of a block; any other node joins two.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -105,13 +111,9 @@ struct Node {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-bool IsLeaf(const Node *node) { return node->left == nullptr; }
+namespace {
 
-void Retain(Node *node) {
-  if (node != nullptr) {
-    node->refs.fetch_add(1, std::memory_order_relaxed);
-  }
-}
+bool IsLeaf(const Node *node) { return node->left == nullptr; }
 
 void ReleaseBlock(Block *block) {
   if (block->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) {
@@ -119,6 +121,14 @@ void ReleaseBlock(Block *block) {
     const std::size_t bytes = sizeof(Block) + block->capacity;
     block->~Block();
     allocator->Deallocate(block, bytes);
+  }
+}
+
+}  // namespace
+
+void Retain(Node *node) {
+  if (node != nullptr) {
+    node->refs.fetch_add(1, std::memory_order_relaxed);
   }
 }
 
@@ -343,7 +353,7 @@ Made MakeOwnedLeaf(RopeAllocator &allocator, std::string_view first,
   }
   char *bytes = block->Bytes();
   for (const std::string_view piece : {first, second, third}) {
-    std::copy(piece.begin(), piece.end(), bytes);
+    std::ranges::copy(piece, bytes);
     bytes += piece.size();
   }
   Made leaf = MakeLeaf(allocator, block, block->Bytes(), size,

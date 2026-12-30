@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "document_state.h"
@@ -73,7 +74,7 @@ std::vector<AlertButton> AlertButtons(AlertKind kind) {
   return {AlertButton::kOk};
 }
 
-std::string ButtonText(AlertButton button) {
+std::string_view ButtonText(AlertButton button) {
   switch (button) {
     case AlertButton::kOk:
       return "OK";

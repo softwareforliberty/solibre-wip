@@ -200,9 +200,6 @@ void TestShowAboutBeforeConnectIsNotConnected() {
   Expect(Is(unconnected.ShowAbout(), Error::kNotConnected));
 }
 
-}  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
-
 // Covers: file-tracking R19 (the app's id, which names its recent documents
 // and its pinned-places consumer, from the latest `environment`)
 void TestTheApplicationKnowsItsIdFromTheLatestEnvironment() {
@@ -224,6 +221,9 @@ void TestAnEnvironmentWithNoIdLeavesNone() {
 
   Expect(!harness.App().AppId().has_value());
 }
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
   TestTheApplicationKnowsItsIdFromTheLatestEnvironment();

@@ -173,8 +173,8 @@ void Merge(Effects &effects, const Effects &more) {
 std::optional<NodeId> OverlayAt(const ResolvedFrame &frame, double x,
                                 double y) {
   for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
-    if (node.overlay_root == static_cast<std::int64_t>(node.id) &&
-        !node.hidden && Holds(node.visible, x, y)) {
+    if (std::cmp_equal(node.overlay_root, node.id) && !node.hidden &&
+        Holds(node.visible, x, y)) {
       return node.id;
     }
   }
@@ -184,7 +184,7 @@ std::optional<NodeId> OverlayAt(const ResolvedFrame &frame, double x,
 // Whether a press under the overlay, if there is one, can reach the node: only
 // what the overlay is or holds can.
 bool Reaches(const std::optional<NodeId> &overlay, const ResolvedNode &node) {
-  return !overlay || node.overlay_root == static_cast<std::int64_t>(*overlay);
+  return !overlay || std::cmp_equal(node.overlay_root, *overlay);
 }
 
 // The divider whose grab zone holds the point: it reaches over what is beside

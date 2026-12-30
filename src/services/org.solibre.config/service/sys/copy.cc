@@ -11,6 +11,7 @@
 #include <expected>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "kit/unique_fd.h"
@@ -137,8 +138,7 @@ void CopyEntry(int from, int to, const std::string &name, int level,
   if (::fstatat(from, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0) {
     return;
   }
-  if (S_ISREG(info.st_mode) &&
-      static_cast<std::size_t>(info.st_size) <= kFileLimit) {
+  if (S_ISREG(info.st_mode) && std::cmp_less_equal(info.st_size, kFileLimit)) {
     CopyFile(from, to, name, info, entries);
   } else if (S_ISDIR(info.st_mode) && level < kCopyDepth) {
     CopyFolder(from, to, name, level, entries);

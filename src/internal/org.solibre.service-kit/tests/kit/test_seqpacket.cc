@@ -517,9 +517,6 @@ void TestConnectGivesEagainWhenTheListenersBacklogIsFull(
   CHECK(error == EAGAIN);
 }
 
-}  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 void TestAnAcceptedConnectionNeverWaitsForAMessage(const ScratchTree &tree) {
   const Pair pair = Connected(tree);
   auto accepted = AcceptOne(pair);
@@ -529,6 +526,9 @@ void TestAnAcceptedConnectionNeverWaitsForAMessage(const ScratchTree &tree) {
   // Nothing was sent: a blocking socket would wait here for ever.
   CHECK(FailedWith(Receive(accepted->fd.Get(), kMaxMessage), EAGAIN));
 }
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
   RunTreeCases(argc, argv,

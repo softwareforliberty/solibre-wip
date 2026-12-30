@@ -94,10 +94,9 @@ void SendMotion(std::vector<Routed> &out, const WindowStack &stack,
 void AddRedraw(std::vector<Routed> &out, const WindowStack &stack,
                const std::optional<WindowKey> &key,
                PixelRect FrameBoxes::*part) {
-  if (const Window *window = key ? stack.Find(*key) : nullptr) {
-    if (HasFrame(*window)) {
-      out.emplace_back(Redraw{FrameGeometry(window->content).*part});
-    }
+  if (const Window *window = key ? stack.Find(*key) : nullptr;
+      window && HasFrame(*window)) {
+    out.emplace_back(Redraw{FrameGeometry(window->content).*part});
   }
 }
 

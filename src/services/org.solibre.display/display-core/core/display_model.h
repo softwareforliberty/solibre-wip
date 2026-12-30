@@ -211,7 +211,8 @@ class DisplayModel final : public FrameSource,
     return router_.CloseHovered();
   }
   /// What `AppSessions` reads of the windows, the connections and the
-  /// workers, as one value.
+  /// workers, as one value; public for the tests, which read it too.
+  // NOLINTNEXTLINE(misc-override-with-different-visibility)
   [[nodiscard]] WindowSnapshot Snapshot() const override;
   /// How many times the model has told `AppSessions` the focused window, and
   /// asked `NextFocus` for the answer to a window gone or a menu closed: once

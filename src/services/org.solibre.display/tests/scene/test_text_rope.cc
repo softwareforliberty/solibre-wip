@@ -742,7 +742,7 @@ bool LinesMatch(const TextRope &text, std::string_view bytes,
     same = text.LineStart(line) == starts.at(line);
   }
   for (std::size_t byte = 0; byte <= bytes.size() && same; byte += step) {
-    const auto after = std::upper_bound(starts.begin(), starts.end(), byte);
+    const auto after = std::ranges::upper_bound(starts, byte);
     same = text.LineOf(byte) ==
            static_cast<std::size_t>(after - starts.begin()) - 1;
     const std::size_t end = std::min(bytes.size(), byte + 7 * step + 3);

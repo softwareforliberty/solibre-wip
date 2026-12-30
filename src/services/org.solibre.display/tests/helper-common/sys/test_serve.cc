@@ -231,7 +231,7 @@ void TestASecondConnectionIsRefusedWhileOneIsOpen(const ScratchTree &tree) {
   const UniqueFd first = ConnectWithLimit(harness.path);
   UniqueFd second;
   // When the first is accepted, the second connects and the loop is stopped.
-  service.on_hello = [&]() {
+  service.on_hello = [&] {
     second = ConnectWithLimit(harness.path);
     MakeReadable(pipe);
     return Reaction{};

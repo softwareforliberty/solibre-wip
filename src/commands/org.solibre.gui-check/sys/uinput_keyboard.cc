@@ -14,6 +14,7 @@
 #include <expected>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <solibre/paths.h>
 
@@ -78,7 +79,7 @@ bool UinputKeyboard::Write(std::uint16_t type, std::uint16_t code,
   const input_event event{
       .time = {}, .type = type, .code = code, .value = value};
   const auto written = ::write(fd_, &event, sizeof(event));
-  return written == static_cast<std::ptrdiff_t>(sizeof(event));
+  return std::cmp_equal(written, sizeof(event));
 }
 
 bool UinputKeyboard::Tap(std::uint32_t key) {

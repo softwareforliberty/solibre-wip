@@ -193,7 +193,8 @@ std::size_t CountOf(const Tree &scene) {
 
 // A box of a node at the window's own place, which a row's is not: a row is
 // placed from the list's frame.
-solibre::display::RectF Placed(Rig &rig, const Layout &layout, NodeId node) {
+solibre::display::RectF Placed(const Rig &rig, const Layout &layout,
+                               NodeId node) {
   auto box = BoxOf(layout, node);
   if (InList(rig.Scene(), node)) {
     const auto list = BoxOf(layout, ListOf(rig.Scene()));

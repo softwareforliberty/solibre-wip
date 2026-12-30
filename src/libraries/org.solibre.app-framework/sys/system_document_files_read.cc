@@ -51,7 +51,7 @@ bool Grown(std::unique_ptr<char, FreeBytes> &block, std::size_t capacity,
     return false;
   }
   // `realloc` freed or moved the old block: the new one is the owner's now.
-  [[maybe_unused]] char *const old = block.release();
+  [[maybe_unused]] const char *const old = block.release();
   block.reset(grown);
   return true;
 }

@@ -67,7 +67,7 @@ enum class ModeChoice : int { kAutomatic, kFull, kCompact, kHidden };
 // The Toolbar and short status bar section: a framed column of a toolbar with
 // a button and a search field, room, and a short status bar echoing the
 // search (R40).
-Result<void> AddBars(PageHost &host, Column &section) {
+Result<void> AddBars(const PageHost &host, Column &section) {
   const auto frame = AddTo(section, std::make_unique<Column>());
   if (!frame) {
     return std::unexpected(frame.error());
@@ -103,7 +103,8 @@ Result<void> AddBars(PageHost &host, Column &section) {
 
 // A framed sample ending in a full-width bar of `size` (R40).
 Result<std::reference_wrapper<toolkit::StatusBar>> AddFullSample(
-    PageHost &host, toolkit::Container &line, toolkit::StatusBarSize size) {
+    const PageHost &host, toolkit::Container &line,
+    toolkit::StatusBarSize size) {
   const auto frame = AddTo(line, std::make_unique<Column>());
   if (!frame) {
     return std::unexpected(frame.error());
@@ -130,7 +131,7 @@ Result<std::reference_wrapper<toolkit::StatusBar>> AddFullSample(
 // The Full-width status bar section: a small bar of a label, a growing
 // centered label, a separator and a link, made with no style, and beside it a
 // large bar (R40).
-Result<void> AddFullBars(PageHost &host, Column &section) {
+Result<void> AddFullBars(const PageHost &host, Column &section) {
   const auto line = AddLine(section);
   if (!line) {
     return std::unexpected(line.error());

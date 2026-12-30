@@ -31,7 +31,7 @@ class MemoryRecentStore final : public RecentStore {
 }  // namespace
 
 std::unique_ptr<RecentStore> MakeRecentStore(
-    toolkit::Application &application) {
+    const toolkit::Application &application) {
   const std::optional<std::string> id = application.AppId();
   const std::string edition = detail::SystemEdition();
   if (!id || !detail::IsAppId(*id) || !detail::IsEditionId(edition)) {

@@ -237,7 +237,7 @@ bool TextInput::DragInArea(const FieldKey &area, const AreaPoint &at,
 }
 
 bool TextInput::ReleaseInArea(const FieldKey &area) {
-  return Submit([this, area]() -> std::optional<bool> {
+  return Submit([this, area] -> std::optional<bool> {
     Area *held = Find(area);
     if (held == nullptr) {
       return false;

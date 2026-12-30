@@ -289,7 +289,7 @@ Result<void> AddPopUp(const std::shared_ptr<PageHost> &host, Column &section) {
   // The menu belongs to the host: its answer holds the host without owning it,
   // and speaks only while the window is open, since the menu answers none as
   // the window closes.
-  PageHost *const page = host.get();
+  const PageHost *const page = host.get();
   menu.OnAnswer([page, said](std::optional<std::string> picked) {
     if (page->IsOpen()) {
       [[maybe_unused]] const auto set = said->SetText(DemoState::Answered(

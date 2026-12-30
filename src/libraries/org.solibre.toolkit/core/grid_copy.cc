@@ -186,9 +186,8 @@ GridCopy::GridCopy(memory::MemoryPort &memory)
 
 std::size_t GridCopy::Find(Cell cell) const {
   const auto items = cells_.view();
-  const auto found = std::lower_bound(
-      items.begin(), items.end(), cell,
-      [](const CopiedCell &held, Cell wanted) { return held.cell < wanted; });
+  const auto found =
+      std::ranges::lower_bound(items, cell, {}, &CopiedCell::cell);
   return static_cast<std::size_t>(found - items.begin());
 }
 

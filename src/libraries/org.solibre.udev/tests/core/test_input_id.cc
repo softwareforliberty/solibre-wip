@@ -146,10 +146,9 @@ std::vector<Fixture> LoadFixtures() {
     }
     fixtures.push_back(std::move(fixture));
   }
-  std::sort(fixtures.begin(), fixtures.end(),
-            [](const Fixture &left, const Fixture &right) {
-              return left.name < right.name;
-            });
+  std::ranges::sort(fixtures, [](const Fixture &left, const Fixture &right) {
+    return left.name < right.name;
+  });
   return fixtures;
 }
 

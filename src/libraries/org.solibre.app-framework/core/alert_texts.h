@@ -4,6 +4,7 @@
 #define SOLIBRE_APP_FRAMEWORK_CORE_ALERT_TEXTS_H_
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "document_state.h"
@@ -27,7 +28,7 @@ struct AlertWords {
 [[nodiscard]] std::vector<AlertButton> AlertButtons(AlertKind kind);
 
 /// What `button` says.
-[[nodiscard]] std::string ButtonText(AlertButton button);
+[[nodiscard]] std::string_view ButtonText(AlertButton button);
 
 }  // namespace solibre::appframework::detail
 

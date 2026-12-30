@@ -1815,8 +1815,8 @@ void TestASwitchTakesTheCommonRules() {
 
 using solibre::display::ChoiceChange;
 using solibre::display::ChoiceProps;
-using ChoiceShape = solibre::display::protocol::app::ChoiceShape;
-using ChoiceState = solibre::display::protocol::app::ChoiceState;
+using solibre::display::protocol::app::ChoiceShape;
+using solibre::display::protocol::app::ChoiceState;
 
 app::SetChoice Choice(std::uint32_t node, ChoiceShape shape, ChoiceState state,
                       std::uint32_t seen = 0, bool enabled = true) {

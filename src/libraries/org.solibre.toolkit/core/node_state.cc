@@ -592,7 +592,7 @@ void NodeState::TakeGridEffects(const display::GridEffects &effects) {
   for (Message &call : session_->Told(effects)) {
     QueueGridCall(std::move(call));
   }
-  NodeState *focus = FocusOfGrid(effects.focus);
+  const NodeState *focus = FocusOfGrid(effects.focus);
   if (focus != nullptr && window_ != nullptr) {
     window_->RequestFocus(*focus);
   }

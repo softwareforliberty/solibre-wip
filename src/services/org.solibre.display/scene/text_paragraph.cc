@@ -270,10 +270,8 @@ std::vector<double> TextParagraph::ClusterWidths(const Item &item) const {
     const std::size_t low = clusters.at(i).first;
     const std::size_t high =
         next < clusters.size() ? clusters.at(next).first : length;
-    const auto from =
-        std::lower_bound(starts.begin(), starts.end(), low) - starts.begin();
-    const auto to =
-        std::lower_bound(starts.begin(), starts.end(), high) - starts.begin();
+    const auto from = std::ranges::lower_bound(starts, low) - starts.begin();
+    const auto to = std::ranges::lower_bound(starts, high) - starts.begin();
     if (to > from) {
       for (auto k = from; k < to; ++k) {
         widths.at(static_cast<std::size_t>(k)) +=
@@ -315,8 +313,8 @@ double TextParagraph::TabGap(double x) const {
 template <typename OnGap>
 double TextParagraph::WalkTabs(std::size_t first, std::size_t last,
                                const OnGap &on_gap) const {
-  const auto from = std::lower_bound(tabs_.begin(), tabs_.end(), first);
-  const auto to = std::lower_bound(tabs_.begin(), tabs_.end(), last);
+  const auto from = std::ranges::lower_bound(tabs_, first);
+  const auto to = std::ranges::lower_bound(tabs_, last);
   double x = 0;
   std::size_t at = first;
   for (auto tab = from; tab != to; ++tab) {
@@ -365,8 +363,8 @@ std::size_t TextParagraph::CutAt(std::size_t first, double room) const {
 }
 
 std::size_t TextParagraph::GraphemeAt(std::size_t byte) const {
-  return static_cast<std::size_t>(
-      std::lower_bound(starts_.begin(), starts_.end(), byte) - starts_.begin());
+  return static_cast<std::size_t>(std::ranges::lower_bound(starts_, byte) -
+                                  starts_.begin());
 }
 
 std::vector<VisualRun> TextParagraph::Runs(std::size_t first,
@@ -389,8 +387,7 @@ std::vector<TextParagraph::Piece> TextParagraph::PiecesOf(
     return pieces;
   }
   const auto ends_before = [low](const Item &item) { return item.last <= low; };
-  for (auto item =
-           std::partition_point(items_.begin(), items_.end(), ends_before);
+  for (auto item = std::ranges::partition_point(items_, ends_before);
        item != items_.end() && item->first < high; ++item) {
     pieces.push_back(
         {&*item, std::max(low, item->first), std::min(high, item->last)});

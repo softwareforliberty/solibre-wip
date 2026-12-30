@@ -17,6 +17,7 @@
 namespace {
 
 namespace scene = solibre::display::scene;
+using scene::Kind;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::detail::NodeState;
@@ -29,7 +30,6 @@ using solibre::toolkit::detail::edit::SetDivider;
 using solibre::toolkit::detail::edit::SetFocusStop;
 using solibre::toolkit::detail::edit::SetReportSize;
 using solibre::toolkit::testing::FakeTextMemory;
-using Kind = scene::Kind;
 
 std::unique_ptr<NodeState> MakeNode(Kind kind) {
   return std::make_unique<NodeState>(kind, Properties{}, nullptr);

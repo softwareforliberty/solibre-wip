@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../drawing/fixtures.h"
@@ -200,7 +201,7 @@ class RuleUnicode final : public UnicodeText {
   static int NearestStrong(const std::vector<Point> &points, std::size_t at,
                            int step) {
     auto i = static_cast<std::ptrdiff_t>(at) + step;
-    while (i >= 0 && i < static_cast<std::ptrdiff_t>(points.size())) {
+    while (i >= 0 && std::cmp_less(i, points.size())) {
       if (points.at(static_cast<std::size_t>(i)).strong != 0) {
         return points.at(static_cast<std::size_t>(i)).strong;
       }

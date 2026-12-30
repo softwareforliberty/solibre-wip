@@ -231,9 +231,6 @@ void TestTheRecordHasNoLineForAPendingStartOrAStoppedApp() {
          "org.a.two 41 running 0 0\n");
 }
 
-}  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 // The formats an app opens.
 DocumentFormats Opens(std::initializer_list<DocumentFormat> formats) {
   DocumentFormats opens;
@@ -283,6 +280,9 @@ void TestAnAppThatOpensOnlyCsvIsNoTextOpener() {
   Expect(model.Opener(DocumentFormat::kText) == std::optional<std::size_t>(1));
 }
 // jscpd:ignore-end
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestTheOpenerIsTheFirstAppInDockOrderThatOpensText();

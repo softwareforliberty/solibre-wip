@@ -274,7 +274,7 @@ bool AddPointerProperties(const Capabilities &caps, Properties &properties) {
   }
   const Kinds kinds = ClassifyPointers(caps, facts);
   for (const KindProperty &entry : kKindProperties) {
-    if (kinds.*(entry.kind)) {
+    if (kinds.*entry.kind) {
       Set(properties, std::string(entry.property));
     }
   }

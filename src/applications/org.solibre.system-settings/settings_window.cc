@@ -38,7 +38,7 @@ SettingsWindow::SettingsWindow(toolkit::Application &application, Say say)
       say_(std::move(say)),
       self_(std::make_shared<SettingsWindow *>(this)) {
   application_->OnVariant([self = self_](toolkit::Variant variant) {
-    SettingsWindow *const window = *self;
+    const SettingsWindow *const window = *self;
     if (window != nullptr && window->toggle_ != nullptr) {
       Ignore(window->toggle_->SetOn(IsDark(variant)));
     }

@@ -262,7 +262,7 @@ void TestNoHolderCanChangeSealedText() {
 
   CHECK(::write(sealed->Get(), "x", 1) < 0);
   CHECK(::ftruncate(sealed->Get(), 1) != 0);
-  void *writable =
+  const void *writable =
       ::mmap(nullptr, 1, PROT_READ | PROT_WRITE, MAP_SHARED, sealed->Get(), 0);
   CHECK(writable == MAP_FAILED);
 }

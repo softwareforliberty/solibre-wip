@@ -81,7 +81,7 @@ std::uint32_t SendTo(const NetlinkSource &source, std::string_view message) {
   target.nl_groups = 0;
   const ssize_t sent = ::sendto(sender.Get(), message.data(), message.size(), 0,
                                 Generic(target), sizeof(target));
-  CHECK(sent == static_cast<ssize_t>(message.size()));
+  CHECK(std::cmp_equal(sent, message.size()));
   return AddressOf(sender.Get()).nl_pid;
 }
 

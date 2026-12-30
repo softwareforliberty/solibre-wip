@@ -358,7 +358,7 @@ void FromScalar(X &element, const Scalar &scalar, const EnumTable &table) {
 
 template <class M>
 Value ToValue(const M &member, const EnumTable &table) {
-  using Element = typename ListOf<M>::Element;
+  using Element = ListOf<M>::Element;
   if constexpr (ListOf<M>::kIs) {
     std::vector<Scalar> list;
     list.reserve(member.size());
@@ -376,7 +376,7 @@ Value ToValue(const M &member, const EnumTable &table) {
 
 template <class M>
 void FromValue(M &member, const Value &value, const EnumTable &table) {
-  using Element = typename ListOf<M>::Element;
+  using Element = ListOf<M>::Element;
   if constexpr (ListOf<M>::kIs) {
     if (const auto *list = std::get_if<std::vector<Scalar>>(&value.data)) {
       member.clear();
@@ -494,7 +494,7 @@ class BuilderCore {
     requires ConfigMember<M> && EveryConstraintFits<M, Cs...> &&
              EnumHasOneOf<M, Cs...> && ListHasMaxCount<M, Cs...>
   Derived &Key(std::string_view name, M S::*member, const Cs &...constraints) {
-    using Element = typename ListOf<M>::Element;
+    using Element = ListOf<M>::Element;
     Applied applied = ApplyAll<Element>(constraints...);
     if (!applied.unique) {
       facade_->Fail(name, "OneOf names or values a name or a value twice");
@@ -539,11 +539,13 @@ class BuilderCore {
     return bindings_;
   }
 
- protected:
+ private:
+  // Only the builder that derives from this can make one.
+  friend Derived;
+
   BuilderCore(SchemaBuilder *facade, std::size_t base)
       : facade_(facade), base_(base) {}
 
- private:
   Derived &Self() { return static_cast<Derived &>(*this); }
 
   SchemaBuilder *facade_;

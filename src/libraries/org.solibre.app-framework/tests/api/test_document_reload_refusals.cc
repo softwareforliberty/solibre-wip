@@ -257,8 +257,6 @@ void TestAClosedReloadedDocumentLeavesNoRecord() {
   Expect(rig.log.destroyed == 1);
 }
 
-}  // namespace
-
 int RunAll() {
   TestAWindowThatRefusesTheReloadedContentTakesTheStepBack();
   TestARefusalAfterAcceptedIsNotTheReloads();
@@ -273,6 +271,7 @@ int RunAll() {
   return check_status();
 }
 
+}  // namespace
 }  // namespace solibre::appframework::testing
 
 int main() { return solibre::appframework::testing::RunAll(); }

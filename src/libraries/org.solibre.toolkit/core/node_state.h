@@ -147,6 +147,8 @@ struct Properties {
 };
 
 /// The kinds of node, as the scene names them.
+// An alias, which include-cleaner takes as this header's own name.
+// NOLINTNEXTLINE(readability-redundant-qualified-alias)
 using Kind = display::scene::Kind;
 
 /// The rules of one node's record on its own: its size bounds, role, label

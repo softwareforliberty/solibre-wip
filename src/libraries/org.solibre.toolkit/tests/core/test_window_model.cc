@@ -58,7 +58,7 @@ using solibre::toolkit::testing::MakeNode;
 using solibre::toolkit::testing::SeedArea;
 // jscpd:ignore-end
 namespace edit = solibre::toolkit::detail::edit;
-using Kind = scene::Kind;
+using scene::Kind;
 using Node = std::unique_ptr<NodeState>;
 
 WindowSpec Spec() { return WindowSpec{"Title", {400, 300}, {200, 100}, true}; }

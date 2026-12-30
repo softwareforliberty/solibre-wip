@@ -7,10 +7,10 @@
 #include <optional>
 #include <string_view>
 
-#if defined(__aarch64__)
+#ifdef __aarch64__
 #include <arm_neon.h>
 #endif
-#if defined(__x86_64__)
+#ifdef __x86_64__
 #include <cpuid.h>
 #include <tmmintrin.h>
 #endif
@@ -225,17 +225,17 @@ bool Scalar(const std::uint8_t *data, std::size_t size) {
 /// `Ops`.
 template <typename Ops>
 struct State {
-  typename Ops::Vec previous;
-  typename Ops::Vec error;
-  typename Ops::Vec incomplete;
+  Ops::Vec previous;
+  Ops::Vec error;
+  Ops::Vec incomplete;
 };
 
 /// The lookups and tests that the validator makes of one block that isn't ASCII
 /// with no NUL: the errors of its pairs, and its NUL bytes.
 template <typename Ops>
-[[gnu::always_inline]] inline typename Ops::Vec PairErrors(
+[[gnu::always_inline]] inline Ops::Vec PairErrors(
     const typename Ops::Vec &previous, const typename Ops::Vec &block) {
-  using Vec = typename Ops::Vec;
+  using Vec = Ops::Vec;
   const Vec one_back = Ops::template Behind<1>(previous, block);
   const Vec two_back = Ops::template Behind<2>(previous, block);
   const Vec three_back = Ops::template Behind<3>(previous, block);
@@ -256,7 +256,7 @@ template <typename Ops>
 template <typename Ops>
 [[gnu::always_inline]] inline void Step(State<Ops> &state,
                                         const typename Ops::Vec &block) {
-  using Vec = typename Ops::Vec;
+  using Vec = Ops::Vec;
   // A block is plain when no byte has its high bit set and none is a NUL: the
   // two are tested in one vector.
   const Vec odd =
@@ -371,7 +371,7 @@ struct PlainOps {
 
 namespace text_check {
 
-#if defined(__aarch64__)
+#ifdef __aarch64__
 
 constexpr bool kHasNeon = true;
 
@@ -410,7 +410,7 @@ bool Neon([[maybe_unused]] const std::uint8_t *data,
 
 #endif  // __aarch64__
 
-#if defined(__x86_64__)
+#ifdef __x86_64__
 
 // The image is built for the SSE2 baseline, so what uses SSSE3 says so, and the
 // check runs it only on a CPU whose CPUID has the feature.

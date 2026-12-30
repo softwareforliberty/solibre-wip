@@ -42,6 +42,8 @@ udev_monitor *MakeMonitor(::udev *context,
 }  // namespace solibre::udev
 
 extern "C" {
+// The signatures are libudev's, which take each handle as non-const.
+// NOLINTBEGIN(misc-const-correctness)
 
 struct udev_monitor *udev_monitor_new_from_netlink(struct udev *udev,
                                                    const char *name) {
@@ -112,4 +114,5 @@ struct udev_device *udev_monitor_receive_device(
   return solibre::udev::MakeDevice(udev_monitor->context, std::move(*device));
 }
 
+// NOLINTEND(misc-const-correctness)
 }  // extern "C"

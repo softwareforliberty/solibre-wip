@@ -2165,7 +2165,7 @@ void TestTheProbeSaysWhenNoServiceAnswers() {
 // NOLINTEND(readability-function-cognitive-complexity)
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
-int main(int argc, char **argv) {
+int main(int argc, char *const *argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   static_cast<void>(argc);
   static_cast<void>(argv);
