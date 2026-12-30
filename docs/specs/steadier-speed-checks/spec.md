@@ -322,7 +322,7 @@ X11's `XSync` (the user, 2026-12-30).
 - **R17:** `TestAFullListenQueueIsAFailedTryAtOnce`
   (`src/services/org.solibre.display/tests/display-core/sys/test_helper_connection.cc`)
   expects the try to fail with `EAGAIN`, `clock.Sleeps() == 0`, the fake
-  clock's time still 9900, and the real time of `ConnectAtStart` under 1 s,
+  clock's time still 9950, and the real time of `ConnectAtStart` under 1 s,
   in place of 100 ms, as a guard against a connect that blocks in the
   kernel. Proved red, not committed: a sleep through the clock in
   `ConnectAtStart`'s failure path makes the test fail.
@@ -458,3 +458,4 @@ None.
 | 2026-12-30 | R9 | Targets are named `…TargetMs`; the rope builds' is `kRopeBuildTargetMs`. | architecture-reviewer 3, project-docs-reviewer 1 (design-1): the glossary keeps "limit" for the failing limit. |
 | 2026-12-30 | R13 | Step 1's settle has its own failure line, `… did not settle … before its input`. | spec-reviewer 1 (spec-4): step 2's line wouldn't say which settle failed. |
 | 2026-12-30 | R21 | gui.md's Protocol line gives `worker` version 12. | project-docs-reviewer 2 (design-1): the architecture page names the interface's version. |
+| 2026-12-30 | R17 | The fake time the test starts at is 9950, not 9900. | Building R17: at 9900 the start has 100 ms left, so one fake pause of 100 ms comes before the give-up and `Sleeps()` is 1; at 9950 (as `TestALinkThatStartsLate...` has it) the first failed try gives up with no pause. |

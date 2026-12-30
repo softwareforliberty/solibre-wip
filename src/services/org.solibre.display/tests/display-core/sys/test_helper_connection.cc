@@ -268,13 +268,17 @@ void TestAFullListenQueueIsAFailedTryAtOnce(const ScratchTree &tree) {
       queued.push_back(std::move(link));
     }
   }
-  FakeClock clock(9900);
+  FakeClock clock(9950);
   Connection connection = Make(path, &clock);
   const auto start = std::chrono::steady_clock::now();
   const auto started = connection.ConnectAtStart(0);
   const auto waited = std::chrono::steady_clock::now() - start;
   Expect(FailedWith(started, EAGAIN));
-  Expect(waited < std::chrono::milliseconds(100));
+  Expect(clock.Sleeps() == 0);
+  Expect(clock.NowMs() == 9950);
+  // Only a guard against a connect that blocks in the kernel: the sleeps and
+  // the fake time above show the try did not wait.
+  Expect(waited < std::chrono::seconds(1));
 }
 
 void TestASigkillIsJudgedACrashAndTheTriesRunFiveSecondsFromIt(
