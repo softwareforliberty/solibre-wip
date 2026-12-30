@@ -192,6 +192,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [smoke-speed](specs/smoke-speed/)
 - [smoke-until](specs/smoke-until/)
 - [source-layout](specs/source-layout/)
+- [steadier-speed-checks](specs/steadier-speed-checks/)
 - [step-log](specs/step-log/)
 - [store-trim-interval](specs/store-trim-interval/)
 - [system-settings](specs/system-settings/)

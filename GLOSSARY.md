@@ -677,6 +677,33 @@ shared by every checkout, grown by each audit that explores the harness
 and written only by `tools/store`. It is not an entry.
 _Avoid:_ fuzz cache, stored corpus
 
+**Engine:**
+The Docker engine's Linux machine that every instance's container runs in,
+whose load every container sees.
+_Avoid:_ host (for the engine), VM
+
+**Timed check:**
+An audit check that runs a native program timing the code against its
+specs' targets: `text area speed` and `sheet speed`.
+_Avoid:_ benchmark, perf test
+
+**Target:**
+The time a spec states a figure should take, such as text-editor Q3's
+100 ms first frame. A figure over it but under its failing limit is printed
+as over target and passes.
+_Avoid:_ budget, limit (for the target)
+
+**Failing limit:**
+A target times the one headroom factor, 1.10, above which a timed check's
+figure fails (steadier-speed-checks R9).
+
+**Settle:**
+A round trip from the smoke flow, through display-core and each scene
+worker, to every app with a window, answered only once the app has handled
+everything sent to it before; counted in the window record's `<settled>`
+(steadier-speed-checks R19).
+_Avoid:_ sync (the core's frame sync)
+
 **Image comparer:**
 The one long-lived step of kind `compare`, `python -m tools.imagecmp
 serve`, that a smoke run sends all its screen comparisons to, one request
