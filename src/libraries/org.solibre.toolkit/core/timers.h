@@ -14,13 +14,34 @@
 
 namespace solibre::toolkit::detail {
 
+/// Names one timer for as long as the queue lives: no two timers of a queue
+/// ever have the same one, so a handle of a timer that has gone names no other.
+class TimerHandle {
+ public:
+  auto operator<=>(const TimerHandle &) const = default;
+
+ private:
+  friend class Timers;
+  TimerHandle(TimePoint at, std::uint64_t serial) : at_(at), serial_(serial) {}
+
+  TimePoint at_;
+  std::uint64_t serial_;
+};
+
 class Timers {
  public:
   /// A queue that reads the time from `clock`, which outlives it.
   explicit Timers(Clock &clock) : clock_(&clock) {}
 
-  /// Runs `function` once `delay` has passed from now.
-  void After(std::chrono::milliseconds delay, std::function<void()> function);
+  /// Runs `function` once `delay` has passed from now; the handle names the
+  /// timer for `Cancel`.
+  TimerHandle After(std::chrono::milliseconds delay,
+                    std::function<void()> function);
+
+  /// Stops the timer `handle` names from running. Does nothing when it has run,
+  /// was taken out by `TakeDue` or was cancelled already. The cost is that of
+  /// `After`: a keyed lookup, never a scan (status-bar-timer-cancel Q1).
+  void Cancel(const TimerHandle &handle);
 
   /// The earliest deadline, if any function waits.
   [[nodiscard]] std::optional<TimePoint> Next() const;
@@ -32,7 +53,7 @@ class Timers {
  private:
   Clock *clock_;
   std::uint64_t serial_ = 0;
-  std::map<std::pair<TimePoint, std::uint64_t>, std::function<void()>> queue_;
+  std::map<TimerHandle, std::function<void()>> queue_;
 };
 
 }  // namespace solibre::toolkit::detail
