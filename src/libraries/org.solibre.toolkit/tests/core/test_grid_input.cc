@@ -125,7 +125,7 @@ void TestTypingOnTheGridStartsAPendingEdit() {
 // Opens an edit of the selected cell in its field, holding `text`.
 void OpenEdit(GridInput &input, const std::string &text) {
   const auto opened = input.Editor().OpenEdit(
-      input.Editor().Selected(), solibre::display::GridField::kEditField, text,
+      input.Editor().Selected(), solibre::display::GridField::kCellEditor, text,
       input.Editor().Serial());
   Expect(opened.has_value());
 }
@@ -159,18 +159,18 @@ void TestAPressOnAnotherCellMovesTheSelectionThere() {
   Expect(effects.focus == solibre::display::GridFocus::kGrid);
 }
 
-// Passed at once: BarPress and FieldPress hand the editor's calls on.
+// Passed at once: LinkedFieldPress and FieldPress hand the editor's calls on.
 void TestPressesOnTheBarAndTheOpenEditsFieldAreTheEditors() {
   GridInput input(10, 10);
-  const auto started = input.BarPress();
+  const auto started = input.LinkedFieldPress();
   Expect(started.events.size() == 1 &&
          started.events[0].kind == GridEventKind::kStartEdit &&
-         started.events[0].in_bar);
-  Expect(input.FieldPress(solibre::display::GridField::kBar).focus ==
+         started.events[0].in_linked_field);
+  Expect(input.FieldPress(solibre::display::GridField::kLinkedField).focus ==
          solibre::display::GridFocus::kNone);
   OpenEdit(input, "7");
-  Expect(input.FieldPress(solibre::display::GridField::kEditField).focus ==
-         solibre::display::GridFocus::kEditField);
+  Expect(input.FieldPress(solibre::display::GridField::kCellEditor).focus ==
+         solibre::display::GridFocus::kCellEditor);
 }
 
 void TestShiftWithAnArrowIsNoGridKey() {

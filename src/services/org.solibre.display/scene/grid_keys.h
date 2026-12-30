@@ -45,7 +45,7 @@ enum class GridKey : std::uint8_t {
                                                 bool shift, bool command);
 
 /// The fields an edit lives in.
-enum class GridField : std::uint8_t { kEditField, kBar };
+enum class GridField : std::uint8_t { kCellEditor, kLinkedField };
 
 /// The pending edit, as drawn.
 struct PendingView {
@@ -53,7 +53,7 @@ struct PendingView {
   /// Started by typing: the text is drawn in place of the shown text, not
   /// after it.
   bool by_typing = false;
-  bool in_bar = false;
+  bool in_linked_field = false;
 };
 
 /// The text a commit draws until the app sets its cell.

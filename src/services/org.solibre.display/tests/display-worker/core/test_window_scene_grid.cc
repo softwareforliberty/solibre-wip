@@ -60,13 +60,13 @@ using solibre::display::testing::FixedWindow;
 
 constexpr std::int64_t kNow = 1000;
 constexpr std::uint32_t kGrid = 5;
-constexpr std::uint32_t kBar = 3;
+constexpr std::uint32_t kLinkedField = 3;
 constexpr std::uint32_t kEdit = 4;
 
-// Window 1 of 400 by 300 holding a field 3 (the bar) at (0, 0), a field 4 (the
-// edit field) at (0, 20), and a grid 5 of 100 rows by 30 columns at (0, 40),
-// 300 by 200: 252 across and 164 down for cells and no more than that, once the
-// bars and the headers are taken.
+// Window 1 of 400 by 300 holding a field 3 (the linked field) at (0, 0), a
+// field 4 (the edit field) at (0, 20), and a grid 5 of 100 rows by 30 columns
+// at (0, 40), 300 by 200: 252 across and 164 down for cells and no more than
+// that, once the bars and the headers are taken.
 class Rig {
  public:
   Rig()
@@ -75,7 +75,7 @@ class Rig {
         theme_(SampleTheme()),
         styling_{.theme = &theme_, .text = &layouter_, .unicode = &unicode_} {
     Expect(trees_.Apply(FixedWindow(400, 300)).has_value());
-    AddField(kBar, 0);
+    AddField(kLinkedField, 0);
     AddField(kEdit, 20);
     Expect(trees_.Apply(Added(kGrid, app::NodeKind::kGrid)).has_value());
     Grid(100, 30);
@@ -101,7 +101,7 @@ class Rig {
     grid.columns = columns;
     grid.item.enabled = true;
     grid.item.selection_focus = selection_focus;
-    grid.bar = kBar;
+    grid.linked_field = kLinkedField;
     Expect(trees_.Apply(grid).has_value());
   }
 
@@ -266,14 +266,14 @@ void TestThePendingTextTheAppDrawsShowsInTheCell() {
                                .node = kGrid,
                                .present = true,
                                .by_typing = true,
-                               .in_bar = false,
+                               .in_linked_field = false,
                                .text = "hi"});
   Expect(rig.TextParts() == before + 1);
   rig.Ask(app::GridDrawPending{.window = 1,
                                .node = kGrid,
                                .present = false,
                                .by_typing = false,
-                               .in_bar = false,
+                               .in_linked_field = false,
                                .text = ""});
   Expect(rig.TextParts() == before);
 }
@@ -396,7 +396,8 @@ void TestTheAppsSelectRevealsTheCell() {
 
 // Covers: spreadsheet R19, R34, file-tracking R39: a press on a cell is told
 // to the app's editor with its cell and modifiers, a press on a header
-// as a header press, and a press on the bar by the bar's node.
+// as a header press, and a press on the linked field by the linked field's
+// node.
 void TestPressesAreToldToTheAppsEditor() {
   Rig rig;
   // Cell 2, 1: x 48 + 100 + 10, y 40 + 24 + 24 * 2 + 5.
@@ -416,7 +417,7 @@ void TestPressesAreToldToTheAppsEditor() {
   Expect(pointers.size() == 1 && pointers.at(0).header);
   rig.Click(10, 10);
   pointers = rig.Pointers();
-  Expect(pointers.size() == 1 && pointers.at(0).node == kBar);
+  Expect(pointers.size() == 1 && pointers.at(0).node == kLinkedField);
 }
 
 // Covers: toolkit-polish R21, R24: a focused grid that asks for its selection

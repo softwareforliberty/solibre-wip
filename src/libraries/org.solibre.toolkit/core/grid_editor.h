@@ -38,8 +38,8 @@ struct GridEvent {
   std::uint32_t serial = 0;
   GridEventKind kind = GridEventKind::kSelected;
   scene::CellPos cell;
-  /// A start or an open in the formula bar.
-  bool in_bar = false;
+  /// A start or an open in the linked field.
+  bool in_linked_field = false;
   /// A commit whose text follows the cell's input.
   bool after_input = false;
   /// The whole pending text, or the committed text.
@@ -48,7 +48,7 @@ struct GridEvent {
 };
 
 /// Where the focus goes.
-enum class GridFocus : std::uint8_t { kNone, kGrid, kEditField, kBar };
+enum class GridFocus : std::uint8_t { kNone, kGrid, kCellEditor, kLinkedField };
 
 /// What a call did, for the owner to carry out.
 struct GridEffects {
@@ -62,7 +62,7 @@ struct GridEffects {
 
 /// An open edit the app asked for: the field it is in and what it holds.
 struct OpenedEdit {
-  GridField field = GridField::kEditField;
+  GridField field = GridField::kCellEditor;
   /// The app's text then the pending text, each cut at 1,024 bytes on a
   /// character boundary.
   std::string text;
@@ -88,8 +88,8 @@ class GridEditor {
                                   std::string_view field_text,
                                   std::size_t room);
 
-  /// A press on the formula bar with no edit open.
-  [[nodiscard]] GridEffects BarPressed(std::size_t room);
+  /// A press on the linked field with no edit open.
+  [[nodiscard]] GridEffects LinkedFieldPressed(std::size_t room);
 
   /// A key of the open edit's focused field that R20 takes, `field_text`
   /// being its text. Left and Right and all other keys do nothing.
@@ -108,7 +108,7 @@ class GridEditor {
   /// The app's `open-edit` on `cell` in `field`, holding `text` then the
   /// pending text, which it takes; nothing when the cell isn't the selected
   /// one, an edit is open, or a move or a drop the app hadn't seen came
-  /// first. An edit pressed in the bar during pending opens there.
+  /// first. An edit pressed in the linked field during pending opens there.
   [[nodiscard]] std::optional<OpenedEdit> OpenEdit(scene::CellPos cell,
                                                    GridField field,
                                                    std::string_view text,
@@ -137,7 +137,7 @@ class GridEditor {
   struct PendingEdit {
     std::string text;
     bool by_typing = false;
-    bool in_bar = false;
+    bool in_linked_field = false;
   };
   struct Commit {
     scene::CellPos cell;

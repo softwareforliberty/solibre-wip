@@ -579,7 +579,7 @@ interface "app" version=12 max-size=16384 {
     field "container" "struct" of="container"
     field "rows" "u32" min=1 max=1000000
     field "columns" "u32" min=1 max=1024
-    field "bar" "i32" min=-1 max=2147483647
+    field "linked-field" "i32" min=-1 max=2147483647
   }
   message "set-cells" id=66 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -593,8 +593,8 @@ interface "app" version=12 max-size=16384 {
     field "row" "u32" max=999999
     field "column" "u32" max=1023
   }
-  // `field` is the `field` node the edit opens in: the grid's `bar` or the
-  // edit field after it.
+  // `field` is the `field` node the edit opens in: the grid's `linked-field` or
+  // the cell editor after it.
   message "open-edit" id=68 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
@@ -778,7 +778,7 @@ interface "app" version=12 max-size=16384 {
   // column or row header of that cell, which scrolling doesn't move), the
   // press `count` and the modifier keys held (1 Super, 2 Shift, 4 Alt,
   // 8 Ctrl). The app's grid editor takes it (file-tracking ADR 0039). `node` is the grid for a press on a cell or a
-  // header, and the formula bar's or the open edit field's node for a press
+  // header, and the linked field's or the open cell editor's node for a press
   // on one of those.
   message "grid-pointer" id=97 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -792,13 +792,14 @@ interface "app" version=12 max-size=16384 {
   }
   // What a grid draws of an edit the app's editor holds: the pending text of
   // the selected cell (`present` false drops it; `by-typing` draws it in
-  // place of the cell's text, `in-bar` is an edit started in the bar).
+  // place of the cell's text, `in-linked-field` is an edit started in the
+  // linked field).
   message "grid-draw-pending" id=98 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
     field "present" "bool"
     field "by-typing" "bool"
-    field "in-bar" "bool"
+    field "in-linked-field" "bool"
     field "text" "string" max=1024
   }
   // The text a commit draws on a cell until `set-cells` sets that cell;

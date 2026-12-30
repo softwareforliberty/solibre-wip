@@ -315,7 +315,7 @@ class WindowScene {
   [[nodiscard]] std::optional<GridPlace> PlaceOfGrid(NodeId id,
                                                      std::int64_t now,
                                                      const Styling &styling);
-  [[nodiscard]] std::optional<NodeId> BarOf(NodeId grid) const;
+  [[nodiscard]] std::optional<NodeId> LinkedFieldOf(NodeId grid) const;
   void ApplyGridBar(const BarCall &call, GridState &state,
                     const ResolvedNode &node, std::int64_t now);
 

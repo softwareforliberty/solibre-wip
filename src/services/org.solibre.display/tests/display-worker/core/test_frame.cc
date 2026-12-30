@@ -552,7 +552,7 @@ void TestAGridInADisabledBoxTakesNoFirstFocus() {
   auto grid = Placed<app::SetGrid>(2, 0, 0, 80, 80);
   grid.rows = 10;
   grid.columns = 3;
-  grid.bar = 3;
+  grid.linked_field = 3;
   Expect(scene.Trees().Apply(grid).has_value());
   Expect(solibre::display::FirstField(scene.Resolved()) == 3);
 

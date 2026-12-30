@@ -33,6 +33,11 @@ void Call(const Handler &handler, const Arguments &...arguments) {
   }
 }
 
+// Where the edit an event tells of is.
+EditPlace EditPlaceOf(const display::GridEvent &event) {
+  return event.in_linked_field ? EditPlace::kLinkedField : EditPlace::kCell;
+}
+
 }  // namespace
 
 WidgetNode::WidgetNode(Kind kind, Properties properties)
@@ -262,7 +267,7 @@ void WidgetNode::GridEvent(const display::GridEvent &event) {
       Call(on.selected, cell);
       break;
     case display::GridEventKind::kStartEdit:
-      Call(on.start_edit, cell, event.in_bar);
+      Call(on.start_edit, cell, EditPlaceOf(event));
       break;
     case display::GridEventKind::kPending:
       Call(on.pending, cell, event.text);
@@ -271,7 +276,7 @@ void WidgetNode::GridEvent(const display::GridEvent &event) {
       Call(on.dropped, cell);
       break;
     case display::GridEventKind::kOpened:
-      Call(on.opened, cell, event.in_bar);
+      Call(on.opened, cell, EditPlaceOf(event));
       break;
     case display::GridEventKind::kCommitted:
       Call(on.commit, cell,

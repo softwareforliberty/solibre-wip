@@ -79,12 +79,12 @@ struct BarCall {
 
 /// What a press asks of the app's grid editor, which the owner tells it as a
 /// `grid-pointer` (R20, R34): a press on the grid (its place in device pixels
-/// in the window and its click count), on the formula bar with no edit open,
+/// in the window and its click count), on the linked field with no edit open,
 /// or on an open edit's field.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.
 struct GridInput {
-  enum class Kind : std::uint8_t { kPress, kBarPress, kFieldPress };
+  enum class Kind : std::uint8_t { kPress, kLinkedFieldPress, kFieldPress };
   Kind kind = Kind::kPress;
   /// The grid for a press on it, else the field.
   NodeId node = 0;

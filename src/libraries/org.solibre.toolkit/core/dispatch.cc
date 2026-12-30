@@ -275,7 +275,8 @@ std::optional<display::GridEffects> GridKeyEffects(
   return grid.Input()->Key(key);
 }
 
-// The grid the focused node of `key` is, or is the bar or open field of.
+// The grid the focused node of `key` is, or is the linked field or open field
+// of.
 NodeState *GridOfKey(const WindowModel *window,
                      const display::protocol::app::Key &key) {
   if (window == nullptr || key.focus < 0) {
@@ -409,18 +410,19 @@ void Dispatch::On(const display::protocol::app::AreaRefused &refused) {
 namespace {
 
 // What the grid's input makes of a press that came on `node`, the grid or its
-// bar or open edit's field: nothing for a press outside the grid.
+// linked field or open edit's field: nothing for a press outside the grid.
 std::optional<display::GridEffects> PressEffects(
     const NodeState &grid, const NodeState &node,
     const display::protocol::app::GridPointer &pointer) {
   GridInput &input = *grid.Input();
   if (&grid != &node) {
     if (grid.OpenField() == &node) {
-      return input.FieldPress(&node == grid.Bar()
-                                  ? display::GridField::kBar
-                                  : display::GridField::kEditField);
+      return input.FieldPress(&node == grid.LinkedField()
+                                  ? display::GridField::kLinkedField
+                                  : display::GridField::kCellEditor);
     }
-    return &node == grid.Bar() ? std::optional(input.BarPress()) : std::nullopt;
+    return &node == grid.LinkedField() ? std::optional(input.LinkedFieldPress())
+                                       : std::nullopt;
   }
   const bool inside =
       pointer.row < grid.Props().rows && pointer.column < grid.Props().columns;
@@ -436,8 +438,8 @@ std::optional<display::GridEffects> PressEffects(
 
 }  // namespace
 
-// A press on a grid, or on its bar or open edit's field, which the worker
-// names by the field's node: the grid's input decides what it does.
+// A press on a grid, or on its linked field or open edit's field, which the
+// worker names by the field's node: the grid's input decides what it does.
 void Dispatch::On(const display::protocol::app::GridPointer &pointer) {
   const WindowModel *window = FindWindow(pointer.window);
   NodeState *node = window == nullptr ? nullptr : window->Find(pointer.node);

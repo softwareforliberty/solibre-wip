@@ -397,8 +397,8 @@ std::optional<GridInput::Kind> GridPressKind(const ResolvedNode &node) {
   if (node.grid_edit) {
     return GridInput::Kind::kFieldPress;
   }
-  return node.grid_bar ? std::optional(GridInput::Kind::kBarPress)
-                       : std::nullopt;
+  return node.grid_linked ? std::optional(GridInput::Kind::kLinkedFieldPress)
+                          : std::nullopt;
 }
 
 }  // namespace

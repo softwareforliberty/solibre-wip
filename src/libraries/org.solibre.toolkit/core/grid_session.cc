@@ -24,7 +24,7 @@ void GridSession::TellPending(std::vector<Message> &calls) {
   if (pending) {
     now = DrawnPending{.text = std::string(pending->text),
                        .by_typing = pending->by_typing,
-                       .in_bar = pending->in_bar};
+                       .in_linked_field = pending->in_linked_field};
   }
   if (now == drawn_pending_) {
     return;
@@ -34,7 +34,7 @@ void GridSession::TellPending(std::vector<Message> &calls) {
       .node = 0,
       .present = now.has_value(),
       .by_typing = now && now->by_typing,
-      .in_bar = now && now->in_bar,
+      .in_linked_field = now && now->in_linked_field,
       .text = now ? now->text : std::string()});
   drawn_pending_ = std::move(now);
 }

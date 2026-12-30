@@ -1165,7 +1165,7 @@ void TestAPressOnNothingAlsoKeepsThePointerFromTheBand() {
          (Bars{BarKind::kDragBegin}));
 }
 
-void TestALeaveDuringADragKeepsTheDragAndABarPressTakesNoOtherPress() {
+void TestALeaveDuringADragKeepsTheDragAndALinkedFieldPressTakesNoOtherPress() {
   const ResolvedFrame frame = BarFrame();
   Interaction interaction(1);
   (void)Press(interaction, frame, 104, 30);
@@ -1183,7 +1183,7 @@ void TestALeaveDuringADragKeepsTheDragAndABarPressTakesNoOtherPress() {
          BarKind::kDragEnd);
 }
 
-void TestARemovedNodeEndsItsBarPressAndForgetsItsHover() {
+void TestARemovedNodeEndsItsLinkedFieldPressAndForgetsItsHover() {
   const ResolvedFrame frame = BarFrame();
   Interaction interaction(1);
   (void)Press(interaction, frame, 104, 30);
@@ -2605,7 +2605,7 @@ ResolvedFrame GridFrame() {
   frame.nodes.push_back(
       GridNode(4, app::NodeKind::kField,
                {.x = 60, .y = 100, .width = 40, .height = 20}));
-  frame.nodes.at(2).grid_bar = true;
+  frame.nodes.at(2).grid_linked = true;
   frame.nodes.at(3).hidden = true;
   frame.nodes.at(3).visible = {};
   return frame;
@@ -2692,11 +2692,11 @@ void TestModifiedKeysAndTextOfAFocusedGrid() {
 }
 
 // An open edit in the edit field 4, which is now shown over its cell.
-ResolvedFrame OpenEditFrame(bool in_bar) {
+ResolvedFrame OpenEditFrame(bool in_linked_field) {
   ResolvedFrame frame = GridFrame();
   frame.nodes.at(3).hidden = false;
   frame.nodes.at(3).visible = frame.nodes.at(3).device;
-  frame.nodes.at(in_bar ? 2 : 3).grid_edit = true;
+  frame.nodes.at(in_linked_field ? 2 : 3).grid_edit = true;
   return frame;
 }
 
@@ -2704,9 +2704,9 @@ ResolvedFrame OpenEditFrame(bool in_bar) {
 // Enter, Tab, Escape, Up and Down for the editor, which hears them as `key`s,
 // never a traversal; Left, Right and text edit the field.
 void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
-  for (const bool in_bar : {false, true}) {
-    const ResolvedFrame frame = OpenEditFrame(in_bar);
-    const std::uint32_t field = in_bar ? 3 : 4;
+  for (const bool in_linked_field : {false, true}) {
+    const ResolvedFrame frame = OpenEditFrame(in_linked_field);
+    const std::uint32_t field = in_linked_field ? 3 : 4;
     Interaction interaction(1);
     (void)interaction.OnFocus(true, frame);
     (void)interaction.FocusNode(field, frame);
@@ -2763,20 +2763,20 @@ void TestAPressOnTheGridGoesToTheEditorAndMovesNoFocus() {
   Expect(first.events.empty() && second.events.empty());
 }
 
-// Covers: spreadsheet R19, R34: a press on the bar with no edit open is a
-// `BarPressed`, which moves no focus by itself; the hidden edit field takes
-// no press.
+// Covers: spreadsheet R19, R34: a press on the linked field with no edit open
+// is a `LinkedFieldPressed`, which moves no focus by itself; the hidden edit
+// field takes no press.
 void TestAPressOnTheBarWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone() {
   ResolvedFrame frame = GridFrame();
   frame.nodes.at(2).hidden = false;
   frame.nodes.at(2).visible = frame.nodes.at(2).device;
-  frame.nodes.at(2).grid_bar = true;
-  frame.nodes.at(3).grid_bar = false;
+  frame.nodes.at(2).grid_linked = true;
+  frame.nodes.at(3).grid_linked = false;
   Interaction interaction(1);
   const Effects bar =
       interaction.OnPointer(At(worker::PointerKind::kPress, 20, 105), frame);
   Expect(bar.grid_inputs.size() == 1);
-  Expect(bar.grid_inputs.at(0).kind == GridInput::Kind::kBarPress);
+  Expect(bar.grid_inputs.at(0).kind == GridInput::Kind::kLinkedFieldPress);
   Expect(bar.grid_inputs.at(0).node == 3U);
   Expect(bar.text_pointers.empty() && !bar.reveal.has_value());
   Expect(!interaction.Focused().has_value());
@@ -2790,12 +2790,12 @@ void TestAPressOnTheBarWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone(
 // Covers: spreadsheet R20, R34: a press on an open edit's field places its
 // caret and tells the editor which field it is, which moves the focus.
 void TestAPressOnAnOpenEditsFieldEditsAndTellsTheEditor() {
-  for (const bool in_bar : {false, true}) {
-    const ResolvedFrame frame = OpenEditFrame(in_bar);
-    const std::uint32_t field = in_bar ? 3 : 4;
+  for (const bool in_linked_field : {false, true}) {
+    const ResolvedFrame frame = OpenEditFrame(in_linked_field);
+    const std::uint32_t field = in_linked_field ? 3 : 4;
     Interaction interaction(1);
     const Effects effects = interaction.OnPointer(
-        At(worker::PointerKind::kPress, in_bar ? 20 : 70, 105), frame);
+        At(worker::PointerKind::kPress, in_linked_field ? 20 : 70, 105), frame);
     Expect(effects.grid_inputs.size() == 1);
     Expect(effects.grid_inputs.at(0).kind == GridInput::Kind::kFieldPress);
     Expect(effects.grid_inputs.at(0).node == field);
@@ -2967,8 +2967,8 @@ int main() {
   TestAPressOfAnotherButtonInTheBandDoesNothing();
   TestAPressThatBeganOutsideTheBandKeepsThePointerUntilItsRelease();
   TestAPressOnNothingAlsoKeepsThePointerFromTheBand();
-  TestALeaveDuringADragKeepsTheDragAndABarPressTakesNoOtherPress();
-  TestARemovedNodeEndsItsBarPressAndForgetsItsHover();
+  TestALeaveDuringADragKeepsTheDragAndALinkedFieldPressTakesNoOtherPress();
+  TestARemovedNodeEndsItsLinkedFieldPressAndForgetsItsHover();
   TestAScrollOverTheBandIsForItsNodeBeforeTheOnesUnderIt();
   TestTheScrollTargetsAreTheScrollsAndListsUnderThePointerInnermostFirst();
   TestTheScrollTargetsFollowEveryKindOfPointerEventAndEndAtItsLeave();

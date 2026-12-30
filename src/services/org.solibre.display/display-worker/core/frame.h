@@ -137,10 +137,10 @@ struct ResolvedNode {
   PixelRect band_x;
   PixelRect thumb_x;
   /// The field that holds an open grid edit, whose keys are the grid's (R20),
-  /// the grid's `bar` field, and the edit field of a grid while no edit is
+  /// the grid's linked field, and the edit field of a grid while no edit is
   /// open in it, which takes no press and no traversal focus (R21).
   bool grid_edit = false;
-  bool grid_bar = false;
+  bool grid_linked = false;
   bool hidden = false;
   /// The control that is the one Tab stop of the nearest box above that names
   /// one, or -1 (toolkit-showcase R4).
@@ -321,7 +321,7 @@ using AreasOf = std::function<std::optional<AreaView>(NodeId, double, double)>;
 struct GridPlace {
   GridShown shown;
   std::optional<NodeId> edit_field;
-  std::optional<NodeId> bar;
+  std::optional<NodeId> linked_field;
   std::optional<GridField> open;
   EditFieldPlace edit;
 };

@@ -83,10 +83,11 @@ struct EditFieldPlace {
 class GridDrawn {
  public:
   void Select(scene::CellPos cell) { selected_ = cell; }
-  /// The selected cell draws `text`, in the bar or the cell.
-  void SetPending(std::string_view text, bool by_typing, bool in_bar) {
-    pending_ = PendingText{
-        .text = std::string(text), .by_typing = by_typing, .in_bar = in_bar};
+  /// The selected cell draws `text`, in the linked field or the cell.
+  void SetPending(std::string_view text, bool by_typing, bool in_linked_field) {
+    pending_ = PendingText{.text = std::string(text),
+                           .by_typing = by_typing,
+                           .in_linked_field = in_linked_field};
   }
   void ClearPending() { pending_.reset(); }
   /// `cell` draws `text` until the app sets it.
@@ -106,7 +107,7 @@ class GridDrawn {
   struct PendingText {
     std::string text;
     bool by_typing = false;
-    bool in_bar = false;
+    bool in_linked_field = false;
   };
   struct CommitDrawn {
     std::string text;

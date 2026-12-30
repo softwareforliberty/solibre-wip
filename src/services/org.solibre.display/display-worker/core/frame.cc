@@ -594,8 +594,8 @@ class Resolver {
   }
 
   // The fields of the grids: the edit field over its cell, clipped to the cell
-  // area, where an edit is open in it, and hidden where none is; the bar and
-  // an open edit's fields marked (R20, R21).
+  // area, where an edit is open in it, and hidden where none is; the linked
+  // field and an open edit's fields marked (R20, R21).
   void PlaceGridFields(const std::vector<Placement> &entries,
                        ResolvedFrame &frame) {
     for (const auto &[grid, place] : places_) {
@@ -607,12 +607,13 @@ class Resolver {
       if (place.edit_field) {
         PlaceEditField(entries, frame, shown, place);
       }
-      const std::size_t bar =
-          place.bar ? IndexOf(entries, *place.bar) : entries.size();
-      if (bar != entries.size()) {
-        ResolvedNode &field = frame.nodes.at(bar);
-        field.grid_bar = true;
-        field.grid_edit = place.open == GridField::kBar;
+      const std::size_t linked = place.linked_field
+                                     ? IndexOf(entries, *place.linked_field)
+                                     : entries.size();
+      if (linked != entries.size()) {
+        ResolvedNode &field = frame.nodes.at(linked);
+        field.grid_linked = true;
+        field.grid_edit = place.open == GridField::kLinkedField;
       }
     }
   }
@@ -627,7 +628,7 @@ class Resolver {
     if (at == entries.size()) {
       return;
     }
-    if (place.open != GridField::kEditField) {
+    if (place.open != GridField::kCellEditor) {
       ResolvedNode &field = frame.nodes.at(at);
       field.hidden = true;
       field.visible = {};

@@ -86,8 +86,8 @@ display::GridEffects GridInput::Press(const display::scene::GridHit &hit,
   return editor_.Press(hit, count, field_text, kNoLimit);
 }
 
-display::GridEffects GridInput::BarPress() {
-  return editor_.BarPressed(kNoLimit);
+display::GridEffects GridInput::LinkedFieldPress() {
+  return editor_.LinkedFieldPressed(kNoLimit);
 }
 
 display::GridEffects GridInput::FieldPress(display::GridField field) {

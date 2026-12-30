@@ -64,10 +64,11 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
   /// The selected cell as the app last heard it: the cell of the latest grid
   /// event given to it, or of its own `Select` made since.
   [[nodiscard]] Cell Selected() const;
-  /// Sets the field that is the formula bar. `kOutOfRange` for a field
+  /// Sets the field linked to the grid: it shows the selected cell's edit, and
+  /// a press on it starts one. `kOutOfRange` for a field
   /// outside the grid's window.
-  [[nodiscard]] std::expected<void, Error> SetFormulaBar(TextField &field);
-  /// Opens an edit of the cell in `field`, the edit field or the formula bar,
+  [[nodiscard]] std::expected<void, Error> SetLinkedField(TextField &field);
+  /// Opens an edit of the cell in `field`, the edit field or the linked field,
   /// holding `text`, cut at 1,024 bytes on a character boundary, then the
   /// pending text; ignored by the worker unless the cell is the selected one
   /// and no move or dropped edit that the app hadn't yet had came first.
@@ -83,16 +84,16 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
   /// Runs for each of the worker's selection moves, never for the app's own
   /// `Select`.
   void OnSelected(std::function<void(Cell cell)> handler);
-  /// Runs for an edit started by F2 or a press of count 2, or, `in_bar`, by
-  /// a press on the formula bar.
-  void OnStartEdit(std::function<void(Cell cell, bool in_bar)> handler);
+  /// Runs for an edit started by F2 or a press of count 2, or, in the linked
+  /// field, by a press on it.
+  void OnStartEdit(std::function<void(Cell cell, EditPlace place)> handler);
   /// Runs with the whole pending text after each change to it.
   void OnPending(
       std::function<void(Cell cell, const std::string &text)> handler);
   /// Runs when Escape or the app's `Select` drops a pending edit.
   void OnDropped(std::function<void(Cell cell)> handler);
-  /// Runs when an edit opens, `in_bar` true in the formula bar.
-  void OnOpened(std::function<void(Cell cell, bool in_bar)> handler);
+  /// Runs when an edit opens, `place` says where.
+  void OnOpened(std::function<void(Cell cell, EditPlace place)> handler);
   /// Runs for each commit of an edit.
   void OnCommit(
       std::function<void(Cell cell, const GridCommit &commit)> handler);

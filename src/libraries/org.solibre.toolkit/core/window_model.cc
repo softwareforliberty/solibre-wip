@@ -198,10 +198,11 @@ app::SetGrid GridOf(std::uint32_t window, const NodeState &node) {
   set.container = p.container;
   set.rows = p.rows;
   set.columns = p.columns;
-  const NodeState *bar = node.Bar();
-  set.bar = bar != nullptr && bar->Window() == node.Window() && bar->Id() != 0
-                ? static_cast<std::int32_t>(bar->Id())
-                : -1;
+  const NodeState *linked = node.LinkedField();
+  set.linked_field = linked != nullptr && linked->Window() == node.Window() &&
+                             linked->Id() != 0
+                         ? static_cast<std::int32_t>(linked->Id())
+                         : -1;
   return set;
 }
 

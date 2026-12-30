@@ -3182,13 +3182,13 @@ void TestDroppingThePendingChangesDropsTheMenuCalls() {
 // ---- Grids (spreadsheet R33, R34, Errors) --------------------------------
 
 app::SetGrid GridOf(std::uint32_t node, std::uint32_t rows,
-                    std::uint32_t columns, int bar = -1) {
+                    std::uint32_t columns, int linked_field = -1) {
   app::SetGrid message;
   message.window = 1;
   message.node = node;
   message.rows = rows;
   message.columns = columns;
-  message.bar = bar;
+  message.linked_field = linked_field;
   return message;
 }
 
@@ -3266,7 +3266,7 @@ void TestSetGridKeepsItsSizeBarAndClipsAlways() {
   SceneTrees trees = WithAGrid();
   const GridProps &grid = GridPropsOf(trees);
   Expect(grid.rows == 10 && grid.columns == 5);
-  Expect(grid.bar == 4 && OwnEnabled(Shown(trees, 1, 5)));
+  Expect(grid.linked_field == 4 && OwnEnabled(Shown(trees, 1, 5)));
   Expect(grid.container.clip);
   Expect(grid.cells != nullptr && grid.group != nullptr);
   Expect(Says(trees, GridOf(5, 10, 5, 0)) == "node 0 is not a field");
@@ -3275,7 +3275,7 @@ void TestSetGridKeepsItsSizeBarAndClipsAlways() {
   Expect(Takes(trees, GridOf(5, 10, 5, -1)));
 }
 
-// Covers: spreadsheet R34: the bar is a field of the grid's window.
+// Covers: spreadsheet R34: the linked field is a field of the grid's window.
 void TestTheBarIsAFieldOfTheWindow() {
   SceneTrees trees = WithAGrid();
   Expect(Takes(trees, Create(2)));
@@ -3545,7 +3545,7 @@ void TestGridDrawMessagesAreKeptInOrderWithTheGridCalls() {
                                            .node = 5,
                                            .present = true,
                                            .by_typing = true,
-                                           .in_bar = false,
+                                           .in_linked_field = false,
                                            .text = "ab"}));
   Expect(Takes(trees, app::GridDrawCommit{.window = 1,
                                           .node = 5,
@@ -3557,7 +3557,7 @@ void TestGridDrawMessagesAreKeptInOrderWithTheGridCalls() {
                                            .node = 5,
                                            .present = false,
                                            .by_typing = false,
-                                           .in_bar = false,
+                                           .in_linked_field = false,
                                            .text = ""}));
   const CommitResult result = trees.Commit();
   const GridAnswer *answer = GridAnswerOf(result);
@@ -3565,7 +3565,7 @@ void TestGridDrawMessagesAreKeptInOrderWithTheGridCalls() {
   if (answer != nullptr && answer->calls.size() == 3) {
     Expect(answer->calls[0].kind == GridCall::Kind::kPending);
     Expect(answer->calls[0].present && answer->calls[0].by_typing);
-    Expect(!answer->calls[0].in_bar && answer->calls[0].text == "ab");
+    Expect(!answer->calls[0].in_linked_field && answer->calls[0].text == "ab");
     Expect(answer->calls[1].kind == GridCall::Kind::kCommit);
     Expect(answer->calls[1].cell.row == 2 && answer->calls[1].cell.column == 1);
     Expect(answer->calls[1].after_input && answer->calls[1].text == "cd");
@@ -3589,7 +3589,7 @@ void TestAGridDrawOutsideTheGridIsAProtocolError() {
                                           .node = 4,
                                           .present = true,
                                           .by_typing = true,
-                                          .in_bar = false,
+                                          .in_linked_field = false,
                                           .text = "x"}) ==
          "node 4 is of another kind");
 }

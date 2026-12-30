@@ -132,13 +132,13 @@ std::expected<void, Error> Grid::Select(std::uint32_t row,
 
 Cell Grid::Selected() const { return Node().State().Heard().selected; }
 
-std::expected<void, Error> Grid::SetFormulaBar(TextField &field) {
-  detail::NodeState &bar = detail::CoreAccess::StateOf(field);
+std::expected<void, Error> Grid::SetLinkedField(TextField &field) {
+  detail::NodeState &linked = detail::CoreAccess::StateOf(field);
   detail::NodeState &state = Node().State();
-  if (state.Window() != bar.Window()) {
+  if (state.Window() != linked.Window()) {
     return std::unexpected(Error::kOutOfRange);
   }
-  state.SetBar(&bar);
+  state.SetLinkedField(&linked);
   return {};
 }
 
@@ -170,7 +170,7 @@ void Grid::OnSelected(std::function<void(Cell)> handler) {
   handlers_->selected = std::move(handler);
 }
 
-void Grid::OnStartEdit(std::function<void(Cell, bool)> handler) {
+void Grid::OnStartEdit(std::function<void(Cell, EditPlace)> handler) {
   handlers_->start_edit = std::move(handler);
 }
 
@@ -182,7 +182,7 @@ void Grid::OnDropped(std::function<void(Cell)> handler) {
   handlers_->dropped = std::move(handler);
 }
 
-void Grid::OnOpened(std::function<void(Cell, bool)> handler) {
+void Grid::OnOpened(std::function<void(Cell, EditPlace)> handler) {
   handlers_->opened = std::move(handler);
 }
 

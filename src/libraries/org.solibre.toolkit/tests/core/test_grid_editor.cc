@@ -229,7 +229,7 @@ void TestTypingStartsAPendingEditAndTellsTheWholeTextEachTime() {
   Expect(editor.Pending().has_value());
   Expect(editor.Pending()->text == "abc");
   Expect(editor.Pending()->by_typing);
-  Expect(!editor.Pending()->in_bar);
+  Expect(!editor.Pending()->in_linked_field);
   Expect(Type(editor, "d").events.at(0).text == "abcd");
   Expect(At(editor) == "2,2");
 }
@@ -253,23 +253,23 @@ void TestAPressOfCount2StartsAPendingEditOnTheSelectedCell() {
   Expect(!other.Pending().has_value());
 }
 
-void TestABarPressStartsAPendingEditInTheBar() {
+void TestALinkedFieldPressStartsAPendingEditInTheBar() {
   GridEditor editor = Centered();
-  const GridEffects effects = editor.BarPressed(kRoom);
+  const GridEffects effects = editor.LinkedFieldPressed(kRoom);
   Expect(Events(effects) == "start-edit@2,2");
-  Expect(effects.events.at(0).in_bar);
+  Expect(effects.events.at(0).in_linked_field);
   Expect(editor.Pending().has_value());
-  Expect(editor.Pending()->in_bar);
+  Expect(editor.Pending()->in_linked_field);
 }
 
-void TestABarPressDuringAPendingEditTellsAgainAndKeepsTheText() {
+void TestALinkedFieldPressDuringAPendingEditTellsAgainAndKeepsTheText() {
   GridEditor editor = Centered();
   Expect(Events(Type(editor, "5")) == "pending@2,2");
-  const GridEffects effects = editor.BarPressed(kRoom);
+  const GridEffects effects = editor.LinkedFieldPressed(kRoom);
   Expect(Events(effects) == "start-edit@2,2");
-  Expect(effects.events.at(0).in_bar);
+  Expect(effects.events.at(0).in_linked_field);
   Expect(editor.Pending()->text == "5");
-  Expect(editor.Pending()->in_bar);
+  Expect(editor.Pending()->in_linked_field);
 }
 
 void TestBackSpaceRemovesTheLastCharacterOfThePendingText() {
@@ -503,7 +503,7 @@ struct Opened {
   GridEditor editor = Centered();
   Opened() {
     const auto opened = editor.OpenEdit(
-        {.row = 2, .column = 2}, GridField::kEditField, "=1", editor.Serial());
+        {.row = 2, .column = 2}, GridField::kCellEditor, "=1", editor.Serial());
     Expect(opened.has_value());
   }
 };
@@ -512,25 +512,25 @@ struct Opened {
 void TestOpenEditOpensAFieldHoldingTheTextAndTakesTheFocus() {
   GridEditor editor = Centered();
   const auto opened = editor.OpenEdit(
-      {.row = 2, .column = 2}, GridField::kEditField, "=1+2", editor.Serial());
+      {.row = 2, .column = 2}, GridField::kCellEditor, "=1+2", editor.Serial());
   Expect(opened.has_value());
-  Expect(opened->field == GridField::kEditField);
+  Expect(opened->field == GridField::kCellEditor);
   Expect(opened->text == "=1+2");
-  Expect(opened->effects.focus == GridFocus::kEditField);
+  Expect(opened->effects.focus == GridFocus::kCellEditor);
   Expect(Events(opened->effects) == "opened@2,2");
-  Expect(!opened->effects.events.at(0).in_bar);
-  Expect(editor.OpenField() == GridField::kEditField);
+  Expect(!opened->effects.events.at(0).in_linked_field);
+  Expect(editor.OpenField() == GridField::kCellEditor);
 }
 
 void TestOpenEditInTheBarFocusesTheBar() {
   GridEditor editor = Centered();
-  const auto opened = editor.OpenEdit({.row = 2, .column = 2}, GridField::kBar,
-                                      "x", editor.Serial());
+  const auto opened = editor.OpenEdit(
+      {.row = 2, .column = 2}, GridField::kLinkedField, "x", editor.Serial());
   Expect(opened.has_value());
-  Expect(opened->field == GridField::kBar);
-  Expect(opened->effects.focus == GridFocus::kBar);
-  Expect(opened->effects.events.at(0).in_bar);
-  Expect(editor.OpenField() == GridField::kBar);
+  Expect(opened->field == GridField::kLinkedField);
+  Expect(opened->effects.focus == GridFocus::kLinkedField);
+  Expect(opened->effects.events.at(0).in_linked_field);
+  Expect(editor.OpenField() == GridField::kLinkedField);
 }
 
 void TestOpenEditTakesEveryBitOfThePendingText() {
@@ -539,8 +539,8 @@ void TestOpenEditTakesEveryBitOfThePendingText() {
   // The app saw the first event, then more was typed.
   const std::uint32_t seen = editor.Serial();
   Expect(Events(Type(editor, "67")) == "pending@2,2");
-  const auto opened =
-      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", seen);
+  const auto opened = editor.OpenEdit({.row = 2, .column = 2},
+                                      GridField::kCellEditor, "", seen);
   Expect(opened.has_value());
   Expect(opened->text == "567");
   Expect(!editor.Pending().has_value());
@@ -551,7 +551,7 @@ void TestOpenEditPutsThePendingTextAfterTheAppsText() {
   Expect(Events(editor.Key(GridKey::kF2, "", kRoom)) == "start-edit@2,2");
   Expect(Events(Type(editor, "4")) == "pending@2,2");
   const auto opened =
-      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "=1+2",
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor, "=1+2",
                       editor.Serial() - 1);
   Expect(opened.has_value());
   Expect(opened->text == "=1+24");
@@ -561,21 +561,21 @@ void TestOpenEditCutsEachTextAt1024BytesOnACharacterBoundary() {
   GridEditor editor = Centered();
   const std::string app_text = std::string(1023, 'a') + "\xC3\xA9";
   const auto opened =
-      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, app_text,
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor, app_text,
                       editor.Serial());
   Expect(opened.has_value());
   Expect(opened->text.size() == 1023);
   // A text of exactly 1,024 bytes is whole.
   GridEditor exact = Centered();
   const auto whole =
-      exact.OpenEdit({.row = 2, .column = 2}, GridField::kEditField,
+      exact.OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor,
                      std::string(1022, 'a') + "\xC3\xA9", exact.Serial());
   Expect(whole->text.size() == 1024);
   // The pending text is cut by the room the app's text leaves, the same way.
   GridEditor third = Centered();
   Expect(Events(Type(third, "\xE2\x82\xAC")) == "pending@2,2");
   const auto joined =
-      third.OpenEdit({.row = 2, .column = 2}, GridField::kEditField,
+      third.OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor,
                      std::string(1022, 'a'), third.Serial());
   Expect(joined.has_value());
   Expect(joined->text.size() == 1022);
@@ -585,20 +585,20 @@ void TestOpenEditOpensInTheBarWhenTheBarWasPressedDuringPending() {
   GridEditor editor = Centered();
   Expect(Events(Type(editor, "5")) == "pending@2,2");
   const std::uint32_t seen = editor.Serial();
-  Expect(Events(editor.BarPressed(kRoom)) == "start-edit@2,2");
-  const auto opened =
-      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", seen);
+  Expect(Events(editor.LinkedFieldPressed(kRoom)) == "start-edit@2,2");
+  const auto opened = editor.OpenEdit({.row = 2, .column = 2},
+                                      GridField::kCellEditor, "", seen);
   Expect(opened.has_value());
-  Expect(opened->field == GridField::kBar);
+  Expect(opened->field == GridField::kLinkedField);
   Expect(opened->text == "5");
-  Expect(opened->effects.focus == GridFocus::kBar);
-  Expect(opened->effects.events.at(0).in_bar);
+  Expect(opened->effects.focus == GridFocus::kLinkedField);
+  Expect(opened->effects.events.at(0).in_linked_field);
 }
 
 void TestOpenEditIsIgnoredOnAnotherCell() {
   GridEditor editor = Centered();
   Expect(!editor
-              .OpenEdit({.row = 2, .column = 3}, GridField::kEditField, "x",
+              .OpenEdit({.row = 2, .column = 3}, GridField::kCellEditor, "x",
                         editor.Serial())
               .has_value());
   Expect(!editor.OpenField().has_value());
@@ -609,10 +609,12 @@ void TestOpenEditIsIgnoredAfterAnUnseenMoveOrDrop() {
   const std::uint32_t seen = editor.Serial();
   Expect(Events(editor.Key(GridKey::kDown, "", kRoom)) == "selected@3,2");
   Expect(
-      !editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", seen)
+      !editor
+           .OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor, "", seen)
            .has_value());
   Expect(
-      !editor.OpenEdit({.row = 3, .column = 2}, GridField::kEditField, "", seen)
+      !editor
+           .OpenEdit({.row = 3, .column = 2}, GridField::kCellEditor, "", seen)
            .has_value());
   GridEditor dropping = Centered();
   Expect(Events(Type(dropping, "a")) == "pending@2,2");
@@ -620,11 +622,11 @@ void TestOpenEditIsIgnoredAfterAnUnseenMoveOrDrop() {
   Expect(Events(dropping.Key(GridKey::kEscape, "", kRoom)) == "dropped@2,2");
   Expect(
       !dropping
-           .OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", heard)
+           .OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor, "", heard)
            .has_value());
   // Having seen the drop, the app may open an edit.
   Expect(dropping
-             .OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "",
+             .OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor, "",
                        dropping.Serial())
              .has_value());
 }
@@ -634,17 +636,17 @@ void TestOpenEditIsNotIgnoredForAnUnseenPendingChangeOrCommitOnTheCell() {
   const std::uint32_t seen = editor.Serial();
   Expect(Events(Type(editor, "a")) == "pending@2,2");
   Expect(
-      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", seen)
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor, "", seen)
           .has_value());
 }
 
 void TestOpenEditWhileOpenIsIgnored() {
   Opened open;
   Expect(!open.editor
-              .OpenEdit({.row = 2, .column = 2}, GridField::kBar, "again",
-                        open.editor.Serial())
+              .OpenEdit({.row = 2, .column = 2}, GridField::kLinkedField,
+                        "again", open.editor.Serial())
               .has_value());
-  Expect(open.editor.OpenField() == GridField::kEditField);
+  Expect(open.editor.OpenField() == GridField::kCellEditor);
 }
 
 void TestSelectMovesTheSelectionAndRevealsItWithNoEvent() {
@@ -746,7 +748,7 @@ void TestEditKeysCommitAndMoveWithTheFieldsText() {
 
 void TestEditKeysAtTheEdgeCommitAndTheSelectionStays() {
   GridEditor editor(3, 3);
-  Expect(editor.OpenEdit({.row = 0, .column = 0}, GridField::kEditField, "", 0)
+  Expect(editor.OpenEdit({.row = 0, .column = 0}, GridField::kCellEditor, "", 0)
              .has_value());
   const GridEffects effects = editor.EditKey(GridKey::kUp, "5", kRoom);
   Expect(Events(effects) == "committed@0,0");
@@ -834,11 +836,13 @@ void TestAPressOnAnotherCellDuringAnOpenEditNeedsRoomForTwoEvents() {
 
 void TestAPressOnAFieldFocusesIt() {
   Opened open;
-  Expect(open.editor.FieldPressed(GridField::kBar).focus == GridFocus::kBar);
-  Expect(open.editor.FieldPressed(GridField::kEditField).focus ==
-         GridFocus::kEditField);
+  Expect(open.editor.FieldPressed(GridField::kLinkedField).focus ==
+         GridFocus::kLinkedField);
+  Expect(open.editor.FieldPressed(GridField::kCellEditor).focus ==
+         GridFocus::kCellEditor);
   GridEditor editor = Centered();
-  Expect(editor.FieldPressed(GridField::kBar).focus == GridFocus::kNone);
+  Expect(editor.FieldPressed(GridField::kLinkedField).focus ==
+         GridFocus::kNone);
 }
 
 void TestEndEditCommitsTheOpenEditWithNoMove() {
@@ -895,8 +899,8 @@ int main() {
   TestTypingStartsAPendingEditAndTellsTheWholeTextEachTime();
   TestF2StartsAPendingEditHoldingNoText();
   TestAPressOfCount2StartsAPendingEditOnTheSelectedCell();
-  TestABarPressStartsAPendingEditInTheBar();
-  TestABarPressDuringAPendingEditTellsAgainAndKeepsTheText();
+  TestALinkedFieldPressStartsAPendingEditInTheBar();
+  TestALinkedFieldPressDuringAPendingEditTellsAgainAndKeepsTheText();
   TestBackSpaceRemovesTheLastCharacterOfThePendingText();
   TestDeleteAndF2DoNothingDuringAPendingEdit();
   TestAPressOnTheSelectedCellDuringAPendingEditChangesNothing();

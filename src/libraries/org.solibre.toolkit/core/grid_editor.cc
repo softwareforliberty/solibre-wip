@@ -82,7 +82,7 @@ std::optional<PendingView> GridEditor::Pending() const {
   }
   return PendingView{.text = pending_->text,
                      .by_typing = pending_->by_typing,
-                     .in_bar = pending_->in_bar};
+                     .in_linked_field = pending_->in_linked_field};
 }
 
 std::optional<CommitView> GridEditor::CommitText(CellPos cell) const {
@@ -207,7 +207,7 @@ void GridEditor::KeyWhileIdle(GridEffects &out, GridKey key,
         const PendingEdit &started = pending_.emplace(
             PendingEdit{.text = std::string(Cut(text, kMaxPendingBytes)),
                         .by_typing = true,
-                        .in_bar = false});
+                        .in_linked_field = false});
         ChangePending(out, started);
         start_serial_ = serial_;
       }
@@ -322,7 +322,7 @@ void GridEditor::PressOther(GridEffects &out, CellPos cell,
   out.focus = GridFocus::kGrid;
 }
 
-GridEffects GridEditor::BarPressed(std::size_t room) {
+GridEffects GridEditor::LinkedFieldPressed(std::size_t room) {
   GridEffects out;
   if (open_.has_value() || room < 1) {
     return out;
@@ -330,9 +330,9 @@ GridEffects GridEditor::BarPressed(std::size_t room) {
   if (!pending_.has_value()) {
     pending_ = PendingEdit{};
   }
-  pending_->in_bar = true;
+  pending_->in_linked_field = true;
   GridEvent &event = Emit(out, GridEventKind::kStartEdit);
-  event.in_bar = true;
+  event.in_linked_field = true;
   start_serial_ = serial_;
   out.focus = GridFocus::kGrid;
   return out;
@@ -366,8 +366,8 @@ GridEffects GridEditor::EditKey(GridKey key, std::string_view field_text,
 GridEffects GridEditor::FieldPressed(GridField field) {
   GridEffects out;
   if (open_.has_value()) {
-    out.focus =
-        field == GridField::kBar ? GridFocus::kBar : GridFocus::kEditField;
+    out.focus = field == GridField::kLinkedField ? GridFocus::kLinkedField
+                                                 : GridFocus::kCellEditor;
   }
   return out;
 }
@@ -402,19 +402,21 @@ std::optional<OpenedEdit> GridEditor::OpenEdit(CellPos cell, GridField field,
   opened.text = std::string(Cut(text, kMaxPendingBytes));
   if (pending_.has_value()) {
     opened.text += Cut(pending_->text, kMaxPendingBytes - opened.text.size());
-    // A press on the formula bar during the pending edit, which the app
-    // hadn't seen when it asked for the edit field, opens it in the bar.
-    if (pending_->in_bar) {
-      field = GridField::kBar;
+    // A press on the linked field during the pending edit, which the app
+    // hadn't seen when it asked for the edit field, opens it in the linked
+    // field.
+    if (pending_->in_linked_field) {
+      field = GridField::kLinkedField;
     }
     pending_.reset();
   }
   opened.field = field;
   open_ = field;
-  opened.effects.focus =
-      field == GridField::kBar ? GridFocus::kBar : GridFocus::kEditField;
-  Emit(opened.effects, GridEventKind::kOpened).in_bar =
-      field == GridField::kBar;
+  opened.effects.focus = field == GridField::kLinkedField
+                             ? GridFocus::kLinkedField
+                             : GridFocus::kCellEditor;
+  Emit(opened.effects, GridEventKind::kOpened).in_linked_field =
+      field == GridField::kLinkedField;
   return opened;
 }
 

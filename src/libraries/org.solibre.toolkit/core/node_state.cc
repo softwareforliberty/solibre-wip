@@ -225,14 +225,14 @@ NodeState::~NodeState() {
       label->window_->RecordChanged(*label);
     }
   }
-  if (bar_ != nullptr) {
-    bar_->bar_of_ = nullptr;
+  if (linked_ != nullptr) {
+    linked_->linked_of_ = nullptr;
   }
-  if (bar_of_ != nullptr) {
+  if (linked_of_ != nullptr) {
     // The grid's record no longer names a field that is gone.
-    bar_of_->bar_ = nullptr;
-    if (bar_of_->window_ != nullptr) {
-      bar_of_->window_->RecordChanged(*bar_of_);
+    linked_of_->linked_ = nullptr;
+    if (linked_of_->window_ != nullptr) {
+      linked_of_->window_->RecordChanged(*linked_of_);
     }
   }
   if (parent_ != nullptr) {
@@ -502,20 +502,21 @@ void NodeState::SelectGridCell(Cell cell) {
 
 std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
                                                    std::string_view text) {
-  const display::GridField asked = &field == bar_
-                                       ? display::GridField::kBar
-                                       : display::GridField::kEditField;
+  const display::GridField asked = &field == linked_
+                                       ? display::GridField::kLinkedField
+                                       : display::GridField::kCellEditor;
   auto opened = session_->Input().Editor().OpenEdit(
       {.row = cell.row, .column = cell.column}, asked, text,
       session_->Heard().serial);
   if (!opened) {
     return {};
   }
-  // An edit pressed in the bar during pending opens there.
+  // An edit pressed in the linked field during pending opens there.
   NodeState &target =
-      opened->field == display::GridField::kBar && bar_ != nullptr ? *bar_
-                                                                   : field;
-  if (&target != bar_) {
+      opened->field == display::GridField::kLinkedField && linked_ != nullptr
+          ? *linked_
+          : field;
+  if (&target != linked_) {
     session_->SetEditField(target.Id());
   }
   QueueGridCall(display::protocol::app::OpenEdit{.window = 0,
@@ -544,8 +545,8 @@ NodeState *NodeState::OpenField() const {
   if (!open) {
     return nullptr;
   }
-  if (*open == display::GridField::kBar) {
-    return bar_;
+  if (*open == display::GridField::kLinkedField) {
+    return linked_;
   }
   const auto edit_field = session_->EditField();
   return window_ != nullptr && edit_field ? window_->Find(*edit_field)
@@ -577,7 +578,7 @@ std::string NodeState::OpenFieldText() const {
 
 bool NodeState::OwnsField(const NodeState &field) const {
   return session_ != nullptr &&
-         (&field == bar_ || session_->EditField() == field.id_);
+         (&field == linked_ || session_->EditField() == field.id_);
 }
 
 void NodeState::InputCellSet(Cell cell) {
@@ -616,13 +617,13 @@ NodeState *NodeState::FocusOfGrid(display::GridFocus focus) {
       return nullptr;
     case display::GridFocus::kGrid:
       return this;
-    case display::GridFocus::kEditField: {
+    case display::GridFocus::kCellEditor: {
       const std::optional<std::uint32_t> field = session_->EditField();
       return window_ != nullptr && field.has_value() ? window_->Find(*field)
                                                      : nullptr;
     }
-    case display::GridFocus::kBar:
-      return bar_;
+    case display::GridFocus::kLinkedField:
+      return linked_;
   }
   return nullptr;
 }
@@ -636,16 +637,16 @@ void NodeState::HearGrid(const display::GridEffects &effects) {
                  });
 }
 
-void NodeState::SetBar(NodeState *bar) {
-  if (bar_ != nullptr) {
-    bar_->bar_of_ = nullptr;
+void NodeState::SetLinkedField(NodeState *linked) {
+  if (linked_ != nullptr) {
+    linked_->linked_of_ = nullptr;
   }
-  if (bar != nullptr && bar->bar_of_ != nullptr) {
-    bar->bar_of_->bar_ = nullptr;
+  if (linked != nullptr && linked->linked_of_ != nullptr) {
+    linked->linked_of_->linked_ = nullptr;
   }
-  bar_ = bar;
-  if (bar != nullptr) {
-    bar->bar_of_ = this;
+  linked_ = linked;
+  if (linked != nullptr) {
+    linked->linked_of_ = this;
   }
   if (window_ != nullptr) {
     window_->RecordChanged(*this);

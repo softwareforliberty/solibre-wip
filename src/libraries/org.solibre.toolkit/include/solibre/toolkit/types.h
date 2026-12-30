@@ -581,12 +581,20 @@ enum class CellKind : std::uint8_t {
   kNumber,
 };
 
+/// Where an edit is, which is where it started or opened.
+enum class EditPlace : std::uint8_t {
+  /// In the cell (the edit field, for now).
+  kCell,
+  /// In the linked field.
+  kLinkedField,
+};
+
 /// What a commit of an edit says.
 struct GridCommit {
   /// The committed text.
   std::string text;
   /// Whether the committed text follows the cell's input, which an edit
-  /// started by F2, a press of count 2 or the formula bar means: the app
+  /// started by F2, a press of count 2 or the linked field means: the app
   /// composes the new input from its own, then `text`.
   bool after_input = false;
 };

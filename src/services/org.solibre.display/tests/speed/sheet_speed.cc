@@ -81,7 +81,7 @@ using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::Placed;
 
 constexpr std::uint32_t kWindow = 1;
-constexpr std::uint32_t kBar = 3;
+constexpr std::uint32_t kLinkedField = 3;
 constexpr std::uint32_t kEdit = 4;
 constexpr std::uint32_t kGrid = 5;
 constexpr int kWindowWidth = 800;
@@ -327,7 +327,7 @@ class Rig {
                                        .min_height = 64,
                                        .resizable = false})
               .has_value());
-    AddField(kBar, 0);
+    AddField(kLinkedField, 0);
     AddField(kEdit, kBarHeight / 2);
     Check(trees_.Apply(Added(kGrid, app::NodeKind::kGrid)).has_value());
     auto grid = Placed<app::SetGrid>(kGrid, 0, kGridTop, kWindowWidth,
@@ -335,7 +335,7 @@ class Rig {
     grid.rows = sp::kRows;
     grid.columns = sp::kColumns;
     grid.item.enabled = true;
-    grid.bar = kBar;
+    grid.linked_field = kLinkedField;
     Check(trees_.Apply(grid).has_value());
     scene_ = solibre::display::testing::ShownFocused(trees_, kWindow, now_,
                                                      styling_);

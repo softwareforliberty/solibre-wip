@@ -253,6 +253,7 @@ void TestAFailedFocusRingEditPutsBackEveryNodeChanged() {
 void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
   using solibre::display::GridEvent;
   using solibre::display::GridEventKind;
+  using solibre::toolkit::EditPlace;
   using solibre::toolkit::detail::GridHandlers;
   WidgetNode node(Kind::kGrid, Properties{});
   const auto on = std::make_shared<GridHandlers>();
@@ -261,15 +262,17 @@ void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
     return std::to_string(cell.row) + "," + std::to_string(cell.column);
   };
   on->selected = [&](Cell cell) { log += "sel " + name(cell) + ";"; };
-  on->start_edit = [&](Cell cell, bool in_bar) {
-    log += "start " + name(cell) + (in_bar ? " bar;" : ";");
+  on->start_edit = [&](Cell cell, EditPlace place) {
+    log += "start " + name(cell) +
+           (place == EditPlace::kLinkedField ? " linked;" : ";");
   };
   on->pending = [&](Cell cell, const std::string &text) {
     log += "pending " + name(cell) + " " + text + ";";
   };
   on->dropped = [&](Cell cell) { log += "drop " + name(cell) + ";"; };
-  on->opened = [&](Cell cell, bool in_bar) {
-    log += "open " + name(cell) + (in_bar ? " bar;" : ";");
+  on->opened = [&](Cell cell, EditPlace place) {
+    log += "open " + name(cell) +
+           (place == EditPlace::kLinkedField ? " linked;" : ";");
   };
   on->commit = [&](Cell cell, const GridCommit &commit) {
     log += "commit " + name(cell) + " " + commit.text +
@@ -279,12 +282,12 @@ void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
   on->clear = [&](Cell cell) { log += "clear " + name(cell) + ";"; };
   node.SetGridHandlers(on);
 
-  const auto event = [](GridEventKind kind, std::string text, bool in_bar,
-                        bool after_input) {
+  const auto event = [](GridEventKind kind, std::string text,
+                        bool in_linked_field, bool after_input) {
     return GridEvent{.serial = 1,
                      .kind = kind,
                      .cell = {.row = 1, .column = 2},
-                     .in_bar = in_bar,
+                     .in_linked_field = in_linked_field,
                      .after_input = after_input,
                      .text = std::move(text)};
   };
@@ -298,7 +301,7 @@ void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
   node.GridEvent(event(GridEventKind::kCleared, "", false, false));
 
   Expect(log ==
-         "sel 1,2;start 1,2 bar;pending 1,2 ab;drop 1,2;open 1,2 bar;"
+         "sel 1,2;start 1,2 linked;pending 1,2 ab;drop 1,2;open 1,2 linked;"
          "commit 1,2 z after;cancel 1,2;clear 1,2;");
 }
 

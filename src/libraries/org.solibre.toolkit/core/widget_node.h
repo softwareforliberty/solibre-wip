@@ -29,10 +29,10 @@ namespace solibre::toolkit::detail {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct GridHandlers {
   std::function<void(Cell)> selected;
-  std::function<void(Cell, bool)> start_edit;
+  std::function<void(Cell, EditPlace)> start_edit;
   std::function<void(Cell, const std::string &)> pending;
   std::function<void(Cell)> dropped;
-  std::function<void(Cell, bool)> opened;
+  std::function<void(Cell, EditPlace)> opened;
   std::function<void(Cell, const GridCommit &)> commit;
   std::function<void(Cell)> cancel;
   std::function<void(Cell)> clear;

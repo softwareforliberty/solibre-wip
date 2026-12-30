@@ -369,8 +369,8 @@ class NodeState {
   /// and tells the events (file-tracking R39).
   void SelectGridCell(Cell cell);
   /// The app's `OpenEdit` on `cell` in `field`, which then holds `text` and
-  /// the pending text, or the bar when an edit began there; nothing when the
-  /// input ignores it. The error is that of setting the field's text.
+  /// the pending text, or the linked field when an edit began there; nothing
+  /// when the input ignores it. The error is that of setting the field's text.
   [[nodiscard]] std::expected<void, Error> OpenGridEdit(Cell cell,
                                                         NodeState &field,
                                                         std::string_view text);
@@ -387,14 +387,14 @@ class NodeState {
   /// before the worker had moved the focus to the field. The app hears the
   /// field edited. False when no edit is open.
   [[nodiscard]] bool TypeIntoOpenField(std::string_view text) const;
-  /// Whether `field` is the bar or the last edit field of this grid.
+  /// Whether `field` is the linked field or the last edit field of this grid.
   [[nodiscard]] bool OwnsField(const NodeState &field) const;
-  /// The field that is a grid's formula bar, or null; the field it names
-  /// being a grid's bar until it or the grid goes.
-  [[nodiscard]] const NodeState *Bar() const { return bar_; }
-  /// Makes `bar`, which may be null, the grid's formula bar, in place of
+  /// The field that is a grid's linked field, or null; the field it names
+  /// being a grid's linked field until it or the grid goes.
+  [[nodiscard]] const NodeState *LinkedField() const { return linked_; }
+  /// Makes `linked`, which may be null, the grid's linked field, in place of
   /// any other, and has the window send the grid's record again.
-  void SetBar(NodeState *bar);
+  void SetLinkedField(NodeState *linked);
 
   /// The toolkit's own text input changed a field's model: the record takes
   /// the model's text and the window sends the model whole, caret and anchor
@@ -448,9 +448,9 @@ class NodeState {
   // order.
   NodeState *label_for_ = nullptr;
   std::vector<NodeState *> labels_;
-  // A grid's formula bar and, of a field, the grid that names it.
-  NodeState *bar_ = nullptr;
-  NodeState *bar_of_ = nullptr;
+  // A grid's linked field and, of a field, the grid that names it.
+  NodeState *linked_ = nullptr;
+  NodeState *linked_of_ = nullptr;
   // The widget class that made the node.
   std::string class_name_;
   // What the node adds to its window's counts.

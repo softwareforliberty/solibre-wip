@@ -238,8 +238,8 @@ void TestAWindowHoldsOneGrid() {
   Expect(scene::kMaxGrids == 1);
 }
 
-// A grid's `bar`, and the `field` of an `open-edit`, name a field.
-void TestAGridsBarAndEditFieldAreFieldNodes() {
+// A grid's `linked-field`, and the `field` of an `open-edit`, name a field.
+void TestAGridsLinkedFieldAndCellEditorAreFieldNodes() {
   Expect(scene::IsGridField(Kind::kField));
   for (const Kind kind : {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList,
                           Kind::kText, Kind::kTextArea, Kind::kSwitch,
@@ -487,7 +487,7 @@ int main() {
   TestTheCountsPassBelowTheirLimitAndFailAt();
   TestAGridsParentRulesAreAFields();
   TestAWindowHoldsOneGrid();
-  TestAGridsBarAndEditFieldAreFieldNodes();
+  TestAGridsLinkedFieldAndCellEditorAreFieldNodes();
   TestAGridMessagesNodeIsAGrid();
   TestTheLimitsOfAGridAreTheSpecs();
   TestAWindowsDevicePixelsAreLimitedAcrossAndInAll();

@@ -135,7 +135,7 @@ class Loop final : private SessionOps {
         session_.OnSelected(cell);
         break;
       case GridEventKind::kStartEdit:
-        session_.OnStartEdit(cell, event.in_bar);
+        session_.OnStartEdit(cell, event.in_linked_field);
         break;
       case GridEventKind::kPending:
         session_.OnPending(cell, event.text);
@@ -144,7 +144,7 @@ class Loop final : private SessionOps {
         session_.OnDropped(cell);
         break;
       case GridEventKind::kOpened:
-        session_.OnOpened(cell, event.in_bar);
+        session_.OnOpened(cell, event.in_linked_field);
         break;
       case GridEventKind::kCommitted:
         field_text.clear();
@@ -169,9 +169,10 @@ class Loop final : private SessionOps {
   void Select(Address cell) override {
     Take(editor_.Select(PosOf(cell), seen_));
   }
-  void OpenEdit(bool in_bar, std::string_view text) override {
+  void OpenEdit(bool in_linked_field, std::string_view text) override {
     const auto opened = editor_.OpenEdit(
-        editor_.Selected(), in_bar ? GridField::kBar : GridField::kEditField,
+        editor_.Selected(),
+        in_linked_field ? GridField::kLinkedField : GridField::kCellEditor,
         text, seen_);
     if (opened) {
       field_text = opened->text;
@@ -218,7 +219,7 @@ void TestBackSpaceWhileStoppedLeavesTheEditHoldingTheRest() {
   loop.Press(GridKey::kBackSpace);
   loop.Type("6");
   loop.Read();
-  Expect(loop.Editor().OpenField() == GridField::kEditField);
+  Expect(loop.Editor().OpenField() == GridField::kCellEditor);
   Expect(loop.field_text == "6");
 }
 
@@ -291,7 +292,7 @@ void TestAnOpenEditCommitsTheFieldsTextWithTheMove() {
   Loop loop;
   loop.Type("x");
   loop.Read();
-  Expect(loop.Editor().OpenField() == GridField::kEditField);
+  Expect(loop.Editor().OpenField() == GridField::kCellEditor);
   loop.TypeInField("y");
   loop.PressInField(GridKey::kEnter);
   loop.Read();
@@ -323,7 +324,7 @@ void TestACommitThatCannotBeHeldThenTypingOnTheNextCellBeforeThePost() {
 
   Expect(loop.Input("A1").empty());
   Expect(loop.Editor().Selected() == CellPos{.row = 1, .column = 0});
-  Expect(loop.Editor().OpenField() == GridField::kEditField);
+  Expect(loop.Editor().OpenField() == GridField::kCellEditor);
   Expect(loop.field_text == "y");
 }
 
@@ -339,7 +340,7 @@ void TestACommitThatCannotBeHeldOpensItsEditAgain() {
 
   Expect(loop.Input("A1").empty());
   Expect(loop.Editor().Selected() == CellPos{.row = 0, .column = 0});
-  Expect(loop.Editor().OpenField() == GridField::kEditField);
+  Expect(loop.Editor().OpenField() == GridField::kCellEditor);
   Expect(loop.field_text == "x");
 }
 

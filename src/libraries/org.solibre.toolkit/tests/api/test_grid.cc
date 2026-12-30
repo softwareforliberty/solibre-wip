@@ -27,7 +27,7 @@
 #include "solibre/toolkit/types.h"
 
 // The numbers are ids, cells and serials: the column is node 1, the grid 2,
-// the formula bar 3 and the edit field 4.
+// the linked field 3 and the edit field 4.
 // jscpd:ignore-start (each file names the symbols it uses)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 namespace {
@@ -37,6 +37,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::Cell;
 using solibre::toolkit::CellKind;
 using solibre::toolkit::Column;
+using solibre::toolkit::EditPlace;
 using solibre::toolkit::Error;
 using solibre::toolkit::Grid;
 using solibre::toolkit::GridCommit;
@@ -53,7 +54,7 @@ using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
 constexpr std::uint32_t kGrid = 2;
-constexpr std::uint32_t kBar = 3;
+constexpr std::uint32_t kLinkedField = 3;
 constexpr std::uint32_t kEditField = 4;
 
 // A window holding a column of the grid and two fields, which the tests reach.
@@ -61,22 +62,38 @@ struct Sheet {
   Harness harness;
   Column &column = ContentOf<Column>(harness);
   Grid &grid = column.Add(std::make_unique<Grid>(harness.App())).value().get();
-  TextField &bar = column.Add(std::make_unique<TextField>()).value().get();
+  TextField &linked = column.Add(std::make_unique<TextField>()).value().get();
   TextField &edit = column.Add(std::make_unique<TextField>()).value().get();
 };
 
 // The worker's report of a Down key on the focused grid, which the grid's own
 // input takes as a selection move.
-app::Key DownKey() {
-  constexpr std::uint32_t kDown = 0xff54;
+app::Key KeyOnTheGrid(std::uint32_t keysym, std::string text) {
   return app::Key{.window = 1,
-                  .keysym = kDown,
-                  .text = "",
+                  .keysym = keysym,
+                  .text = std::move(text),
                   .pressed = true,
                   .repeat = false,
                   .modifiers = 0,
                   .focus = static_cast<std::int32_t>(kGrid),
                   .time = 0};
+}
+
+app::Key DownKey() {
+  constexpr std::uint32_t kDown = 0xff54;
+  return KeyOnTheGrid(kDown, "");
+}
+
+// The worker's report of a press of count 1 on `node`, a node of the grid.
+app::GridPointer PressOn(std::uint32_t node) {
+  return app::GridPointer{.window = 1,
+                          .node = node,
+                          .row = 0,
+                          .column = 0,
+                          .header = false,
+                          .count = 1,
+                          .modifiers = 0,
+                          .time = 0};
 }
 
 void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
@@ -89,7 +106,7 @@ void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
   const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
   Expect(set.item.role == "grid");
   Expect(set.rows == 1 && set.columns == 1);
-  Expect(set.item.enabled && set.bar == -1);
+  Expect(set.item.enabled && set.linked_field == -1);
   Expect(sheet.grid.Selected() == Cell{.row = 0, .column = 0});
 }
 
@@ -367,9 +384,9 @@ void TestSelectOutsideTheGridIsOutOfRange() {
 void TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText() {
   Sheet sheet;
   Expect(sheet.grid.SetSize(10, 10).has_value());
-  Expect(sheet.grid.SetFormulaBar(sheet.bar).has_value());
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
   std::vector<Cell> opened;
-  sheet.grid.OnOpened([&](Cell cell, bool) { opened.push_back(cell); });
+  sheet.grid.OnOpened([&](Cell cell, EditPlace) { opened.push_back(cell); });
   // The nodes are announced first: a field's text then goes by itself.
   Expect(sheet.harness.Run() == 1);
   Expect(sheet.grid.Select(2, 3).has_value());
@@ -378,7 +395,7 @@ void TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText() {
   Expect(sheet.harness.Run() == 1);
 
   const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
-  Expect(std::cmp_equal(set.bar, kBar));
+  Expect(std::cmp_equal(set.linked_field, kLinkedField));
   const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
   Expect(opens.size() == 1);
   Expect(opens.at(0).node == kGrid && opens.at(0).row == 2 &&
@@ -387,6 +404,39 @@ void TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText() {
   Expect(texts.size() == 1 && texts.at(0).node == kEditField &&
          texts.at(0).text == "=1+2");
   Expect(opened.size() == 1 && opened.at(0) == Cell{.row = 2, .column = 3});
+}
+
+// Where each edit the app is told of started, in order, with the linked
+// field set.
+std::vector<EditPlace> StartPlaces(
+    Sheet &sheet, const std::vector<solibre::toolkit::testing::Batch> &input) {
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  std::vector<EditPlace> places;
+  sheet.grid.OnStartEdit(
+      [&](Cell, EditPlace place) { places.push_back(place); });
+  Expect(sheet.harness.Run(input) == 1);
+  return places;
+}
+
+// Covers: grid-cell-editor R16: a start by F2 is in the cell.
+void TestAnEditStartedByF2IsInTheCell() {
+  constexpr std::uint32_t kF2 = 0xffbf;
+  Sheet sheet;
+
+  const auto places = StartPlaces(sheet, {Messages(KeyOnTheGrid(kF2, ""))});
+
+  Expect(places == std::vector<EditPlace>{EditPlace::kCell});
+}
+
+// Covers: grid-cell-editor R16: a press on the linked field during a pending
+// edit starts the edit there.
+void TestAPressOnTheLinkedFieldDuringAPendingEditStartsItThere() {
+  Sheet sheet;
+
+  const auto places = StartPlaces(sheet, {Messages(KeyOnTheGrid('5', "5")),
+                                          Messages(PressOn(kLinkedField))});
+
+  Expect(!places.empty() && places.back() == EditPlace::kLinkedField);
 }
 
 // Covers: file-tracking R39: an open of a cell that isn't the selected one is
@@ -423,7 +473,7 @@ void TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange() {
   Expect(Is(sheet.grid.OpenEdit(5, 0, sheet.edit, ""), Error::kOutOfRange));
   Expect(Is(sheet.grid.OpenEdit(0, 5, sheet.edit, ""), Error::kOutOfRange));
   Expect(Is(sheet.grid.OpenEdit(0, 0, stray, ""), Error::kOutOfRange));
-  Expect(Is(sheet.grid.SetFormulaBar(stray), Error::kOutOfRange));
+  Expect(Is(sheet.grid.SetLinkedField(stray), Error::kOutOfRange));
 }
 
 // Covers: file-tracking R39: EndEdit commits the open edit with the field's
@@ -526,6 +576,8 @@ int main() {
   TestSelectGoesToTheInputWhichDrawsItAndTellsTheApp();
   TestSelectOutsideTheGridIsOutOfRange();
   TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText();
+  TestAnEditStartedByF2IsInTheCell();
+  TestAPressOnTheLinkedFieldDuringAPendingEditStartsItThere();
   TestOpenEditOnACellThatIsNotSelectedIsIgnored();
   TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary();
   TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange();

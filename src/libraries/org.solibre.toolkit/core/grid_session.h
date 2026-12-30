@@ -71,7 +71,7 @@ class GridSession {
   struct DrawnPending {
     std::string text;
     bool by_typing = false;
-    bool in_bar = false;
+    bool in_linked_field = false;
     friend bool operator==(const DrawnPending &,
                            const DrawnPending &) = default;
   };

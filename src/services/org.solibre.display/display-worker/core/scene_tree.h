@@ -280,10 +280,10 @@ struct GridCall {
   NodeId field = 0;
   std::string text;
   /// A pending text draws (false drops it), in place of the cell's text, in
-  /// the bar; a commit follows the cell's input.
+  /// the linked field; a commit follows the cell's input.
   bool present = false;
   bool by_typing = false;
-  bool in_bar = false;
+  bool in_linked_field = false;
   bool after_input = false;
   friend bool operator==(const GridCall &, const GridCall &) = default;
 };
@@ -297,8 +297,8 @@ struct GridProps {
   Container container;
   std::uint32_t rows = 1;
   std::uint32_t columns = 1;
-  /// The grid's formula bar, a `field` node of its window, or -1.
-  std::int64_t bar = -1;
+  /// The grid's linked field, a `field` node of its window, or -1.
+  std::int64_t linked_field = -1;
   std::shared_ptr<GridCells> cells;
   std::shared_ptr<GridGroup> group;
   /// How many cell groups have been applied, so a commit reports the grid as

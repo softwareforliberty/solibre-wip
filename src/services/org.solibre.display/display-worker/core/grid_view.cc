@@ -248,8 +248,9 @@ GridShown GridView::Shown(const GridCells &cells, const GridDrawn &source,
 
 std::optional<PendingView> GridDrawn::Pending() const {
   return pending_.transform([](const PendingText &held) {
-    return PendingView{
-        .text = held.text, .by_typing = held.by_typing, .in_bar = held.in_bar};
+    return PendingView{.text = held.text,
+                       .by_typing = held.by_typing,
+                       .in_linked_field = held.in_linked_field};
   });
 }
 

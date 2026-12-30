@@ -176,7 +176,7 @@ bool SheetWindow::Build(toolkit::Window &window) {
   grid_ = &grid->get();
   Ignore(grid_->SetGrow(1));
   Ignore(grid_->SetSize(kRows, kColumns));
-  Ignore(grid_->SetFormulaBar(*bar_));
+  Ignore(grid_->SetLinkedField(*bar_));
   edit_ = &edit->get();
   edit_->SetJoinsUndo(false);
   Ignore(edit_->SetHeight(toolkit::Length::Units(0)));
@@ -197,9 +197,10 @@ void SheetWindow::WatchGrid() {
   grid_->OnSelected(on_event([](SheetSession &session, toolkit::Cell cell) {
     session.OnSelected(AddressOf(cell));
   }));
-  grid_->OnStartEdit(
-      on_event([](SheetSession &session, toolkit::Cell cell, bool in_bar) {
-        session.OnStartEdit(AddressOf(cell), in_bar);
+  grid_->OnStartEdit(on_event(
+      [](SheetSession &session, toolkit::Cell cell, toolkit::EditPlace place) {
+        session.OnStartEdit(AddressOf(cell),
+                            place == toolkit::EditPlace::kLinkedField);
       }));
   // The pending text is kept for the field an edit then opens in, which holds
   // it after the text the app gave (R21).
@@ -212,8 +213,9 @@ void SheetWindow::WatchGrid() {
   grid_->OnDropped(on_event([](SheetSession &session, toolkit::Cell cell) {
     session.OnDropped(AddressOf(cell));
   }));
-  grid_->OnOpened([link](toolkit::Cell cell, bool in_bar) {
+  grid_->OnOpened([link](toolkit::Cell cell, toolkit::EditPlace place) {
     if (SheetWindow *const self = link->window) {
+      const bool in_bar = place == toolkit::EditPlace::kLinkedField;
       self->session_->OnOpened(AddressOf(cell), in_bar);
       self->Mirror(in_bar, CutAtKilobyte(self->opened_ + self->pending_));
       self->pending_.clear();

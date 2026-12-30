@@ -1547,9 +1547,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!common) {
     return Problem(common.error());
   }
-  if (m.bar >= 0) {
+  if (m.linked_field >= 0) {
     if (const auto problem =
-            FieldProblem(m.window, static_cast<NodeId>(m.bar))) {
+            FieldProblem(m.window, static_cast<NodeId>(m.linked_field))) {
       return Problem(*problem);
     }
   }
@@ -1557,7 +1557,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   // A grid is always clipped (Scene nodes).
   common->container.clip = true;
   grid.container = std::move(common->container);
-  grid.bar = m.bar;
+  grid.linked_field = m.linked_field;
   // A smaller size drops the group's cells past it now, and the table's at
   // the commit.
   grid.group->DropPast(m.rows, m.columns);
@@ -1688,7 +1688,7 @@ std::expected<void, std::string> SceneTrees::Handle(
                     call.text = m.text;
                     call.present = m.present;
                     call.by_typing = m.by_typing;
-                    call.in_bar = m.in_bar;
+                    call.in_linked_field = m.in_linked_field;
                     grid.calls.push_back(std::move(call));
                     return {};
                   });

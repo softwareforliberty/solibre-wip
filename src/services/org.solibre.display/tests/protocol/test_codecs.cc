@@ -1153,14 +1153,14 @@ struct App {
                                        .container = SampleContainer(),
                                        .rows = 1000,
                                        .columns = 26,
-                                       .bar = 11}));
+                                       .linked_field = 11}));
     all.push_back(Make(0, app::SetGrid{.window = 2,
                                        .node = 10,
                                        .item = SampleItem(),
                                        .container = SampleContainer(),
                                        .rows = 1,
                                        .columns = 1,
-                                       .bar = -1}));
+                                       .linked_field = -1}));
     // A `number` cell whose text is not a number is a seed: the decoder takes
     // it, and the worker refuses the group (spreadsheet R33).
     all.push_back(Make(
@@ -1474,7 +1474,7 @@ struct App {
                                                .node = 10,
                                                .present = true,
                                                .by_typing = true,
-                                               .in_bar = false,
+                                               .in_linked_field = false,
                                                .text = "=A"}));
     all.push_back(Make(0, app::GridDrawCommit{.window = 2,
                                               .node = 10,
@@ -1578,14 +1578,14 @@ void TestFocusAndScrollLimits() {
 // texts the interface allows, and none outside.
 void TestGridLimits() {
   const auto set = [](std::uint32_t rows, std::uint32_t columns,
-                      std::int32_t bar) {
+                      std::int32_t linked_field) {
     return app::SetGrid{.window = 1,
                         .node = 0,
                         .item = SampleItem(),
                         .container = SampleContainer(),
                         .rows = rows,
                         .columns = columns,
-                        .bar = bar};
+                        .linked_field = linked_field};
   };
   EXPECT(Allowed<App>(set(1, 1, -1)));
   EXPECT(Allowed<App>(set(1000000, 1024, 2147483647)));

@@ -159,8 +159,9 @@ enum class WindowKind : std::uint8_t {
 [[nodiscard]] Check CheckDepth(int parent_depth);
 
 /// A `node-add` of `child` under `parent`, which already holds
-/// `parent_children`: only a container holds children, no control is under a
-/// button, and a scroll holds one.
+/// `parent_children`: only a container or a grid holds children, no control is
+/// under a button, a scroll holds one, and a grid holds one `field`, its cell
+/// editor.
 [[nodiscard]] Check CheckChild(Kind parent, Kind child,
                                std::size_t parent_children);
 /// Whether a node of this kind is a control: one that takes focus, which
@@ -212,8 +213,8 @@ struct ItemBounds {
 /// A node's `role` is empty or an accessibility role (R27).
 [[nodiscard]] Check CheckRole(std::string_view role);
 
-/// Whether a node of this kind may be a grid's `bar`, or the `field` of an
-/// `open-edit`: a `field`. A grid names a node of its own window, as the
+/// Whether a node of this kind may be a grid's `linked-field`, or the `field`
+/// of an `open-edit`: a `field`. A grid names a node of its own window, as the
 /// pending tree has it; any other is a protocol error, not a rule of the
 /// toolkit's.
 [[nodiscard]] bool IsGridField(Kind kind);

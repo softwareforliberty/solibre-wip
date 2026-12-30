@@ -1300,14 +1300,14 @@ void WindowScene::NoteGrids(std::int64_t now) {
   grids_ = std::move(kept);
 }
 
-std::optional<NodeId> WindowScene::BarOf(NodeId grid) const {
+std::optional<NodeId> WindowScene::LinkedFieldOf(NodeId grid) const {
   const Node *node = tree_->Find(grid);
   const auto *props =
       node == nullptr ? nullptr : std::get_if<GridProps>(&node->props);
-  if (props == nullptr || props->bar < 0) {
+  if (props == nullptr || props->linked_field < 0) {
     return std::nullopt;
   }
-  return static_cast<NodeId>(props->bar);
+  return static_cast<NodeId>(props->linked_field);
 }
 
 std::vector<protocol::app::GridPointer> WindowScene::TakeGridPointers() {
@@ -1352,11 +1352,12 @@ void WindowScene::ApplyGridCall(NodeId grid, GridState &state,
       state.view.Reveal(call.cell, now);
       break;
     case GridCall::Kind::kOpen: {
-      const bool in_bar = BarOf(grid) == call.field;
-      if (!in_bar) {
+      const bool in_linked_field = LinkedFieldOf(grid) == call.field;
+      if (!in_linked_field) {
         state.edit_field = call.field;
       }
-      state.open = in_bar ? GridField::kBar : GridField::kEditField;
+      state.open =
+          in_linked_field ? GridField::kLinkedField : GridField::kCellEditor;
       break;
     }
     case GridCall::Kind::kEnd:
@@ -1364,7 +1365,7 @@ void WindowScene::ApplyGridCall(NodeId grid, GridState &state,
       break;
     case GridCall::Kind::kPending:
       if (call.present) {
-        state.drawn.SetPending(call.text, call.by_typing, call.in_bar);
+        state.drawn.SetPending(call.text, call.by_typing, call.in_linked_field);
       } else {
         state.drawn.ClearPending();
       }
@@ -1414,9 +1415,9 @@ std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
   place.shown =
       state.view.Shown(*props->cells, state.drawn, measure, scale, now);
   place.edit_field = state.edit_field;
-  place.bar = BarOf(id);
+  place.linked_field = LinkedFieldOf(id);
   place.open = state.open;
-  if (place.open == GridField::kEditField) {
+  if (place.open == GridField::kCellEditor) {
     place.edit = state.view.EditFieldBox(state.drawn.Selected(), now);
   }
   return place;

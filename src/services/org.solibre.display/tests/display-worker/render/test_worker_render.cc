@@ -1168,7 +1168,7 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
   grid.rows = 100;
   grid.columns = 12;
   grid.item.enabled = true;
-  grid.bar = 2;
+  grid.linked_field = 2;
   grid.item.selection_focus = focused;
   grid.item.focus_ring = focus_ring;
   Expect(trees.Apply(grid).has_value());
@@ -1214,7 +1214,7 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
     GridPlace place;
     place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0);
     place.edit_field = 3;
-    place.bar = 2;
+    place.linked_field = 2;
     return place;
   };
   const Image image = drawing.Whole(tree, {.states = &states,
@@ -1257,7 +1257,7 @@ Image EmptyGridCase(Variant variant) {
   grid.rows = 0;
   grid.columns = 12;
   grid.item.enabled = true;
-  grid.bar = 2;
+  grid.linked_field = 2;
   Expect(trees.Apply(grid).has_value());
   (void)trees.Commit();
   Drawing drawing(variant, 1);
