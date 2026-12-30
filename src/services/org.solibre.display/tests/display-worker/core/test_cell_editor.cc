@@ -38,6 +38,7 @@ namespace {
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::ColourRole;
 using solibre::display::CommitResult;
+using solibre::display::DrawGlyphs;
 using solibre::display::DrawList;
 using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
@@ -283,6 +284,21 @@ class Rig {
     return list.size();
   }
 
+  // The clips of the glyph runs drawn over the cell editor's box.
+  [[nodiscard]] std::vector<solibre::display::PixelRect> GlyphClipsOver(
+      const DrawList &list) const {
+    const auto &box = Node(kCell).device;
+    std::vector<solibre::display::PixelRect> clips;
+    for (const auto &command : list) {
+      const auto *glyphs = std::get_if<DrawGlyphs>(&command);
+      if (glyphs != nullptr && glyphs->clip &&
+          !solibre::display::Intersect(*glyphs->clip, box).Empty()) {
+        clips.push_back(*glyphs->clip);
+      }
+    }
+    return clips;
+  }
+
   // The place in `list` of the fill that is the cell editor's box.
   [[nodiscard]] std::size_t CellEditorFill(const DrawList &list) const {
     const auto &box = Node(kCell).device;
@@ -515,6 +531,47 @@ void TestAnEditInAWhollyClippedGridStaysOpen() {
   Expect(rig.Node(kCell).visible.Empty());
 }
 
+// Covers: grid-cell-editor R5: a text wider than the cell, with the caret at
+// its end, shows only between 4 units in from each side of the cell.
+void TestTheCellEditorsTextShowsOnlyInsideItsPadding(double scale) {
+  Rig rig(scale);
+  rig.Open(kCell);
+  const std::string text = "a text that is much wider than the cell it is in";
+  rig.Ask(app::SetFieldText{.window = 1,
+                            .node = kCell,
+                            .text = text,
+                            .caret = text.size(),
+                            .anchor = text.size()});
+  const auto &box = rig.Node(kCell).device;
+  const int pad = static_cast<int>(4 * scale);
+  const auto clips = rig.GlyphClipsOver(rig.Drawn());
+  Expect(!clips.empty());
+  for (const auto &clip : clips) {
+    Expect(clip.x >= box.x + pad && clip.Right() <= box.Right() - pad);
+  }
+}
+
+// Covers: grid-cell-editor R5: the selection of a text wider than the cell
+// shows only between the paddings too.
+void TestTheCellEditorsSelectionShowsOnlyInsideItsPadding(double scale) {
+  Rig rig(scale);
+  rig.Open(kCell);
+  rig.Ask(app::FocusField{.window = 1, .node = kCell});
+  const std::string text = "a text that is much wider than the cell it is in";
+  rig.Ask(app::SetFieldText{.window = 1,
+                            .node = kCell,
+                            .text = text,
+                            .caret = text.size(),
+                            .anchor = 0});
+  const auto &node = rig.Node(kCell);
+  const int pad = static_cast<int>(4 * scale);
+  Expect(!node.selection.empty());
+  for (const auto &shown : node.selection) {
+    Expect(shown.x >= node.device.x + pad &&
+           shown.Right() <= node.device.Right() - pad);
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -533,5 +590,9 @@ int main() {
   TestTheOutlineIsDrawnOverTheCellEditorsFill();
   TestAWhollyClippedGridHidesItsCellEditorFromTab();
   TestAnEditInAWhollyClippedGridStaysOpen();
+  TestTheCellEditorsTextShowsOnlyInsideItsPadding(1);
+  TestTheCellEditorsTextShowsOnlyInsideItsPadding(2);
+  TestTheCellEditorsSelectionShowsOnlyInsideItsPadding(1);
+  TestTheCellEditorsSelectionShowsOnlyInsideItsPadding(2);
   return check_status();
 }

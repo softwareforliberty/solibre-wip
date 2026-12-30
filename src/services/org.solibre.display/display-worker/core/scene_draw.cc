@@ -102,7 +102,7 @@ void DrawText(DrawList &list, const ResolvedNode &node) {
           .origin = {.x = node.text_origin.x + line.x + placed.x,
                      .y = node.text_origin.y + line.top + line.ascender},
           .colour = node.colour,
-          .clip = node.visible});
+          .clip = node.text_clip});
     }
   }
 }

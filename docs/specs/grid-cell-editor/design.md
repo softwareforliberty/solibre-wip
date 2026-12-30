@@ -249,7 +249,9 @@ version (spec, Interfaces).
   linked field.
 - **Drawing (R5 to R7):**
   1. The grid's picture is drawn.
-  2. The cell editor is drawn on its snapped box, clipped to the cell area.
+  2. The cell editor is drawn on its snapped box, clipped to the cell area;
+     its text and selection are clipped also to that box less its side
+     paddings (R5).
   3. The overlay pass draws the outline, then the scroll bars, then the
      rings.
 - **Leaving (R1):** the grid's destructor or `Release` takes its subtree
@@ -364,3 +366,4 @@ None new.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-30 | Display worker | Drawing step 2: the cell editor's text and selection are clipped to its box less its side paddings | `DrawText` clipped a field's glyphs to its whole box, so scrolled text showed in the paddings, against R5 |

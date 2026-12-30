@@ -103,6 +103,9 @@ struct ResolvedNode {
   /// is in device pixels (fractional, as the layout gives it).
   std::shared_ptr<const TextLayout> text;
   PointF text_origin;
+  /// Where the text, and a field's selection, show: the node's `visible`,
+  /// narrowed for a cell editor to its box less its side paddings (R5).
+  PixelRect text_clip;
   /// A text area's shown visual lines, in order (R2).
   std::vector<AreaLineShown> area_lines;
   /// A list's rows that its app has not built, among the ones it shows: each

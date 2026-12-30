@@ -409,6 +409,7 @@ class Resolver {
     out.device = DeviceOf(out.box, scale_);
     out.clip = clip;
     out.visible = Intersect(out.device, clip);
+    out.text_clip = out.visible;
     out.child_opacity = out.opacity;
     // A scroll's content is moved up by its offset, from the scroll's own
     // top-left, which stays where it is.
@@ -690,7 +691,20 @@ class Resolver {
                               scale_);
     frame.nodes.at(at) = ResolvedNode{};
     ResolveOne(entries.at(at), at, frame, frame.nodes.at(at));
-    frame.nodes.at(at).grid_edit = true;
+    ResolvedNode &field = frame.nodes.at(at);
+    field.grid_edit = true;
+    const int pad = Saturate(scene::kGridCellPadding * scale_);
+    field.text_clip = Intersect(
+        field.visible, PixelRect{.x = cell.x + pad,
+                                 .y = cell.y,
+                                 .width = std::max(0, cell.width - 2 * pad),
+                                 .height = cell.height});
+    // The selection shows only where the text does.
+    for (PixelRect &shown : field.selection) {
+      shown = Intersect(shown, field.text_clip);
+    }
+    std::erase_if(field.selection,
+                  [](const PixelRect &shown) { return shown.Empty(); });
     box_override_.reset();
     clip_override_.reset();
   }
