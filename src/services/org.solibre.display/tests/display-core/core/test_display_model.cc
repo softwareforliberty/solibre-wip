@@ -628,7 +628,7 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
-  rig.model.OnWorker(id, worker::Hello{.min_version = 12, .max_version = 13},
+  rig.model.OnWorker(id, worker::Hello{.min_version = 13, .max_version = 14},
                      0);
   CHECK(
       rig.output.printed ==
@@ -1570,7 +1570,7 @@ void TestTheRecordIsWrittenOnceAfterAChangeWithTheWorkersPid() {
   CHECK(rig.model.NextDeadline().has_value());
   rig.model.OnTime(20);
   CHECK(rig.output.records ==
-        std::vector<std::string>{"101 1 40 72 200 100 1 ok w\n"});
+        std::vector<std::string>{"101 1 40 72 200 100 1 ok 0 0 w\n"});
   rig.model.OnTime(5000);
   CHECK(rig.output.records.size() == 1);
 }
@@ -1670,7 +1670,7 @@ void TestAWindowTitleDamagesTheTitleBarAndChangesTheRecord() {
   CHECK(!frame.clip.Covers({40, 72, 200, 100}));
   rig.model.OnTime(1300);
   CHECK(rig.output.records ==
-        std::vector<std::string>{"101 1 40 72 200 100 1 ok Documents\n"});
+        std::vector<std::string>{"101 1 40 72 200 100 1 ok 0 0 Documents\n"});
   // The same title again changes nothing to write.
   rig.model.OnWorker(id, worker::WindowTitle{.window = 1, .title = "Documents"},
                      1400);
@@ -1929,7 +1929,7 @@ void TestADragMovesTheWindowAndTheRecordSaysSo() {
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->content.x == 70);
   rig.model.OnTime(1200);
   CHECK(rig.output.records.size() == 2);
-  CHECK(rig.output.records.back() == "101 1 70 92 200 100 1 ok w\n");
+  CHECK(rig.output.records.back() == "101 1 70 92 200 100 1 ok 0 0 w\n");
 }
 
 void TestOnlyMessagesOtherThanSyncAndReleaseArmASync() {
@@ -2022,8 +2022,9 @@ void TestTheMarkIsPrintedOnceAndRecordedUntilRespondingEndsIt() {
         std::vector<std::string>{
             "display-core: app of worker 101 is not responding"});
   rig.model.OnTime(1300);
-  CHECK(rig.output.records ==
-        std::vector<std::string>{"101 1 40 72 200 100 1 not-responding w\n"});
+  CHECK(
+      rig.output.records ==
+      std::vector<std::string>{"101 1 40 72 200 100 1 not-responding 0 0 w\n"});
   // Said again, it is the same state and prints nothing.
   rig.model.OnWorker(id, worker::NotResponding{}, 1400);
   CHECK(rig.output.printed.size() == 1);
@@ -2033,7 +2034,7 @@ void TestTheMarkIsPrintedOnceAndRecordedUntilRespondingEndsIt() {
         "display-core: app of worker 101 is responding");
   CHECK(rig.output.printed.size() == 2);
   rig.model.OnTime(2600);
-  CHECK(rig.output.records.back() == "101 1 40 72 200 100 1 ok w\n");
+  CHECK(rig.output.records.back() == "101 1 40 72 200 100 1 ok 0 0 w\n");
 }
 
 void TestARespondingThatNothingMarkedChangesNothing() {
@@ -2050,7 +2051,7 @@ void TestASyncAnswerNeverClearsNotResponding() {
   // A sync is sent and answered: the mark of the app stays.
   rig.Open(id, 2, 300);
   rig.model.OnTime(1400);
-  CHECK(rig.output.records.back().contains("not-responding w"));
+  CHECK(rig.output.records.back().contains("not-responding 0 0 w"));
   CHECK(!rig.output.records.back().contains(" ok "));
 }
 
@@ -2067,7 +2068,7 @@ void TestRespondingNeverClearsTheSyncWatchdogsMarkAndASyncAnswerKeepsTheOther() 
   CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
   rig.Settle(id, 1500);
   rig.model.OnTime(2600);
-  CHECK(rig.output.records.back().contains("not-responding w"));
+  CHECK(rig.output.records.back().contains("not-responding 0 0 w"));
 }
 
 void TestAWorkerStillSilentThreeSecondsLaterIsKilledOnce() {
@@ -2571,7 +2572,7 @@ void TestTheRecordIsInDevicePixelsAtScaleTwo() {
   rig.ConnectWithWindow();
   rig.model.OnTime(20);
   CHECK(rig.output.records ==
-        std::vector<std::string>{"101 1 80 144 400 200 1 ok w\n"});
+        std::vector<std::string>{"101 1 80 144 400 200 1 ok 0 0 w\n"});
 }
 
 void TestAHeldProcessIsAWorkerWithAPidOrATestClientNotYetEnded() {

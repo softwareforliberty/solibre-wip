@@ -196,6 +196,11 @@ struct Window {
   /// A panel window of an app that is not the focused app: kept in the stack,
   /// neither drawn nor pressed (R11).
   bool hidden = false;
+  /// The counted events display-core has sent the window's worker since the
+  /// window was made, and the settles its app has answered since then (the
+  /// record's `<input>` and `<settled>`, steadier-speed-checks R20).
+  std::uint64_t input_count = 0;
+  std::uint64_t settled_count = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

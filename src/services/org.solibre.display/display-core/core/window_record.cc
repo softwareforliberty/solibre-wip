@@ -42,6 +42,8 @@ std::string WindowRecord::Text(const WindowStack &stack, const PidOf &pid_of,
       text += not_responding && not_responding(window) ? " not-responding "
                                                        : " ok ";
     }
+    text += std::to_string(window.input_count) + ' ';
+    text += std::to_string(window.settled_count) + ' ';
     text += EscapedText(window.title) + '\n';
   }
   return text;
