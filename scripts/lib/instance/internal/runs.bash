@@ -156,7 +156,8 @@ _instance::empty_folder() {
 # for the build tree, which is never emptied or held, and cppcheck/, which is
 # kept (R26). In a gate copy or child worktree the view is mounted afresh,
 # with its folder emptied by it, but kept as the last run left it when
-# INSTANCE_KEEP_VIEW is set (take_checkout_times, scripts/on-commit/lib/run.bash).
+# INSTANCE_KEEP_VIEW is set (take_checkout_times, scripts/on-commit/lib/run.bash,
+# and take_audit_view_times, scripts/lib/checkout-times.sh).
 # Globals:
 #   INSTANCE_VIEW, INSTANCE_KEEP_VIEW (optional)
 # Arguments:
@@ -410,15 +411,19 @@ _instance::remove() {
 # Empties the context's view in its checkout's work volume, when the container
 # runs, once no run or command uses it: it takes the view's hold exclusively
 # first, with R16's wait line, so it never empties the upper of a view another
-# gate copy's run has mounted. The gate view is left as it is: the next gate
-# copy's run reuses it, or empties it as it opens it (scripts/on-commit/gate.bash's
-# take_checkout_times). It mounts the view afresh, which empties its upper
-# and work folders, rather than empty the upper under a view that stays
+# gate copy's run has mounted. The gate and audit views are left as they are:
+# the next gate copy's or audit's run reuses its view, or empties it as it
+# opens it (scripts/on-commit/lib/run.bash's take_checkout_times,
+# scripts/lib/checkout-times.sh's take_audit_view_times). It mounts the view
+# afresh, which empties its upper and work folders, rather than empty the upper under a view that stays
 # mounted: through such a view, which the next command keeps (open-view
 # --keep), every write that copies a folder up fails with EIO. Arguments: none.
 _instance::empty_view() {
   local status=0
-  [[ -n "${INSTANCE_VIEW}" && "${INSTANCE_VIEW}" != gate ]] || return 0
+  case "${INSTANCE_VIEW}" in
+    '' | gate | audit) return 0 ;;
+    *) ;;
+  esac
   [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]] \
     || return 0
   _instance::hold "${INSTANCE_VIEW}" exclusive "/work/${INSTANCE_VIEW}" \

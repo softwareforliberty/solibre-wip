@@ -228,6 +228,7 @@ open_run() {
   # close, registered with the cleanup library, ends the run's steps on every
   # way out.
   instance::open run || exit
+  keep_audit_view_record || echo 'could not record the audit view'"'"'s tree' >&2
   RUN_OPENED=1
 }
 

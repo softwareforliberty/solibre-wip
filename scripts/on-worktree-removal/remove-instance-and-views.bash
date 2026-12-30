@@ -7,8 +7,9 @@
 # copy, and bin/remove-worktree in each worktree the skills remove.
 #
 # In a gate copy (VIBES_GATE_CHECKOUT set) or a child worktree it empties the
-# folder its run used in the checkout's work volume, but for the gate view,
-# which the next gate copy may reuse, and removes nothing on Docker; the instance is the checkout's, which stays. In a linked worktree that
+# folder its run used in the checkout's work volume, but for the gate and audit
+# views, which the next gate copy or audit may reuse, and removes nothing on
+# Docker; the instance is the checkout's, which stays. In a linked worktree that
 # is neither it drops the worktree's list from the clang-tidy cache and removes
 # its instance, container and volume. In the main checkout, whose suffix is
 # empty, or a copy that names itself as its checkout, it removes nothing. Docker
@@ -62,9 +63,11 @@ main() {
   [[ -n "${own}" ]] \
     || script_skip 'the main checkout keeps its instance; nothing to remove'
   # A child worktree has no list or instance of its own to remove, and asking
-  # the shared instance for one could build an image: it empties its view.
+  # the shared instance for one could build an image: it empties its view,
+  # but for an audit's, which the next audit may reuse.
   if is_child_worktree; then
-    script_log_note 'a child worktree: emptying its view in the parent'"'"'s volume'
+    script_log_note 'a child worktree: emptying its view in the parent'"'"'s volume,' \
+      'unless it is the audit view'
     instance_command empty-view
     return
   fi

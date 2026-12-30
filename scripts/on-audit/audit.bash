@@ -1150,6 +1150,7 @@ audit_run() {
   # build and coverage steps read the same times.
   take_parent_times || echo 'could not take the parent checkout'"'"'s times' >&2
   start_run run --audit
+  keep_audit_view_record || echo 'could not record the audit view'"'"'s tree' >&2
   "${checks}"
   keep_check_seconds
   step::print_slowest
