@@ -1,5 +1,6 @@
 // Covers: scene-workers R35, R37, R44, R45; seat-helper-split R20;
-// toolkit-demo R47, Limits; desktop R22, R34, R35, R39; system-settings R7
+// toolkit-demo R47, Limits; desktop R22, R34, R35, R39; system-settings R7;
+// steadier-speed-checks R19
 //
 // What the core keeps of a worker: every row of Limits and R24's rules for
 // its messages, its buffers and the lease each holds, and its sync clock.
@@ -348,6 +349,29 @@ void TestASyncedMustAnswerTheOutstandingSync() {
   Expect(!rig.Ok(worker::Synced{2}));
   Expect(rig.Ok(worker::Hello{.min_version = 12, .max_version = 12}));
   Expect(rig.Ok(worker::AppGone{}));
+}
+
+// Covers: steadier-speed-checks R19
+void TestASettledAnswersTheOldestSettleAndIsAProblemWithNoneOutstanding() {
+  Rig rig;
+  Expect(!rig.Ok(worker::Settled{}));
+  rig.state.SettleSent();
+  Expect(rig.Ok(worker::Settled{}));
+  rig.state.SettleSent();
+  Expect(!rig.state.OnSettled().empty());
+  Expect(rig.Ok(worker::Settled{}));
+  Expect(!rig.state.OnSettled().empty());
+  Expect(!rig.Ok(worker::Settled{}));
+}
+
+// Covers: steadier-speed-checks R19
+void TestASettledListsOnlyTheWindowsMadeBeforeTheSettleItAnswers() {
+  Rig rig;
+  rig.state.SettleSent();
+  rig.Open(2);
+  rig.state.SettleSent();
+  Expect(rig.state.OnSettled() == std::vector<std::uint32_t>{1});
+  Expect((rig.state.OnSettled() == std::vector<std::uint32_t>{1, 2}));
 }
 
 void TestTheFirstMessageSendsASyncAndLaterOnesWaitForItsAnswer() {
@@ -956,6 +980,8 @@ void TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestASettledAnswersTheOldestSettleAndIsAProblemWithNoneOutstanding();
+  TestASettledListsOnlyTheWindowsMadeBeforeTheSettleItAnswers();
   TestACursorNamesAWindowThatIsOpen();
   TestAWindowTitleNamesAWindowThatIsOpen();
   TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone();

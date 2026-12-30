@@ -424,6 +424,10 @@ std::optional<std::string> WorkerState::CheckSyncOrMenu(
       return "synced " + Number(synced->serial) +
              " is not the outstanding sync";
     }
+  } else if (std::holds_alternative<worker::Settled>(message)) {
+    if (settles_sent_ == settles_answered_) {
+      return "settled with no settle outstanding";
+    }
   } else if (const auto *menu = std::get_if<worker::Menu>(&message)) {
     return CheckMenu(*menu);
   } else if (const auto *end = std::get_if<worker::MenusEnd>(&message)) {
@@ -573,15 +577,30 @@ bool WorkerState::Ignores(const worker::FromWorker &message) const {
   return found != windows_.end() && found->second.removed;
 }
 
+void WorkerState::SettleSent() { ++settles_sent_; }
+
+// A window made after `settles_answered_` settles were sent was made after
+// the oldest outstanding settle was, so that settle doesn't cover it.
+std::vector<std::uint32_t> WorkerState::OnSettled() {
+  std::vector<std::uint32_t> covered;
+  for (const auto &[id, window] : windows_) {
+    if (!window.removed && window.settles_sent_at_open <= settles_answered_) {
+      covered.push_back(id);
+    }
+  }
+  ++settles_answered_;
+  return covered;
+}
+
 void WorkerState::OnWindow(const worker::Window &window) {
   windows_.insert_or_assign(
-      window.window,
-      Open{.width = window.width,
-           .height = window.height,
-           .removed = false,
-           .kind = window.kind,
-           .resize = ResizeState(
-               WindowSize{.width = window.width, .height = window.height})});
+      window.window, Open{.width = window.width,
+                          .height = window.height,
+                          .removed = false,
+                          .kind = window.kind,
+                          .resize = ResizeState(WindowSize{
+                              .width = window.width, .height = window.height}),
+                          .settles_sent_at_open = settles_sent_});
   held_window_ = true;
 }
 

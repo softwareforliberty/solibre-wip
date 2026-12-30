@@ -273,6 +273,13 @@ class WorkerState {
   [[nodiscard]] Kill Killing() const { return kill_; }
   void MarkKill(Kill kind) { kill_ = kind; }
 
+  /// A `settle` was sent the worker (steadier-speed-checks R19).
+  void SettleSent();
+  /// The worker answered its oldest outstanding `settle`: the windows it
+  /// had open when that settle was sent, by id. Meant only after `Check`
+  /// found one outstanding.
+  [[nodiscard]] std::vector<std::uint32_t> OnSettled();
+
  private:
   enum class State { kFree, kPending, kShown };
   struct Buffer {
@@ -289,6 +296,8 @@ class WorkerState {
     bool removed = false;
     protocol::worker::WindowKind kind = protocol::worker::WindowKind::kNormal;
     ResizeState resize{WindowSize{}};
+    /// How many settles had been sent the worker when the window was made.
+    std::uint64_t settles_sent_at_open = 0;
   };
 
   /// The menu whose lists are coming: its own list's count, how many submenu
@@ -372,6 +381,9 @@ class WorkerState {
   bool unresponsive_ = false;
   bool not_responding_ = false;
   Kill kill_ = Kill::kNone;
+  /// The settles sent the worker, and how many of them it has answered.
+  std::uint64_t settles_sent_ = 0;
+  std::uint64_t settles_answered_ = 0;
 };
 
 /// The live workers, by id.
