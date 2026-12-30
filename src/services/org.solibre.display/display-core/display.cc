@@ -51,6 +51,7 @@
 #include "sys/locations.h"
 #include "sys/output.h"
 #include "sys/process_client.h"
+#include "sys/settle_signal.h"
 #include "sys/stored_variant.h"
 #include "sys/worker_channels.h"
 #include "text/fonts.h"
@@ -233,7 +234,7 @@ class Core {
   Core(DeviceClient &devices, ProcessClient &processes, Screen &screen,
        int screen_fd, DisplayModel &model, FrameStats &stats,
        WorkerChannels &channels, StoredVariant &stored, int app_listener,
-       Input &input, kit::EventLoop &loop)
+       Input &input, const SettleSignal &settle, kit::EventLoop &loop)
       : devices_(devices),
         processes_(processes),
         screen_(screen),
@@ -243,6 +244,7 @@ class Core {
         stored_(stored),
         app_listener_(app_listener),
         input_(input),
+        settle_(settle),
         loop_(loop),
         stats_(stats),
         pump_(model, stats) {}
@@ -256,6 +258,10 @@ class Core {
     if (auto watching = Watch(input_.Fd(), &Core::OnInput); !watching) {
       return watching;
     }
+    if (auto watching = Watch(settle_.Fd(), &Core::OnSettleRequest);
+        !watching) {
+      return watching;
+    }
     if (auto watching = Watch(app_listener_, &Core::OnApps); !watching) {
       return watching;
     }
@@ -266,22 +272,7 @@ class Core {
         return watching;
       }
     }
-    // Each helper's socket, and its timer, which times its undecided end and
-    // its tries; the pidfd is watched while an end waits on it.
-    if (auto watching = Watch(devices_.Fd(), &Core::OnDeviceSocket);
-        !watching) {
-      return watching;
-    }
-    if (auto watching = Watch(devices_.TimerFd(), &Core::OnDeviceTimer);
-        !watching) {
-      return watching;
-    }
-    if (auto watching = Watch(processes_.Fd(), &Core::OnProcessSocket);
-        !watching) {
-      return watching;
-    }
-    if (auto watching = Watch(processes_.TimerFd(), &Core::OnProcessTimer);
-        !watching) {
+    if (auto watching = WatchHelpers(); !watching) {
       return watching;
     }
     loop_.OnTimer([this] { Apply(pump_.AfterTimer(Now())); });
@@ -298,6 +289,24 @@ class Core {
   }
 
  private:
+  // Each helper's socket, and its timer, which times its undecided end and
+  // its tries; the pidfd is watched while an end waits on it.
+  std::expected<void, int> WatchHelpers() {
+    if (auto watching = Watch(devices_.Fd(), &Core::OnDeviceSocket);
+        !watching) {
+      return watching;
+    }
+    if (auto watching = Watch(devices_.TimerFd(), &Core::OnDeviceTimer);
+        !watching) {
+      return watching;
+    }
+    if (auto watching = Watch(processes_.Fd(), &Core::OnProcessSocket);
+        !watching) {
+      return watching;
+    }
+    return Watch(processes_.TimerFd(), &Core::OnProcessTimer);
+  }
+
   std::expected<void, int> Watch(int fd, void (Core::*handler)()) {
     return loop_.Watch(fd,
                        [this, handler](std::uint32_t) { (this->*handler)(); });
@@ -489,6 +498,25 @@ class Core {
     for (const InputEvent &event : *events) {
       model_.OnInput(event, Now());
     }
+    AfterInput();
+  }
+
+  // The settle request (steadier-speed-checks R19): takes it off the queue,
+  // reads the input already waiting, and has the model handle that input and
+  // then send each worker a `settle`.
+  void OnSettleRequest() {
+    settle_.Drain();
+    const auto events = input_.Read();
+    if (!events) {
+      FailOr(FatalMessage("input", Reason(events.error())));
+      return;
+    }
+    model_.OnSettleRequest(*events, Now());
+    AfterInput();
+  }
+
+  // What follows input handled: its changes, the helpers' events, a frame.
+  void AfterInput() {
     HandleChanges();
     if (failure_) {
       return;
@@ -550,6 +578,7 @@ class Core {
   StoredVariant &stored_;
   int app_listener_;
   Input &input_;
+  const SettleSignal &settle_;
   kit::EventLoop &loop_;
   CpuRenderer renderer_;
   FrameStats &stats_;
@@ -735,6 +764,10 @@ std::optional<std::string> RunOn(
   if (!loop) {
     return FatalMessage("event loop", Reason(loop.error()));
   }
+  const auto settle = SettleSignal::Open();
+  if (!settle) {
+    return FatalMessage("event loop", Reason(settle.error()));
+  }
   const PixelTarget first = screen.Target(0);
   const ScreenGeometry geometry{
       .width = first.width, .height = first.height, .scale = inputs.scale};
@@ -754,7 +787,7 @@ std::optional<std::string> RunOn(
   model.SetDesktopBundle(DesktopBundleFolder());
   model.SetStartup(std::move(inputs.startup), StartupFile());
   Core core(devices, processes, screen, kept.Fd(), model, stats, channels,
-            stored, app_listener, **input, **loop);
+            stored, app_listener, **input, *settle, **loop);
   if (const auto started = core.Start(); !started) {
     return FatalMessage("event loop", Reason(started.error()));
   }
