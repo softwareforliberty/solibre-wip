@@ -12,6 +12,7 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
+#include <expected>
 #include <memory>
 #include <string>
 #include <string_view>

@@ -6,6 +6,7 @@
 #include <linux/input-event-codes.h>
 
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>

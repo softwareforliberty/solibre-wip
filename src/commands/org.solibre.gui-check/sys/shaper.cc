@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
+#include <expected>
 #include <memory>
 #include <span>
 #include <string>

@@ -449,8 +449,7 @@ class Core {
     if (!connection) {
       return;
     }
-    const auto app =
-        model_.OnAppConnection(static_cast<std::int32_t>(connection->pid));
+    const auto app = model_.OnAppConnection(connection->pid);
     if (!app) {
       // Closed unread, as the connection goes out of scope.
       return;

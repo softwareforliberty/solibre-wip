@@ -101,6 +101,9 @@ cannot fire here.
   hand, or marked where the code is right. The pointer arithmetic of a
   `from_chars` end gets the same NOLINT as before, and a test's own
   `operator new` names its parameters unlike libc++'s reserved names.
+- The audit's lint of the edges, the sources of gui-check and the display
+  core that need the target's libraries, found 6 more missing `<expected>`
+  includes and a cast to the type it already had, fixed by hand.
 - A full lint of every source took 1,063 s on this checkout's 3 CPUs.
 - The lint's cache key holds clang-tidy's packages, so the switch lints
   every source once.
