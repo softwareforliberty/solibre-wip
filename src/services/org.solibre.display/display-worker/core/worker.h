@@ -26,6 +26,7 @@
 #include "scene/text_layout.h"
 #include "scene/unicode.h"
 #include "scene_tree.h"
+#include "settle_pings.h"
 #include "submenu_window.h"
 #include "window_buffers.h"
 #include "window_scene.h"
@@ -113,7 +114,12 @@ class Worker {
   std::optional<std::expected<void, std::string>> OnOwnMessage(
       const protocol::app::FromApp &message);
   std::expected<void, std::string> OnScene(protocol::app::FromApp message);
+  /// A pong goes to the watch when it answers the watch's ping, else to the
+  /// settle pings, which send `settled`; any other is the app's mistake.
   std::expected<void, std::string> OnPong(const protocol::app::Pong &pong);
+  /// The core's `settle` (steadier-speed-checks R19): a ping to the app,
+  /// whose pong is answered with `settled`. Nothing for an app that is gone.
+  void OnSettle();
   /// The app's commit: the menus it set are checked, then the scene is drawn.
   std::expected<void, std::string> OnCommit();
   /// Gives the app the core's message when the app is sent it (desktop R28,
@@ -297,6 +303,7 @@ class Worker {
   UnicodeText *text_;
   AppOutbox outbox_;
   PingWatch pings_;
+  SettlePings settles_;
   AppRole role_;
   SceneTrees trees_;
   std::unique_ptr<AppSession> app_;

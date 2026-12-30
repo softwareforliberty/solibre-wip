@@ -40,7 +40,7 @@ using ToCoreMessage =
                  protocol::worker::Pick, protocol::worker::RaiseWindow,
                  protocol::worker::OpenDocument, protocol::worker::WindowTitle,
                  protocol::worker::SetVariant, protocol::worker::OpenAbout,
-                 protocol::worker::MenusDropped>;
+                 protocol::worker::MenusDropped, protocol::worker::Settled>;
 
 class WorkerOutput {
  public:

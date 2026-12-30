@@ -364,6 +364,7 @@ bool Worker::WantsAppWritable() const {
 void Worker::OnAppWritable() {
   for (const std::uint32_t serial : outbox_.OnWritable()) {
     pings_.Taken(serial);
+    settles_.Taken(serial);
   }
   // File-tracking R42: the desktop can take messages again, so the core is to
   // send the focused set it dropped.
@@ -443,6 +444,10 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   }
   if (std::holds_alternative<worker::SendMenus>(message)) {
     SendMenus();
+    return {};
+  }
+  if (std::holds_alternative<worker::Settle>(message)) {
+    OnSettle();
     return {};
   }
   const auto relayed = RelayToApp(message);
@@ -775,7 +780,22 @@ std::expected<void, std::string> Worker::OnApp(app::FromApp message) {
   return handled;
 }
 
+void Worker::OnSettle() {
+  if (app_gone_) {
+    return;
+  }
+  const std::uint32_t serial = pings_.TakeSerial();
+  const AppOutbox::SettleSend sent = outbox_.SendSettlePing(serial);
+  if (sent != AppOutbox::SettleSend::kDropped) {
+    settles_.Add(serial, sent == AppOutbox::SettleSend::kSent);
+  }
+}
+
 std::expected<void, std::string> Worker::OnPong(const app::Pong &pong) {
+  if (!pings_.Awaits(pong.serial) && settles_.Answer(pong.serial)) {
+    SendToCore(worker::Settled{});
+    return {};
+  }
   const auto answered = pings_.Pong(pong.serial, output_->Now());
   if (!answered) {
     return Problem(answered.error());
@@ -884,6 +904,7 @@ void Worker::OnAppGone() {
   // A retry of `menus-dropped` was for the app that is gone.
   ask_due_.reset();
   pings_.AppGone();
+  settles_.Clear();
   // What the app left uncommitted is never shown (R24), whoever closes a
   // window after.
   trees_.DropPending();

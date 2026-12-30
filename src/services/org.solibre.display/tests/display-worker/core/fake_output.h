@@ -337,6 +337,9 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (std::holds_alternative<worker::MenusDropped>(message)) {
       return "menus-dropped";
     }
+    if (std::holds_alternative<worker::Settled>(message)) {
+      return "settled";
+    }
     if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
       std::string shape = " arrow";
       if (cursor->shape == worker::CursorShape::kText) {
