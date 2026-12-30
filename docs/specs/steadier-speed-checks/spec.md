@@ -142,9 +142,10 @@ limit**.
   its failing limit, target × the headroom factor; a value equal to the
   limit passes. The factor is one constant in `speed_support.h`, used by
   all three programs, and no program holds a limit of its own: each keeps
-  its target as the number its spec states, and the rope builds keep the
-  program's own 100 ms (`kRopeBuildLimitMs`), which no spec states and R11
-  records in timed-checks. The limits are in
+  its target as the number its spec states, under a name ending
+  `TargetMs`, and the rope builds keep the program's own 100 ms
+  (`kRopeBuildTargetMs`, before this task `kRopeBuildLimitMs`), which no
+  spec states and R11 records in timed-checks. The limits are in
   [Failing limits](#failing-limits).
 - **R10:** Each figure line prints the target and the failing limit
   (Interfaces), ending ` OVER` when the figure fails, and ` over target`
@@ -199,22 +200,27 @@ caret at the end, "HelXlo|", and the same code passed earlier that day.
   `desktop-rows.sh`), the flow waits until the demo has handled every
   message sent to it before, in two waits:
   1. **Input:** before the input that precedes the stop (such as
-     `smoke::demo_page`'s click), the flow notes the window's `<input>`
-     count (R20); after it, it waits until the record shows the count
-     risen by at least the counted events it sent (R20), in place of the
-     fixed sleep. When it hasn't within `DEMO_SECONDS`, the step fails with
-     `<step>: <title> did not get its input within <DEMO_SECONDS> s before
-     its stop`.
+     `smoke::demo_page`'s click), the flow settles (as in 2) and notes the
+     window's `<input>` count (R20) from the record line that shows the
+     `<settled>` rise, which display-core wrote after reading every input
+     waiting at the request (when that settle hasn't come within
+     `DEMO_SECONDS`, the step fails with `<step>: <title> did not settle
+     within <DEMO_SECONDS> s before its input`); after the input, it waits
+     until the record
+     shows the count risen by at least the counted events it sent (R20),
+     in place of the fixed sleep. When it hasn't within `DEMO_SECONDS`, the
+     step fails with `<step>: <title> did not get its input within
+     <DEMO_SECONDS> s before its stop`.
   2. **Settle (R19):** the flow notes the window's `<settled>` count, sends
      the settle request, and waits until the record shows a higher count.
      When it hasn't within `DEMO_SECONDS`, the step fails with `<step>:
      <title> did not settle within <DEMO_SECONDS> s before its stop`.
 
   A drawn frame or a fixed sleep doesn't count for either. Input sent
-  before the `<input>` count is noted and still unread by display-core
-  would count toward the rise; each step before a stop ends with a screen
-  compare or a record wait after its last input, and R16's runs are the
-  check.
+  before the first settle and still unread by display-core when it was
+  handled would count toward the rise; each step before a stop ends with a
+  screen compare or a record wait after its last input, and R16's runs are
+  the check.
 - **R14:** The other stops of an app in the smoke flow
   (`step_editor_hung_typing`, `step_sheet_hung`, `step_settings_hung` in
   `desktop-rows.sh`, and `step_theme_to_stopped_app` in `window-steps.sh`)
@@ -287,7 +293,9 @@ X11's `XSync` (the user, 2026-12-30).
   from worker, with no fields") and Limits (a `settled`: a `settle`
   outstanding to that worker); toolkit-demo R48 and its Limits `pong` row
   (a pong may also answer the oldest settle ping). The display's
-  `docs/reference.md` gains a paragraph saying what version 12 adds.
+  `docs/reference.md` gains a paragraph saying what version 12 adds, and
+  `docs/architecture/gui.md`'s Protocol line gives the `worker` interface
+  at version 12 (Now: steadier-speed-checks R19, R21).
 - **R20:** The window record (scene-workers' Window record) gains two
   columns after `<state>`, before the title: `<input>`, the counted events
   display-core has sent the window's worker since the window was made, and
@@ -446,3 +454,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-30 | R13 | The input wait notes `<input>` from the record line of a settle made first, and the closing note follows. | architecture-reviewer 1 (design-1): a count read from a stale record line could let the wait pass before the click was read. |
+| 2026-12-30 | R9 | Targets are named `…TargetMs`; the rope builds' is `kRopeBuildTargetMs`. | architecture-reviewer 3, project-docs-reviewer 1 (design-1): the glossary keeps "limit" for the failing limit. |
+| 2026-12-30 | R13 | Step 1's settle has its own failure line, `… did not settle … before its input`. | spec-reviewer 1 (spec-4): step 2's line wouldn't say which settle failed. |
+| 2026-12-30 | R21 | gui.md's Protocol line gives `worker` version 12. | project-docs-reviewer 2 (design-1): the architecture page names the interface's version. |
