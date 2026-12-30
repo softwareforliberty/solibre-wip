@@ -72,7 +72,7 @@ echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' \
     >/etc/apt/apt.conf.d/keep-downloads
 if [ "$(dpkg --print-architecture)" = amd64 ]; then
     cross="gcc=4:13.2.0-7ubuntu1 binutils=2.42-4ubuntu2.12"
-    cross="${cross} libc6-dev=2.39-0ubuntu8.13"
+    cross="${cross} libc6-dev=2.39-0ubuntu8.14"
 else
     cross="gcc-x86-64-linux-gnu=4:13.2.0-7ubuntu1"
     cross="${cross} binutils-x86-64-linux-gnu=2.42-4ubuntu2.12"
