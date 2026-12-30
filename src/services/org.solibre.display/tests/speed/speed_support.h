@@ -1,5 +1,6 @@
-// What the speed programs share: durations, the 95th percentile, a
-// reproducible stream of numbers, and the texts they time.
+// What the speed programs share: durations, the 95th percentile, repeated
+// timings, the failing limit and the figure's line, a reproducible stream of
+// numbers, and the texts they time.
 #ifndef SRC_SERVICES_ORG_SOLIBRE_DISPLAY_TESTS_SPEED_SPEED_SUPPORT_H_
 #define SRC_SERVICES_ORG_SOLIBRE_DISPLAY_TESTS_SPEED_SPEED_SUPPORT_H_
 
@@ -10,7 +11,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The numbers are the generator's constants and the texts' sizes.
@@ -98,6 +101,35 @@ inline std::string ShortLines(std::size_t total) {
     AppendParagraph(text, 10 + numbers.Next() % 50, numbers);
   }
   return text;
+}
+
+/// A figure fails only above its target times this (steadier-speed-checks R9).
+inline constexpr double kHeadroom = 1.10;
+
+/// The value above which a figure with `target_ms` fails.
+constexpr double FailingLimit(double target_ms) {
+  return target_ms * kHeadroom;
+}
+
+/// The figure's line (R10), as `ReportFigure` prints it.
+inline std::string FigureLine(std::string_view program, std::string_view what,
+                              double value_ms, double target_ms) {
+  const char *suffix = "";
+  if (value_ms > FailingLimit(target_ms)) {
+    suffix = " OVER";
+  } else if (value_ms > target_ms) {
+    suffix = " over target";
+  }
+  return std::format("{}: {} {:.2f} ms (target {:.2f} ms, limit {:.2f} ms){}",
+                     program, what, value_ms, target_ms,
+                     FailingLimit(target_ms), suffix);
+}
+
+/// Prints the figure's line, and is true when the figure fails.
+inline bool ReportFigure(std::string_view program, std::string_view what,
+                         double value_ms, double target_ms) {
+  std::puts(FigureLine(program, what, value_ms, target_ms).c_str());
+  return value_ms > FailingLimit(target_ms);
 }
 
 }  // namespace solibre::display::testing::speed

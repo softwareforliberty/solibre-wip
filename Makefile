@@ -530,6 +530,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_display-text   := drawing text
     CXX_LAYERS_display-sys    := drawing display-core/core display-core/sys
     CXX_LAYERS_display-render := display-core/core drawing text render
+    # The speed programs' shared header has a test of its own, in
+    # <bundle>/tests/speed/ beside the programs, which have no layers
+    # (steadier-speed-checks R8). The programs' *_speed.cc names are not
+    # test_*.cc, so they stay out of the test programs.
+    CXX_LAYERS_display-speed  :=
+    CXX_TESTS_display-speed   := $(DISPLAY_SRC_DIR)/tests/speed
     # The worker's pure layer, which reads the generated codecs of its two
     # interfaces and the drawing types.
     CXX_LAYERS_worker-core    := shared drawing scene display-worker/core
@@ -667,6 +673,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-text   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-sys    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_display-speed  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-core    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_scene-rules    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_toolkit-core   := $(TOOLKIT_BUNDLE)
@@ -708,7 +715,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
-        display-drawing display-core display-text display-sys display-render \
+        display-drawing display-core display-text display-sys display-render display-speed \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render \
