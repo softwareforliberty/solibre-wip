@@ -60,11 +60,23 @@ handled yet.
 ## A grid shows texts, and the app owns the sheet
 
 A `Grid` holds only the shown text of each cell the app has set: what a sheet
-means by those texts stays in the app. A grid's selection and edit field
+means by those texts stays in the app. A grid's selection and its cell editor
 are the toolkit's: the worker forwards keys as `key` and presses as
 `grid-pointer`, the toolkit decides what they mean, and the worker draws and
 scrolls the cells. The worker keeps the app's input in order, up to 1,024
 messages, while the app is busy, so no key typed meanwhile is lost.
+
+A grid owns its cell editor. It is a field the grid makes with itself and
+holds as its one child, so an app never makes, sees or places one. It has no
+frame, no radius and no ring, the cell's fill and font, and its text at the
+same place as the cell's own text, so opening an edit changes nothing the user
+sees but the caret. The selected cell's outline, drawn as ever, marks the cell
+being edited. An app may link a second field, such as a spreadsheet's formula
+bar, with `SetLinkedField`: the grid keeps it and the cell editor showing the
+same text, so the app handles one edit and neither field is the grid's owner.
+The name says what the field is to the grid, a field linked to the cell
+editor, not what an app calls it. ADR 0043 records the choice; Qt's item views likewise make the editor of a
+cell themselves.
 
 ## A text area's text is edited in the app and drawn by the worker
 

@@ -104,7 +104,27 @@ grid.SetCell(0, 0, "Total", CellKind::kStart);
 grid.OnCommit([](Cell cell, const GridCommit &commit) { Store(cell, commit); });
 ```
 
-A window holds one grid; a second `Add` gives `kLimit`. The cells you set in
+A window holds one grid; a second `Add` gives `kLimit`.
+
+The grid edits its own cells. F2, a press of count 2 or typing on the selected
+cell opens an edit in the grid's cell editor, which the grid makes, styles as
+the cell and keeps in the window: you make no field. Handle the edit with
+`OnStartEdit`, `OnPending`, `OnCommit`, `OnCancel` and `OnClear`, and set the
+cell from the commit. To open one yourself, call
+`grid.OpenEdit(row, column, EditPlace::kCell, text)`.
+
+To edit in a second field too, such as a formula bar, link it:
+
+```cpp
+auto &bar = row.Add(std::make_unique<TextField>(app))->get();
+grid.SetLinkedField(bar);
+```
+
+The grid keeps the linked field and the cell editor showing the same text
+while an edit is open, whichever one the user types in. A press on the linked
+field starts the edit there, and `OnStartEdit` and `OnOpened` are given
+`EditPlace::kLinkedField`. What the linked field shows while no edit is open is
+yours to set, such as the selected cell's input, from `OnSelected`. The cells you set in
 a turn go as one group, and the next waits until the worker has answered it;
 when the answer is a refusal, `OnRefused` runs and the cells go again with
 the next cells you set, and `OnHeld` runs when it takes them.

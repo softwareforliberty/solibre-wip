@@ -174,13 +174,15 @@ to the app; `environment` gains `theme`, true on such a connection.
 
 Version 7 adds the `grid` node, a sheet of cells of text. `set-grid` gives its
 size (1 to 1,000,000 rows, 1 to 1,024 columns), whether it takes input and its
-formula bar field; `set-cells` gives at most 256 cells, with at most 8,192 bytes
+linked field, a field of the window that shows the open edit's text too; `set-cells` gives at most 256 cells, with at most 8,192 bytes
 of text, that the worker holds whole or answers with `cells-refused` (`cells-set`
 otherwise); `select-cell`, `open-edit` and `end-edit` are the app's calls, the
 first two carrying the serial `seen` of the latest event the app had heard of;
 the app's grid editor decides each selection move and edit, and tells the worker
 what to draw with `grid-draw-pending` and `grid-draw-commit`. A window holds
-one `grid`. Its colors are the `grid.*` roles.
+one `grid`, which holds at most one child, a `field` node, its cell editor: the
+worker draws it on the open edit's cell, clipped to the cell area, with no frame
+and the cell's fill, and its text at the cell's own text place. Its colors are the `grid.*` roles.
 
 ## The theme right and the stored variant
 

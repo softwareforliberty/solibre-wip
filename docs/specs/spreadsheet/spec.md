@@ -95,6 +95,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 - **Edit field:** the `TextField` an edit opens in over its cell
   ([Document window](#document-window)); the edit is in it and the
   formula bar (R21), its **fields**.
+  `Now: grid-cell-editor R1, R16:` the edit field is the grid's **cell editor**,
+  which the grid makes and owns, and the formula bar is the grid's **linked
+  field**; the edit is in both (R21).
 - **Grid event:** each thing a grid tells the app (R34). `Now: file-tracking
   R46:` the toolkit's grid input makes each one from the keys and the
   worker's `grid-pointer`, in order; no `grid-event` message crosses the
@@ -284,6 +287,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   selected; 1,100 `a`s typed while stopped open an edit holding 1,024; with
   4,096 grid events kept, the last a clear, a press on another cell
   changes nothing, and after the app reads, one selects it.
+  Now: grid-cell-editor R2, R16: the edit opens in the grid's cell editor, or in
+  its linked field (the formula bar) when pressed there, by `OpenEdit` with an
+  `EditPlace`; the grid makes the cell editor.
 - **R20:** Now: file-tracking R39: the edit field and the formula bar are plain toolkit fields the app edits. While editing, the focused one of the edit's fields takes Text
   keys (text-editor) and these, in place of toolkit-demo R23's traversal,
   R25's `submitted` and R26's `key`: Enter commits and moves down,
@@ -303,6 +309,8 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   commit that leaves the input as it was adds no undo step, recalculates
   nothing, but for R3's formula past the range cells, and leaves edited as
   it was.
+  Now: grid-cell-editor R3, R4: the keys, commit, cancel and moves above are the
+  cell editor's, which the grid owns; its typing joins no undo stack.
 - **R21:** The edit is shown in a field over the selected cell and in the
   formula bar, kept in step: each edit in one shows in the other as the
   app handles it. As the grid scrolls, even while the app hangs, the
@@ -312,6 +320,10 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   presses. The edit field takes at most 1,024 bytes, and a cell whose
   input holds line breaks (Definitions) starts its edit with each as one
   space.
+  Now: grid-cell-editor R3, R5, R8: the edit field is the grid's cell editor,
+  looking as the cell it covers (no frame, the cell's fill and font, its text at
+  the grid's text place), and the grid keeps it and the formula bar (its linked
+  field) in step itself.
 - **R22:** Now: file-tracking R39: the toolkit's grid input takes the key, and the app clears the cell. BackSpace or Delete, while no edit is open or pending, clears
   the selected cell: its input becomes empty and R10 recalculates.
 - **R23:** The Edit menu ([Menus](#menus)), the document layer's (R52),
@@ -480,6 +492,8 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Now: file-tracking R39, R45, R46: the grid's selection, pending edit and
   open edit are the toolkit's; the worker draws the cells and sends
   `grid-pointer` for presses.
+  Now: grid-cell-editor R2, R16: `OpenEdit` takes an `EditPlace`, and the
+  formula bar is the grid's linked field.
 - **R51:** The toolkit gains `Dialog`, `PromptDialog` and `MessageDialog`
   ([Toolkit API](#toolkit-api)), each looking and answering as
   text-editor's Alerts say of an alert. Spreadsheet's alerts are these:
@@ -641,6 +655,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   input opens the edit as the formula is typed, so the `sheet-window`
   reference shows the open edit field, focused and ringed, scrolled to its
   caret, with the formula in the bar, and is retaken.
+  Now: grid-cell-editor R5, R7, R11: the `sheet-window` reference is retaken: the
+  open edit is the grid's cell editor, styled as its cell with no ring, the
+  selected cell's outline marking it.
 - **R47:** Boot 2 runs [Smoke test](#smoke-test)'s rows; every reference
   showing the dock is retaken with its new tile.
 
@@ -717,6 +734,12 @@ draws it and lets it take presses only while the edit is open in it
 open in it. Its first focus and
 keys are R34's, an open edit's fields' keys R20's.
 
+Now: grid-cell-editor R1, R16 (Scene nodes): a `grid`'s `bar` is its `linked-field`,
+and its open edit's `field` is the grid's own cell editor, made by the toolkit.
+
+Now: grid-cell-editor R1 (Tree rules): a `grid` has one `field` child, its cell
+editor, and any other child breaks the rule; the app makes no edit field.
+
 ### Toolkit API
 
 Now: app-framework R8, R10: the `Document`, `DocumentController`,
@@ -726,7 +749,7 @@ their calls are unchanged, and `MakeFileChoosers` makes the choosers.
 
 | Class | Calls |
 | --- | --- |
-| `Grid` | constructed with the `Application`, 1 row by 1 column until `SetSize`; `SetSize(rows, columns)`, 1 to 1,000,000 and 1 to 1,024, `kOutOfRange` outside them, a smaller size dropping the cells past it and moving a selection past it to the last row or column; `SetCell(row, column, shown, kind)`, `kind` a `CellKind`: `kStart` or `kEnd` (aligned so) or `kNumber` (at the end, fitted by R15), `kTextInvalid` for a shown text that isn't valid UTF-8 or a `kNumber` one that isn't a finite number in Number syntax; `Select(row, column)`, ignored when a move, edit start or pending text change that the app hadn't yet had when it called came first, else dropping a pending edit; `Selected()`, the selected cell as the app last heard it: the cell of the latest grid event given to it, or of its own `Select` made since; each handler below is given first the `Cell` its event happened on, and an event for a cell outside the grid's size then is dropped, its serial still counting as had for `Select` and `OpenEdit`, a dropped commit's text lost; `OnSelected(handler)`, called for the worker's moves only, never for the app's own `Select`; `SetFormulaBar(field)`, the formula bar (R19, R20); `OnStartEdit(handler(in_bar))` for F2 or a press of count 2 starting an edit, or, `in_bar` true, a press on the formula bar starting one or during one pending; `OnPending(handler(text))`, the whole pending text after each change, typing's first one starting an edit; `OnDropped(handler())` for Escape dropping a pending edit, or the app's `Select` during one; `OpenEdit(row, column, field, text)`, opening the edit on that cell, the selected one, in `field`, the edit field or the formula bar, or in the formula bar whatever `field` says when the pending edit was pressed there: the field holds `text` followed by the pending text the worker holds then, the pending edit ending, caret after it, and takes the focus; ignored when the worker's selected cell then isn't that cell, or when a move, or a pending edit dropped, that the app hadn't yet had when it called came first; `OnOpened(handler(in_bar))` when one opens, `in_bar` true in the formula bar; `OnCommit(handler(GridCommit))` for an open edit committed, or a pending edit a move ends (R19, an unchanged one included), with `GridCommit {text, after_input}`, `after_input` true when the committed text is the cell's input then `text` (a pending edit started by F2, a press of count 2 or the formula bar), before its move's `OnSelected`; `OnCancel(handler())` for Escape cancelling one; `EndEdit()`, committing an open edit with no move, answered by `OnCommit`, doing nothing with none open; `OnClear(handler())` for BackSpace or Delete with no edit open or pending (R34); `OnRefused(handler(error))` (R33), given no cell; `OnHeld(handler())` when the worker holds a group of the app's cell sets, whole (R49), given no cell; `SetEnabled`. `Select` or `OpenEdit` on a cell outside the grid, and `SetFormulaBar` and `OpenEdit` with a field outside the grid's window, give `kOutOfRange`; a second `Grid` placed in one window gives `kLimit` and isn't placed. Column headers are letters `A` to `Z` then `AA` onwards, row headers numbers from 1. Default look: columns 100 units, rows 24, row headers 48 wide; role `grid`. Now: file-tracking R39, R45, R46: the toolkit's grid input makes the moves and edit starts and holds the pending text, not the worker, and no event carries a serial; the toolkit applies `Select` and `OpenEdit` against its own state, in order with the events it gave |
+| `Grid` | constructed with the `Application`, 1 row by 1 column until `SetSize`; `SetSize(rows, columns)`, 1 to 1,000,000 and 1 to 1,024, `kOutOfRange` outside them, a smaller size dropping the cells past it and moving a selection past it to the last row or column; `SetCell(row, column, shown, kind)`, `kind` a `CellKind`: `kStart` or `kEnd` (aligned so) or `kNumber` (at the end, fitted by R15), `kTextInvalid` for a shown text that isn't valid UTF-8 or a `kNumber` one that isn't a finite number in Number syntax; `Select(row, column)`, ignored when a move, edit start or pending text change that the app hadn't yet had when it called came first, else dropping a pending edit; `Selected()`, the selected cell as the app last heard it: the cell of the latest grid event given to it, or of its own `Select` made since; each handler below is given first the `Cell` its event happened on, and an event for a cell outside the grid's size then is dropped, its serial still counting as had for `Select` and `OpenEdit`, a dropped commit's text lost; `OnSelected(handler)`, called for the worker's moves only, never for the app's own `Select`; `SetLinkedField(field)`, the formula bar (R19, R20; Now: grid-cell-editor R16: renamed from `SetFormulaBar`); `OnStartEdit(handler(in_bar))` for F2 or a press of count 2 starting an edit, or, `in_bar` true, a press on the formula bar starting one or during one pending; `OnPending(handler(text))`, the whole pending text after each change, typing's first one starting an edit; `OnDropped(handler())` for Escape dropping a pending edit, or the app's `Select` during one; `OpenEdit(row, column, place, text)` (Now: grid-cell-editor R2: `place` an `EditPlace`, `kCell` for the grid's own cell editor or `kLinkedField`), opening the edit on that cell, the selected one, in `place`, the cell editor or the formula bar, or in the formula bar whatever `place` says when the pending edit was pressed there: the field holds `text` followed by the pending text the worker holds then, the pending edit ending, caret after it, and takes the focus; ignored when the worker's selected cell then isn't that cell, or when a move, or a pending edit dropped, that the app hadn't yet had when it called came first; `OnOpened(handler(in_bar))` when one opens, `in_bar` true in the formula bar; `OnCommit(handler(GridCommit))` for an open edit committed, or a pending edit a move ends (R19, an unchanged one included), with `GridCommit {text, after_input}`, `after_input` true when the committed text is the cell's input then `text` (a pending edit started by F2, a press of count 2 or the formula bar), before its move's `OnSelected`; `OnCancel(handler())` for Escape cancelling one; `EndEdit()`, committing an open edit with no move, answered by `OnCommit`, doing nothing with none open; `OnClear(handler())` for BackSpace or Delete with no edit open or pending (R34); `OnRefused(handler(error))` (R33), given no cell; `OnHeld(handler())` when the worker holds a group of the app's cell sets, whole (R49), given no cell; `SetEnabled`. `Select` or `OpenEdit` on a cell outside the grid, and `SetLinkedField` with a field outside the grid's window, and `OpenEdit` with `kLinkedField` and no linked field, give `kOutOfRange`; a second `Grid` placed in one window gives `kLimit` and isn't placed. Column headers are letters `A` to `Z` then `AA` onwards, row headers numbers from 1. Default look: columns 100 units, rows 24, row headers 48 wide; role `grid`. Now: file-tracking R39, R45, R46: the toolkit's grid input makes the moves and edit starts and holds the pending text, not the worker, and no event carries a serial; the toolkit applies `Select` and `OpenEdit` against its own state, in order with the events it gave |
 | `Application` | `Quit(code)` closes every window of the app, then ends `Run` with `code` once the turn ends; the first code stands |
 | `Dialog` | (Now: toolkit-parts R12, R37 to R40: each button has a `ButtonRole` (plain, cancel, default, destructive); Enter presses the default button and does nothing with none, in place of the last; Escape, the close button, Super+W and the owner closing answer with the cancel button, or none, which answers none; `owner` is a `std::optional<std::reference_wrapper<Window>>`, sent as the dialog window's `owner`, so the dialog stays above it, and an owner that is not a normal window of an earlier turn is `kOutOfRange`; a destructive button is filled `button.destructive.fill`; the one `MessageDialog` button is both cancel and default, and `OnDismissed` hears every close but `Close()`) the abstract base of `PromptDialog` and `MessageDialog`: a short exchange with the user in an ordinary window of the app, 420 × 160, not resizable, owned by a `Window`, or by the app when none is given; the window titled as `Show` says, holding its text wrapping in `font.body`, then its buttons in a row aligned `end`, the last the default, which Enter presses; Escape, its close button and Super+W answer with its cancel button, and do nothing when it has none. An answer closes it, then calls its handler, always in a later turn than `Show`. It closes unanswered when its owner closes, or by `Close()`; `Raise()`. `Show`'s `owner` is a `Window *`, null for the app; `Show` gives `std::expected<std::reference_wrapper<PromptDialog>, Error>` (or `MessageDialog`), the application owning the dialog, as a window: a reference to one is not used after it closes. Its errors: `kNotConnected` before `Connect`, `kOutOfRange` for the button rules, or the error `CreateWindow` gives when the display refuses the window; with an error nothing is shown and no handler is ever called |
 | `PromptDialog` | (Now: toolkit-parts R39: `PromptDialog<T>::Show(application, owner, title, text, std::vector<DialogButton<T>>)`, each button a title, a role and a value of the app's own type, a cancel button having none, and `OnAnswer(handler(std::optional<T>))`, none for nothing chosen) asks and waits for an answer: `PromptDialog::Show(application, owner, title, text, buttons, cancel)`, 1 to 3 buttons, each 1 to 64 bytes of display text, `cancel` the index of the cancel button or none, `kOutOfRange` otherwise; `OnAnswered(handler(index))` |
@@ -753,6 +776,10 @@ the apps that read text.
   `Grid`, 1,000 × 26, which grows to fill it, and after it the edit
   field, a `TextField` always in the window and 0 high, which the worker
   places, shows and hides ([Scene nodes](#scene-nodes), R21).
+
+Now: grid-cell-editor R10: the second bullet holds the `Grid` alone: Spreadsheet
+makes no edit field, the grid owning its cell editor, and the formula bar is set
+with `SetLinkedField`.
 
 The grid has the focus when the window is shown (R34).
 
@@ -812,7 +839,7 @@ Accessibility roles gain `grid`.
 | A grid's shown texts | none but memory (R33); not counted in toolkit-demo's 256 KiB of a window's text |
 | One cell set | 256 cells and 8,192 bytes of shown text; one cell set, and each selection, edit opening or edit ending the app asks for, is one of scene-workers' 4,096 pending changes, so a full sheet's 26,000 cells take 102 to 813 sets, within one transaction |
 | A sheet's range cells | 2,000,000 (R3) |
-| A cell's input | 1,024 bytes |
+| A cell's input | 1,024 bytes (Now: grid-cell-editor R3: also the cell editor's, the grid's own) |
 | A pending edit's pending text | 1,024 bytes (R19) |
 | Grid events kept for the app | 4,096 per app, coalesced as Definitions say (R19) |
 | Formula nesting | 64 brackets and calls (R3) |
@@ -854,7 +881,7 @@ before `System Settings`.
 | Case | Draws |
 | --- | --- |
 | `grid` | 400 × 240 at scales 1 and 2: headers, a number, a text, an error (`#DIV/0!`), a clipped text, the selection, both scroll bars; no `###`, which a 100-unit column never needs (R15; `number_fit`'s own tests cover it) |
-| `sheet window` | a document window with a committed cell, editing a formula, the field over its cell and the same text in the formula bar |
+| `sheet window` | a document window with a committed cell, editing a formula, the field over its cell and the same text in the formula bar (Now: grid-cell-editor R11: the cell editor over its cell, styled as the cell) |
 | `desktop scale 2` | as before, with five tiles |
 
 ### Smoke test
@@ -1136,3 +1163,4 @@ None.
 | 2026-12-29 | R52 | A `Now: file-tracking R19 to R27, R33` line: the document layer follows files and keeps the recent documents, so the `File` menu has Open Recent | file-tracking entry 33 |
 | 2026-12-29 | R16, R34 | `Now: file-tracking R45, R46` lines: the grid's selection and edit are the toolkit's; the worker draws | file-tracking entry 26 |
 | 2026-12-29 | Toolkit API (`Grid`), R34 | A `Now: file-tracking R39, R45, R46` line on the `Grid` row (the worker's moves and pending text are the toolkit's, no event carries a serial); the R34 line moved up from under the Theme heading | rebuild-1 project-docs-reviewer 5, 9 |
+| 2026-12-30 | Definitions (Edit field), R19, R20, R21, R34, R46, Toolkit API (`Grid`), Scene nodes, Tree rules, Document window, Limits, Reference cases | `Now: grid-cell-editor` lines: the edit field is the grid's own cell editor, styled as its cell; the formula bar is its linked field (`SetLinkedField`); `OpenEdit` takes an `EditPlace`; the grid has no other child; the window makes no edit field; `sheet window` is retaken | grid-cell-editor R14, build batch 5, entry 5.1 |

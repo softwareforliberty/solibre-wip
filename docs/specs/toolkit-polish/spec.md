@@ -230,8 +230,12 @@ Dialog, Pop-up menu, Item and Checkable item.
   cell, and its selected cell's outline is its focus indicator. While the
   grid has focus, the outline is drawn in `grid.selection`, as today, and the
   grid draws no focus ring.
+  Now: grid-cell-editor R7: the outline stays while a cell editor is open over
+  the cell, in `grid.selection` while the cell editor has the focus.
 - **R22:** While a grid with a selected cell does not have focus, the cell's
   outline is drawn in the new role `grid.selection.inactive`.
+  Now: grid-cell-editor R7: the outline is also in `grid.selection.inactive`
+  while the linked field has the focus, and while the window isn't active.
 - **R23:** A focused `grid` node with no rows or no columns, such as one a
   client sends over the app interface, draws the focus ring, as today.
   `Grid::SetSize` refuses such a size, so this is tested at the display
@@ -701,3 +705,4 @@ None.
 | 2026-12-24 | R41 | The text-editor entry names R4, the requirement R56 changes | spec-6 project-docs-reviewer 1 |
 | 2026-12-26 | R41 | toolkit-demo's Accessibility roles gets a `Now: toolkit-polish R18, R50` line | rebuild-1 project-docs-reviewer 1 |
 | 2026-12-25 | R10 | A disabled text field or text area dims its text | batch 1: the field has a disabled fill, so its text follows R6's shared color; controls.png shows it |
+| 2026-12-30 | R21, R22 | `Now: grid-cell-editor R7` lines: the outline's color follows the cell editor's focus too | grid-cell-editor R14, build batch 5, entry 5.1 |

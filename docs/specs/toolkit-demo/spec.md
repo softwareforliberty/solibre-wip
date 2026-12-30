@@ -285,6 +285,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   takes no focus by traversal while no edit is open in it.
   Now: toolkit-showcase R31: a stack sidebar's search field takes no first
   focus, so the window's first focus is its first field outside the sidebar.
+  Now: grid-cell-editor R3: the grid's cell editor takes no focus by traversal
+  while no edit is open in it, as its edit field did.
 - **R24:** A focused control has a ring drawn 2 units outside its box, 2
   units wide, in `focus.ring`, following its radius plus 2.
 
@@ -297,6 +299,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   around a container is rounded, at its radius plus 2, only at the
   container's rounded corners; and a widget whose app turned its focus ring
   off draws none.
+  Now: grid-cell-editor R5, R7: a grid's cell editor draws no ring; the selected
+  cell's outline marks the cell being edited.
 - **R25:** Space or Enter on a focused button presses it until that key's
   release, sending `pressed` at the key's press, and `released` and
   `clicked` at its release, as a pointer click does. When the focus leaves
@@ -790,6 +794,10 @@ Now: spreadsheet R13, R34 (Scene nodes): also `grid`: container less `clip`
 `field` node of its window or none; its open edit's `field` node or none; no
 children; a control, whose parent rules are a `field`'s.
 
+Now: grid-cell-editor R1, R16 (Scene nodes): a `grid`'s `bar` is renamed
+`linked-field`, and its open edit's `field` node is the cell editor the toolkit
+makes as the grid's one child.
+
 Now: toolkit-parts R70 (Scene nodes): a `box` also has `hidden`: a hidden box
 and everything in it has no box, draws nothing, takes no press and no focus,
 and a focused control in it loses focus (`field-focus` false); its nodes, and
@@ -846,6 +854,9 @@ Now: text-editor (Tree rules): a `text-area`'s parent rules are a `field`'s.
 
 Now: spreadsheet R13 (Tree rules): a `grid`'s parent rules are a `field`'s,
 and a window holds one `grid`.
+
+Now: grid-cell-editor R1 (Tree rules): a `grid` may hold one `field` child, its
+cell editor; any other child still breaks the rule.
 
 `set-transition`, `animate` and `stop-animation` are changes of the
 pending copy, as `set-` messages are: each counts in scene-workers' changes
@@ -1457,3 +1468,4 @@ None.
 | 2026-12-29 | R35 | The `Now:` line names the refusal `kNoMemory`, its value unchanged with `kStale` kept declared, not `kMemory` (ADR 0016's stable ABI) | file-tracking rebuild-1 project-docs-reviewer 3 |
 | 2026-12-29 | Scene nodes (`field`), Limits | `Now: file-tracking` lines on the `field` row (`seen` gone) and the pending-messages Limits row (no `edited`; input kept in order to 1,024) | file-tracking rebuild-1 project-docs-reviewer 5 |
 | 2026-12-29 | R28 | A `Now: file-tracking R39, R44 to R46` line: the toolkit edits a field and places its caret; the worker draws and blinks it | file-tracking entry 26 |
+| 2026-12-30 | R23, R24, Scene nodes (`grid`), Tree rules | `Now: grid-cell-editor` lines: the grid's cell editor takes no traversal focus while closed and draws no ring; `bar` is `linked-field`; a `grid` holds one `field` child | grid-cell-editor R14, build batch 5, entry 5.1 |

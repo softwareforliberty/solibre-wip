@@ -688,6 +688,9 @@ R46; message and field names are the design's where not given:
   (the selection, the pending text, the open edit's field), and each
   `select-cell` asks the worker to scroll the selected cell into view
   (R45). The open edit's field changes as a field's do.
+  Now: grid-cell-editor R2, R16: the open edit's field is the grid's own cell
+  editor or its linked field (the formula bar), `open-edit` carrying an
+  `EditPlace` in the toolkit; the wire is unchanged.
 - No message's size grows with an area's text outside the range a change
   replaced.
 
@@ -867,3 +870,4 @@ None.
 | 2026-12-29 | R40, R47, Framework and toolkit names, Q2 | `StandIns::Fits(bytes)` and the memory library's `GrowthBytes` are named as additions; a typing run asks `Fits` for the growth its text's reserve takes, doubling included, not the keystroke's bytes; ADR 0040 records `MenuItemInfo`'s layout change under ADR 0016 | rebuild-2 architecture-reviewer, spec-reviewer 1 and 2, resource-leak-reviewer 1 |
 | 2026-12-29 | R42, Menu protocol | The desktop's worker keeps at most 1,024 messages of the focused set for a desktop whose connection is full; past that it drops the set whole and, once the connection has taken what is kept, sends the core `menus-dropped` (worker 11), which asks the focused app for its menus again, so the desktop never keeps another app's menus after the focus moved | round-3 spec-reviewer 1: the outbox's bound had no spec and its "the core asks again" had no path |
 | 2026-12-29 | R42 | The rule that a dropped set's other messages are dropped holds whether the connection could have taken them at once or not, and a `focused-app` ends it however it is sent | rebuild-4 bug-reviewer 1: messages sent straight to the connection skipped the rule |
+| 2026-12-30 | R39, R45 | A `Now: grid-cell-editor R2, R16` line: the grid's open edit field is its cell editor, and its formula bar the linked field | grid-cell-editor R14, build batch 5, entry 5.1 |
