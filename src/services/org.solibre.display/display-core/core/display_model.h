@@ -339,6 +339,10 @@ class DisplayModel final : public FrameSource,
   void Handle(const WorkerState &state,
               const protocol::worker::RaiseWindow &raise);
   void OnRouted(const Routed &routed);
+  /// Sends the window's worker `message`, which came from input, and raises
+  /// the window's input count when it is a counted event the connection took
+  /// (steadier-speed-checks R20).
+  void SendInput(Window &window, const CoreMessage &message);
   /// R29: whether the shortcuts take the event, which then goes no further.
   [[nodiscard]] bool TakenByShortcuts(const InputEvent &event, Millis now);
   void TrackKeyRepeat(const InputEvent &event, Millis now);

@@ -54,6 +54,17 @@ namespace worker = protocol::worker;
 
 constexpr std::uint8_t kSigKill = 9;
 
+// A counted event (steadier-speed-checks R20): a pointer button press or
+// release, or a key press, repeat or release. Motion, `enter`, `leave`, wheel,
+// focus and close are not.
+bool IsCountedEvent(const CoreMessage &message) {
+  if (const auto *pointer = std::get_if<worker::Pointer>(&message)) {
+    return pointer->kind == worker::PointerKind::kPress ||
+           pointer->kind == worker::PointerKind::kRelease;
+  }
+  return std::holds_alternative<worker::Key>(message);
+}
+
 // A helper's reply to a start as `AppSessions` reads it: the pid, or the errno.
 AppSessions::Reply AsResult(const processes::Reply &reply) {
   if (reply.status == processes::ReplyStatus::kOk) {
@@ -1299,25 +1310,34 @@ void DisplayModel::RepeatKey(Millis now) {
   if (!repeat) {
     return;
   }
-  const Window *window = stack_.Focused() == repeating_ && repeating_
-                             ? stack_.Find(*repeating_)
-                             : nullptr;
+  Window *window = stack_.Focused() == repeating_ && repeating_
+                       ? stack_.Find(*repeating_)
+                       : nullptr;
   if (window == nullptr) {
     key_repeat_.FocusLost();
     return;
   }
-  SendTo(window->worker, worker::Key{.window = window->key.id,
-                                     .keysym = repeat->keysym,
-                                     .text = repeat->text,
-                                     .pressed = true,
-                                     .repeat = true});
+  SendInput(*window, worker::Key{.window = window->key.id,
+                                 .keysym = repeat->keysym,
+                                 .text = repeat->text,
+                                 .pressed = true,
+                                 .repeat = true});
+}
+
+// Sends the window's worker a message that came from input, and counts it for
+// the window when it is a counted event the connection took (R20).
+void DisplayModel::SendInput(Window &window, const CoreMessage &message) {
+  if (SendTo(window.worker, message) && IsCountedEvent(message)) {
+    ++window.input_count;
+    MarkRecord();
+  }
 }
 
 void DisplayModel::OnRouted(const Routed &routed) {
   std::visit(
       Overloaded{
           [this](const ToWorker &to) {
-            const Window *window = stack_.Find(to.window);
+            Window *window = stack_.Find(to.window);
             if (window == nullptr) {
               return;
             }
@@ -1326,7 +1346,7 @@ void DisplayModel::OnRouted(const Routed &routed) {
               return;
             }
             std::visit(
-                [&](const auto &message) { SendTo(window->worker, message); },
+                [&](const auto &message) { SendInput(*window, message); },
                 to.message);
           },
           [this](const Redraw &redraw) { session_.DamageUnits(redraw.area); },
