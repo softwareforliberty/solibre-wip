@@ -54,7 +54,7 @@ class Rig {
   Rig()
       : layouter_(shaper_, unicode_, 1),
         area_(layouter_, unicode_, kSampleBodyId, 100) {
-    auto made = TextRope::FromBytes(kTen);
+    const auto made = TextRope::FromBytes(kTen);
     Expect(made.has_value());
     rope_ = made.value_or(TextRope());
     // Every line is laid out, as the shown ones are, so that the places are

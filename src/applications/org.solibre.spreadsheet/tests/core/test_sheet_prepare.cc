@@ -308,7 +308,7 @@ void TestAChangeDroppedUnrunLeavesTheSheetAndLeaksNothing() {
       Fill(reference.sheet());
       const std::string before = Snapshot(sheet);
       {
-        auto change = sheet.Prepare(At(attempt.address), attempt.input);
+        const auto change = sheet.Prepare(At(attempt.address), attempt.input);
         Expect(change.has_value(), attempt.input);
       }
       Expect(Snapshot(sheet) == before, attempt.input);

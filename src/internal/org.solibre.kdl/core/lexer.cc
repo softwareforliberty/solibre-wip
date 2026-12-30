@@ -74,8 +74,7 @@ bool IsDisallowed(char32_t c) { return InRanges(c, kDisallowed); }
 
 bool IsIdentifierChar(char32_t c) {
   constexpr std::string_view kExcluded = "\\/(){};[]\"#=";
-  const bool excluded = c < kAscii && kExcluded.find(static_cast<char>(c)) !=
-                                          std::string_view::npos;
+  const bool excluded = c < kAscii && kExcluded.contains(static_cast<char>(c));
   return !excluded && !IsSpace(c) && !IsNewline(c) && !IsDisallowed(c);
 }
 

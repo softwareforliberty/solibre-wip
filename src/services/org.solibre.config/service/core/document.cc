@@ -189,7 +189,7 @@ std::expected<std::string, Problem> Render(const kdl::Document &document,
   }
   std::string text = "// Written by the config service: ";
   text += app_id;
-  text += " ";
+  text += ' ';
   text += name;
   text += ".\n// Comments are not kept.\n";
   text += *body;

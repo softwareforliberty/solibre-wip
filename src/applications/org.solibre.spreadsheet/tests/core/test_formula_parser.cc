@@ -194,7 +194,7 @@ void TestOnlyAWholeArgumentOfAnAggregateIsAReferenceOrRangeArgument() {
 }
 
 void TestAnAggregateTakesOneToThirtyArguments() {
-  auto call = [](int count) {
+  const auto call = [](int count) {
     std::string text = "=SUM(";
     for (int i = 0; i < count; ++i) {
       text += i == 0 ? "1" : ",1";
@@ -234,18 +234,18 @@ void TestIfJumpsOverTheBranchNotTaken() {
 }
 
 void TestBracketsAndCallsNestToSixtyFourAndNoDeeper() {
-  auto brackets = [](int depth) {
+  const auto brackets = [](int depth) {
     return "=" + std::string(static_cast<std::size_t>(depth), '(') + "1" +
            std::string(static_cast<std::size_t>(depth), ')');
   };
   Expect(Parses(brackets(64)));
   Expect(FailsAsSyntax(brackets(65)));
-  auto calls = [](int depth) {
+  const auto calls = [](int depth) {
     std::string text = "=";
     for (int i = 0; i < depth; ++i) {
       text += "SUM(";
     }
-    text += "1";
+    text += '1';
     return text + std::string(static_cast<std::size_t>(depth), ')');
   };
   Expect(Parses(calls(64)));

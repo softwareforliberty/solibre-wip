@@ -50,7 +50,7 @@ Effects DocumentState::SaveLocated(DocId doc) {
 }
 
 std::string DocumentState::SavedName(const std::string &name) const {
-  if (name.empty() || name.find('.') != std::string::npos) {
+  if (name.empty() || name.contains('.')) {
     return name;
   }
   return name + extension_;

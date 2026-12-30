@@ -28,6 +28,7 @@ std::vector<SidebarButton> SidebarButtons(const fileoperations::Places &places,
                                           const std::vector<std::string> &pins,
                                           bool with_trash) {
   std::vector<SidebarButton> buttons;
+  buttons.reserve(fileoperations::kPlaces);
   for (std::size_t place = 0; place < fileoperations::kPlaces; ++place) {
     buttons.push_back({.label = PlaceName(place),
                        .folder = fileoperations::PlacePath(places, place),

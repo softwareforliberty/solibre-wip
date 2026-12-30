@@ -748,7 +748,7 @@ void TestAControlOtherThanATabIsOneGraphemeDrawnAsTheReplacement() {
     Expect(GlyphsOf(layout->lines.at(0)) == 3);
     bool replaced = false;
     for (const auto &call : f.shaper.RunCalls()) {
-      Expect(call.text.find(text[1]) == std::string::npos);
+      Expect(!call.text.contains(text[1]));
       replaced = replaced || call.text == "\xEF\xBF\xBD";
     }
     Expect(replaced);

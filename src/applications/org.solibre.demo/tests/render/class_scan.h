@@ -63,8 +63,7 @@ inline ScannedClass Parse(const std::string &declaration) {
   const std::vector<std::string> words = Words(declaration);
   ScannedClass found;
   std::size_t at = 1;
-  while (at < words.size() &&
-         words.at(at).find("EXPORT") != std::string::npos) {
+  while (at < words.size() && words.at(at).contains("EXPORT")) {
     ++at;
   }
   if (at < words.size()) {

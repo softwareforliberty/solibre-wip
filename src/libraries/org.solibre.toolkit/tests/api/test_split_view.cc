@@ -189,7 +189,7 @@ void TestExpandingThePaneRestoresItsLastWidth() {
 
 void TestTheViewAsksTheWorkerForItsSize() {
   Harness harness;
-  [[maybe_unused]] auto &split = ContentOf<SplitView>(harness);
+  [[maybe_unused]] const auto &split = ContentOf<SplitView>(harness);
 
   Expect(harness.Run() == 1);
 

@@ -8,6 +8,7 @@
 #include <kdl.h>
 
 #include <algorithm>
+#include <expected>
 #include <optional>
 #include <string>
 #include <utility>

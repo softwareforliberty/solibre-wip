@@ -416,7 +416,7 @@ double AreaLayout::Edited(const scene::TextRope &after, std::size_t start,
       removed += item->second.correction;
       item = items_.erase(item);
     } else {
-      auto next = std::next(item);
+      const auto next = std::next(item);
       moved.push_back(items_.extract(item));
       item = next;
     }

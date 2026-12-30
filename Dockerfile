@@ -91,11 +91,10 @@ apt-get install -y --no-install-recommends \
     ca-certificates=20261130ubuntu0.24.04.1 \
     clang-18=1:18.1.3-1ubuntu1 \
     clang-format-18=1:18.1.3-1ubuntu1 \
-    clang-tidy-18=1:18.1.3-1ubuntu1 \
     cmake=3.28.3-1build7 \
     cpio=2.15+dfsg-1ubuntu2.1 \
     cppcheck=2.13.0-2ubuntu3 \
-    curl=8.5.0-2ubuntu10.17 \
+    curl=8.5.0-2ubuntu10.18 \
     dosfstools=4.2-1.1build1 \
     doxygen=1.9.8+ds-2ubuntu0.1 \
     erofs-utils=1.7.1-1build2 \
@@ -157,6 +156,17 @@ apt-get update
 apt-get install -y --no-install-recommends "/tmp/${core}" "/tmp/${plugin}"
 rm -f "/tmp/${plugin}" "/tmp/${core}"
 EOT
+
+# clang-tidy 23 lints the C++, though Clang 18 compiles it: clang-tidy 18 ran
+# every check over the system headers in each source, libc++'s among them,
+# then threw away what they found, and 23 skips them, which took 58% off the
+# lint of 19 sample sources (record 0042). Ubuntu 24.04 has no clang-tidy past
+# 18, so the script installs it from apt.llvm.org's .debs, each checked
+# against its checksum, and apt takes the rest from Ubuntu against the cached
+# lists. The script is mounted, not copied, so it adds no layer of its own.
+RUN --mount=type=cache,id=solibre-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    --mount=type=bind,source=docker/clang-tidy/install-clang-tidy,target=/tmp/install-clang-tidy \
+    sh /tmp/install-clang-tidy
 
 # Opengrep publishes release binaries but no images, so it is downloaded for
 # this architecture and checked against its release checksum.

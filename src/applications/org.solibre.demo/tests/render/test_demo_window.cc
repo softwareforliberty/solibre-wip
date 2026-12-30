@@ -927,7 +927,7 @@ void TestTheDemoSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn() {
   DemoHarness harness;
   // The loop refuses a descriptor that is watched already.
   const Pipe taken;
-  auto held = harness.App().Watch(taken.Descriptor(), [] {});
+  const auto held = harness.App().Watch(taken.Descriptor(), [] {});
   Expect(held.has_value());
   int dispatches = 0;
 

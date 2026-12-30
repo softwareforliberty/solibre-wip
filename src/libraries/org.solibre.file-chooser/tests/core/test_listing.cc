@@ -277,7 +277,7 @@ void TestAListingKeepsHiddenEntriesAndTellsThemApart() {
 
   Expect(listing.Rows().size() == 4);
   for (const Row &row : listing.Rows()) {
-    Expect(row.hidden == row.name.starts_with("."));
+    Expect(row.hidden == row.name.starts_with('.'));
   }
 }
 

@@ -7,6 +7,7 @@
 // were toolkit-parts R43 to R50.)
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <string>

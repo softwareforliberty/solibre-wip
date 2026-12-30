@@ -204,7 +204,7 @@ class Window {
     area.item.enabled = true;
     area.item.focus_ring = focus_ring;
     Add(area);
-    auto keeper = std::make_shared<const std::string>(text);
+    const auto keeper = std::make_shared<const std::string>(text);
     const std::string_view bytes(*keeper);
     app::SetAreaText set;
     set.window = 1;

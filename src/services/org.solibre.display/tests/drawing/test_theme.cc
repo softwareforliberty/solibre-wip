@@ -556,7 +556,7 @@ Theme LoadedWithOwnTokens() {
   lines = Replaced(RoleLine("card.radius", "round"),
                    RoleLine("card.radius", "wide"), lines);
   lines.emplace_back(R"(radius "wide" 12)");
-  auto theme = LoadTheme(Join(lines));
+  const auto theme = LoadTheme(Join(lines));
   CHECK(theme.has_value());
   return theme.value_or(Theme{});
 }

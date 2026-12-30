@@ -10,6 +10,7 @@
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cerrno>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>

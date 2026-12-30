@@ -394,7 +394,8 @@ void TestAMaskIsMadeOncePerGlyphAndFace() {
 
 void TestTheMasksArePlacedFromThePenAndCutByAClip() {
   Fonts &fonts = SharedFonts();
-  auto run = std::make_shared<const GlyphRun>(fonts.Shape(kBody, "Solibre"));
+  const auto run =
+      std::make_shared<const GlyphRun>(fonts.Shape(kBody, "Solibre"));
   const DrawGlyphs whole{run, {10, 30}, {0, 0, 0, 255}, std::nullopt};
   const PixelRect bounds = whole.Bounds();
   CHECK(bounds.x >= 10);

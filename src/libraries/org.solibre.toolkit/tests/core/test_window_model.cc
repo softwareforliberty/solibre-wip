@@ -1563,6 +1563,7 @@ void TestATitleThatBreaksARuleIsRefusedAndChangesNothing() {
 
 void TestEveryRuleMapsToItsOwnError() {
   std::vector<Error> seen;
+  seen.reserve(static_cast<std::uint8_t>(scene::Rule::kCount));
   for (std::uint8_t at = 0; at < static_cast<std::uint8_t>(scene::Rule::kCount);
        ++at) {
     seen.push_back(

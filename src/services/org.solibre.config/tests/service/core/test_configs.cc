@@ -53,7 +53,7 @@ using Rig = solibre::config::testing::ConfigsRig;
 using solibre::config::testing::Path;
 
 bool Has(const std::string &text, const std::string &part) {
-  return text.find(part) != std::string::npos;
+  return text.contains(part);
 }
 
 void TestAnOpenOfAMissingFileWritesItAtOnce() {

@@ -33,7 +33,7 @@ constexpr Colour kInk{9, 8, 7, 255};
 // A run of two glyphs, 40 pixels wide, 20 high above the baseline and 5
 // below it.
 GlyphRun Run() {
-  auto mask = std::make_shared<GlyphMask>();
+  const auto mask = std::make_shared<GlyphMask>();
   mask->width = 8;
   mask->height = 10;
   GlyphRun run;

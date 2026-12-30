@@ -101,8 +101,7 @@ bool IsBundleId(std::string_view id) {
 }
 
 bool IsFileName(std::string_view name) {
-  return name.find('/') == std::string_view::npos && name != "." &&
-         name != "..";
+  return !name.contains('/') && name != "." && name != "..";
 }
 
 const std::string *AsString(const Value &value) {

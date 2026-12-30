@@ -86,7 +86,7 @@ class Rig {
       : layouter_(shaper_, unicode_, 1),
         area_(layouter_, unicode_, kSampleBodyId, 100),
         editor_(allocator) {
-    auto made = TextRope::FromBytes(text);
+    const auto made = TextRope::FromBytes(text);
     Expect(made.has_value());
     rope_ = made.value_or(TextRope());
     editor_.Select(0, 0);

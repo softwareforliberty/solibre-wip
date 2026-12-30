@@ -22,7 +22,7 @@ void TestTheKernelsReleaseAndMachineComeFromUname() {
 
   Expect(!info.release.empty());
   Expect(!info.machine.empty());
-  Expect(info.edition.find('\n') == std::string::npos);
+  Expect(!info.edition.contains('\n'));
 }
 
 }  // namespace

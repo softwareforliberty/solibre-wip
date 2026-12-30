@@ -75,7 +75,7 @@ void TestAnOutlineGrowsByItsWidth() {
 }
 
 GlyphRun TwoGlyphs() {
-  auto mask = std::make_shared<GlyphMask>();
+  const auto mask = std::make_shared<GlyphMask>();
   mask->width = 8;
   mask->height = 10;
   mask->bearing_x = 1;

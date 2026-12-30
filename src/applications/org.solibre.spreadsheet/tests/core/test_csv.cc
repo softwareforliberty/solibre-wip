@@ -277,7 +277,7 @@ void TestEveryAllocationFailingInTurnGivesNoMemoryAndLeaksNothing() {
   const std::string file = "a,\"b,\r\nc\",\r\n\"d\"\"e\",f\r\n,g";
   FailingMemory counter;
   {
-    auto records = ReadCsv(file, counter);
+    const auto records = ReadCsv(file, counter);
     Expect(records.has_value());
   }
   Expect(counter.live() == 0);

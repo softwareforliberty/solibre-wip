@@ -172,8 +172,9 @@ std::optional<uid_t> ReadStatus(const std::string &path) {
   }
   uid_t uid = 0;
   const std::string_view number = text.substr(uids + kUidName);
-  const auto parsed =
-      std::from_chars(number.data(), number.data() + number.size(), uid);
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+  const char *const end = number.data() + number.size();
+  const auto parsed = std::from_chars(number.data(), end, uid);
   if (parsed.ec != std::errc()) {
     return std::nullopt;
   }

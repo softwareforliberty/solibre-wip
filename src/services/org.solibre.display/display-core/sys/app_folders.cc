@@ -98,8 +98,8 @@ std::vector<BundleEntry> ListBundles(const std::string &path, BundleRoot root) {
   if (stream == nullptr) {
     return entries;
   }
-  static_cast<void>(folder.Release());
-  const int base = ::dirfd(stream);
+  // The stream owns the folder's descriptor now, as its dirfd.
+  const int base = folder.Release();
   while (const dirent *entry = ::readdir(stream)) {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
     const std::string name(entry->d_name);

@@ -1,0 +1,63 @@
+#!/bin/sh
+#
+# Installs clang-tidy 23 in the dev image, for the C++ lint (record 0042):
+# its .debs, and those it needs, from apt.llvm.org's noble packages, each
+# checked against the checksum the repository's package lists give for this
+# build, then apt installs them and takes the rest from Ubuntu. apt.llvm.org
+# keeps only the newest build of each version: when this one is gone, take
+# the newest 23 build's version and checksums from the Packages files of
+# llvm-toolchain-noble-23 for both architectures.
+#
+# Image build only: the Dockerfile's step runs it, with apt's lists cached.
+#
+# Usage: install-clang-tidy
+#
+# Guides: languages/SH
+
+set -eu
+
+readonly VERSION='23.1.8~++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108'
+readonly POOL='https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-23'
+
+# The packages and their checksums, a "<package>:<sha256>" line each.
+readonly AMD64_SUMS='clang-23:352aee753982760045d204853e9aa2b954c1ea34633a5bf4a9ef0dc7e2b4efae
+clang-tidy-23:b03a7e2d2f2aebcdc965ff2a37e942b5e13ccb49556c0cea05d2091f3ff9f0e8
+clang-tools-23:3c77270a981d64d067fe2ac545fb6d6cb6a77d1e3739045544b7afd816abf479
+libclang-common-23-dev:b6b1dc9b3de01e6e60ec9248fe87b2db987d55e58987fdc598c9735ebe4afd65
+libclang-cpp23:7dc57d579a41b7fb43d50702317a6d0d8d2660cb7bf315ddc44670d04043448f
+libclang1-23:16b15f00cb4df92008675aa7b18bcd7c25f7447a78e9df4eb52c42b7a0d79c4a
+libllvm23:db429d708795d37738dfce574217e2d63714bc57c99380fc8ef30a86dc0f6d8b
+llvm-23-linker-tools:c857e5de2175dd9292ef4a6d3d5a85aa53691daf9d0a689dce50caa43255a2cb'
+readonly ARM64_SUMS='clang-23:067bef6fab7499c19fd754d1baffd367ee4c563abad3951514aacec242349458
+clang-tidy-23:cbea642b23e401ad372b367a219d78950e1cd6e6fbf3f7ef78c4015715cf4892
+clang-tools-23:5b2c332df5cc15cca0bf2c72d3e30af35b0cb55c85074218aa977c277101187b
+libclang-common-23-dev:72b4a81ecf2c930aeb890b85793ca26afca32dd121b5f4ca3e4a1a6878bb3864
+libclang-cpp23:65d3c73515428e40ebe4831c5ba5bf8286b1ceb387bf45fa3a9a04aa45bdc3ca
+libclang1-23:37ba4214560f459db1826ddf8cbe044062468bc0689f628e1affa113aad70b92
+libllvm23:1ba98eb81e42dff8086070cedf06be93f4b3473303c2aa0279f49226ae98a8b5
+llvm-23-linker-tools:df5d0c677e7c9110521535733e2ddb01ae50472b3ca60f047de556524ab8b2ed'
+
+main() {
+  arch="$(dpkg --print-architecture)"
+  case "${arch}" in
+    amd64) sums="${AMD64_SUMS}" ;;
+    arm64) sums="${ARM64_SUMS}" ;;
+    *)
+      printf 'install-clang-tidy: no packages for %s\n' "${arch}" >&2
+      exit 1
+      ;;
+  esac
+  debs="$(mktemp -d)"
+  trap 'rm -rf -- "${debs}"' EXIT
+  trap 'exit 1' HUP INT TERM
+  for entry in ${sums}; do
+    deb="${entry%%:*}_${VERSION}_${arch}.deb"
+    curl -fsSLo "${debs}/${deb}" "${POOL}/${deb}"
+    printf '%s  %s\n' "${entry#*:}" "${debs}/${deb}" >>"${debs}/sums"
+  done
+  sha256sum -c -- "${debs}/sums"
+  apt-get update
+  apt-get install -y --no-install-recommends "${debs}"/*.deb
+}
+
+main "$@"

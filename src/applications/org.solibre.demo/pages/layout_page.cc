@@ -1,5 +1,6 @@
 #include "pages/layout_page.h"
 
+#include <expected>
 #include <functional>
 #include <initializer_list>
 #include <memory>

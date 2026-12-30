@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_TOOLKIT_API_WINDOW_NODE_H_
 #define SOLIBRE_TOOLKIT_API_WINDOW_NODE_H_
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -204,14 +205,12 @@ class WindowNode final : public WindowEvents {
   // Whether a node of the window that takes its keys took `key`: each such
   // node, in tree order, until one does.
   [[nodiscard]] bool ListTakes(const toolkit::Key &key) {
-    for (NodeState *node : model_.Root().Subtree()) {
-      NodeEvents *events = node->Events();
-      if (events != nullptr && events->TakesKeys() &&
-          events->KeyPressed(key, core_->Now())) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::any_of(
+        model_.Root().Subtree(), [this, &key](NodeState *node) {
+          NodeEvents *events = node->Events();
+          return events != nullptr && events->TakesKeys() &&
+                 events->KeyPressed(key, core_->Now());
+        });
   }
 
   // What hears of the window's close: once, then no more.

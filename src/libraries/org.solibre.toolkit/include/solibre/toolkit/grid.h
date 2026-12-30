@@ -108,7 +108,6 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
   void OnHeld(std::function<void()> handler);
 
  private:
-  Application *application_;
   std::shared_ptr<detail::GridHandlers> handlers_;
 };
 

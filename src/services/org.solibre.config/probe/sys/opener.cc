@@ -65,6 +65,7 @@ template <class T>
 std::vector<KeySpec> KeysOf(const Schema<T> &schema) {
   const SchemaTree tree = detail::Internal::Tree(schema);
   std::vector<KeySpec> keys;
+  keys.reserve(tree.KeyCount());
   for (KeyId id = 0; id < tree.KeyCount(); ++id) {
     keys.push_back(tree.Key(id));
   }
@@ -90,6 +91,7 @@ class LibraryProbe final : public ProbeConfig {
 
   std::vector<Value> Current() override {
     std::vector<Value> values;
+    values.reserve(key_count_);
     for (KeyId id = 0; id < key_count_; ++id) {
       values.push_back(detail::Internal::Read(schema_, config_.Get(), id));
     }

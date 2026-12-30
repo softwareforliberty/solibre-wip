@@ -6,6 +6,7 @@
 #include "core/found_apps.h"
 
 #include <cstddef>
+#include <expected>
 #include <string>
 #include <vector>
 

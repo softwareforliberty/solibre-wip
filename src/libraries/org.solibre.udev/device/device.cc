@@ -75,6 +75,7 @@ std::uint16_t ReadBusType(const Context &context, std::string_view folder) {
   std::uint16_t bustype = 0;
   if (text) {
     const std::string_view digits = StripTrailingNewlines(*text);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     const char *end = digits.data() + digits.size();
     std::from_chars(digits.data(), end, bustype, kHexadecimal);
   }

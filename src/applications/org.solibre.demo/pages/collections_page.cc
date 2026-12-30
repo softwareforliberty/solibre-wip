@@ -1,6 +1,7 @@
 #include "pages/collections_page.h"
 
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <string>
 #include <utility>

@@ -218,7 +218,7 @@ void Configs::FlushBatch(double now) {
 std::vector<Notice> Configs::Tick(double now) {
   std::vector<Notice> notices;
   for (auto it = entries_.begin(); it != entries_.end();) {
-    auto current = it++;
+    const auto current = it++;
     current->second.Act(ports_, now, notices);
     DropIfDone(current);
   }

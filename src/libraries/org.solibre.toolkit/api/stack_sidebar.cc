@@ -321,10 +321,9 @@ std::expected<void, Error> StackSidebar::State::Rebuild(
     const std::vector<std::optional<PageRow>> &next) {
   std::vector<std::optional<detail::TablePage>> table_pages(next.size());
   for (std::size_t index = 0; index < next.size(); ++index) {
-    if (next.at(index)) {
-      table_pages.at(index) = detail::TablePage{next.at(index)->header,
-                                                next.at(index)->children.size(),
-                                                !IsFooterPage(index)};
+    if (const std::optional<PageRow> &shown = next.at(index)) {
+      table_pages.at(index) = detail::TablePage{
+          shown->header, shown->children.size(), !IsFooterPage(index)};
     }
   }
   detail::SidebarTable fresh;
@@ -335,6 +334,9 @@ std::expected<void, Error> StackSidebar::State::Rebuild(
       entries.emplace_back(SidebarHeader{row.header});
       continue;
     }
+    // The table makes rows only of the pages shown, and a section's row
+    // names its section, so neither optional below is empty.
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
     const PageRow &page = *next.at(row.page);
     if (row.kind == detail::TableRowKind::kPage) {
       entries.emplace_back(SidebarRow<RowKey>{page.title,
@@ -344,6 +346,7 @@ std::expected<void, Error> StackSidebar::State::Rebuild(
                                               {}});
       continue;
     }
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
     const ChildRow &child = page.children.at(*row.section);
     std::get<SidebarRow<RowKey>>(entries.back())
         .children.push_back(

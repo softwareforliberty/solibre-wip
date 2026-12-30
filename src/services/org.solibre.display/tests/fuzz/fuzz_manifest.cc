@@ -24,7 +24,7 @@ void Require(bool holds) {
 
 bool IsFile(std::string_view name) {
   return !name.empty() && name.size() <= kMostFile && name != "." &&
-         name != ".." && name.find('/') == std::string_view::npos;
+         name != ".." && !name.contains('/');
 }
 
 }  // namespace
@@ -48,9 +48,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
   Require(IsFile(manifest->entry));
   Require(manifest->icon.empty() || IsFile(manifest->icon));
   // `opens` is the only way to a manifest that opens a format (R13, R31).
-  Require(manifest->opens.Empty() || text.find("opens") != std::string::npos);
+  Require(manifest->opens.Empty() || text.contains("opens"));
   // `rights="theme"` is the only way to a manifest that claims the theme
   // right (system-settings R7).
-  Require(!manifest->theme_right || text.find("rights") != std::string::npos);
+  Require(!manifest->theme_right || text.contains("rights"));
   return 0;
 }

@@ -1,6 +1,7 @@
 #include "pages/windows_page.h"
 
 // jscpd:ignore-start (a source names the headers it uses, as its header does)
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>

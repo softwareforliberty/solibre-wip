@@ -91,8 +91,8 @@ void TestAddOfANonKeyboard() {
 void TestAParentNameWithControlBytesStaysOnOneLine() {
   const std::string line =
       FormatAdd("/s/event9", true, "x\nremove /s/event9\x1b[2J");
-  CHECK(line.find('\n') == std::string::npos);
-  CHECK(line.find('\x1b') == std::string::npos);
+  CHECK(!line.contains('\n'));
+  CHECK(!line.contains('\x1b'));
   HotplugReport report;
   CHECK(ApplyHotplugLine(line, report));
   CHECK(report.removed_syspath.empty());

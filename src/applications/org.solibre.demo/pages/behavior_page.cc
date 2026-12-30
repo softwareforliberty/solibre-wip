@@ -1,6 +1,7 @@
 #include "pages/behavior_page.h"
 
 #include <chrono>
+#include <expected>
 #include <memory>
 #include <string>
 #include <utility>

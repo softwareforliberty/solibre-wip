@@ -213,7 +213,7 @@ Schema<SettingsV2> SchemaV2(int version = 2, bool migrate = true) {
 }
 
 bool Contains(const std::string &text, const std::string &part) {
-  return text.find(part) != std::string::npos;
+  return text.contains(part);
 }
 
 // How many entries of `folder` start with `prefix`.

@@ -170,7 +170,7 @@ void TestChildrenAreAddedInOrderUnderTheirParent() {
   auto second = column.Add(std::make_unique<Row>());
   Expect(first.has_value() && second.has_value());
   Expect(first->get().Text() == "first");
-  auto inner = second->get().Add(std::make_unique<Label>("inner"));
+  const auto inner = second->get().Add(std::make_unique<Label>("inner"));
   Expect(inner.has_value());
 
   Expect(harness.Run() == 1);

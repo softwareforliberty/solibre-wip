@@ -199,7 +199,7 @@ class FakeLog : public Log {
   [[nodiscard]] int Count(const std::string &part) const {
     int count = 0;
     for (const std::string &line : lines) {
-      count += line.find(part) == std::string::npos ? 0 : 1;
+      count += !line.contains(part) ? 0 : 1;
     }
     return count;
   }

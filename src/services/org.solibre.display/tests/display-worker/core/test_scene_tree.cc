@@ -3270,6 +3270,7 @@ void TestAShrinkOfAFullTableAllocatesNothing() {
     (void)trees.Commit();
     for (std::uint32_t row = 0; row < 1000; row += 100) {
       std::vector<CellOf> cells;
+      cells.reserve(100);
       for (std::uint32_t i = 0; i < 100; ++i) {
         cells.push_back({row + i, i % 5, "v"});
       }

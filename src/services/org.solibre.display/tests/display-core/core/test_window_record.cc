@@ -49,7 +49,7 @@ void TestAPanelWindowIsInTheRecordOnlyWhileItsAppIsTheFocusedApp() {
          "103 1 40 72 200 100 1 ok one\n");
   stack.SetFocusedApp(1);
   const std::string shown = WindowRecord::Text(stack, PidOf, 1.0);
-  Expect(shown.find("panel") != std::string::npos);
+  Expect(shown.contains("panel"));
 }
 
 void TestTheNumbersAreInDevicePixelsRoundedHalvesUp() {

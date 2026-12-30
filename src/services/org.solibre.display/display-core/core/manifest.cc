@@ -58,7 +58,7 @@ bool IsLabel(std::string_view label) {
 
 bool IsFileName(std::string_view name) {
   return !name.empty() && name.size() <= kMaxFile && name != "." &&
-         name != ".." && name.find('/') == std::string_view::npos;
+         name != ".." && !name.contains('/');
 }
 
 // The formats an `opens` lists: one or more of `text` and `csv` separated by

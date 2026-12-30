@@ -311,6 +311,7 @@ std::optional<std::uint64_t> ParseWord(std::string_view token) {
     return std::nullopt;
   }
   std::uint64_t word = 0;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
   const char *const end = token.data() + token.size();
   const auto [stop, error] = std::from_chars(token.data(), end, word, kHexBase);
   if (error != std::errc() || stop != end) {

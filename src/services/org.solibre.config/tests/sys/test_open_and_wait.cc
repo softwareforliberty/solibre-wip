@@ -426,7 +426,7 @@ void TestAGrantedOpenGivesTheServicesConfigAndSaysNothing() {
   ScriptedService service(SocketIn(tree), Serves(Wire(5, "five")));
   CapturedError captured;
   {
-    auto config = cfg::Config<Settings>::OpenOrInMemory(
+    const auto config = cfg::Config<Settings>::OpenOrInMemory(
         OptionsAt(SocketIn(tree)), SettingsSchema(), kLead);
 
     Expect(config.Get() == Settings{5, "five"});
@@ -441,7 +441,7 @@ void TestARefusedOpenSaysTheLeadAndTheMessageInOneLineAndGivesAConfig() {
   ScriptedService service(SocketIn(tree), RefusesTheOpen);
   CapturedError captured;
   {
-    auto config = cfg::Config<Settings>::OpenOrInMemory(
+    const auto config = cfg::Config<Settings>::OpenOrInMemory(
         OptionsAt(SocketIn(tree)), SettingsSchema(), kLead);
 
     Expect(config.Get() == Settings{});
@@ -449,7 +449,7 @@ void TestARefusedOpenSaysTheLeadAndTheMessageInOneLineAndGivesAConfig() {
   const std::string line = captured.Text();
   Expect(line.starts_with(kLead));
   Expect(line.size() > kLead.size() + 1);
-  Expect(line.ends_with("\n"));
+  Expect(line.ends_with('\n'));
   Expect(line.find('\n') == line.size() - 1);
   Expect(service.Finished());
 }
@@ -459,7 +459,7 @@ void TestARefusalForABadNameIsAnInMemoryConfigToo() {
   cfg::Options options = OptionsAt("");
   options.app = "Bad";
 
-  auto config =
+  const auto config =
       cfg::Config<Settings>::OpenOrInMemory(options, SettingsSchema(), kLead);
 
   Expect(config.EventFd() == -1);

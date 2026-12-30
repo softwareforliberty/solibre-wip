@@ -52,10 +52,11 @@ std::string CutAt(std::string_view text, std::size_t limit) {
 
 }  // namespace
 
-Grid::Grid(Application &application)
+// Takes the application as every widget does, though a grid needs nothing
+// of it yet.
+Grid::Grid(Application & /*application*/)
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kGrid,
                                                   detail::GridLook())),
-      application_(&application),
       handlers_(std::make_shared<detail::GridHandlers>()) {
   NameClass("Grid");
   Node().SetGridHandlers(handlers_);

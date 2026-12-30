@@ -110,6 +110,7 @@ struct Announced {
 
 int Number(std::string_view text) {
   int value = 0;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
   std::from_chars(text.data(), text.data() + text.size(), value);
   return value;
 }

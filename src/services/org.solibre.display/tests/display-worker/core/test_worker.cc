@@ -2445,7 +2445,7 @@ bool Logged(const FakeWorkerOutput &output, const std::string &entry) {
 // Whether a log line holds the text.
 bool LoggedPart(const FakeWorkerOutput &output, const std::string &part) {
   return std::ranges::any_of(output.Log(), [&](const std::string &line) {
-    return line.find(part) != std::string::npos;
+    return line.contains(part);
   });
 }
 
@@ -3056,7 +3056,7 @@ void TestAnAppThatIsNotTheDesktopHasNoDesktopMessages() {
   Rig rig;
   const auto request = rig.worker.OnApp(app::Activate{0});
   Expect(!request.has_value());
-  Expect(request.error().find("not the desktop") != std::string::npos);
+  Expect(request.error().contains("not the desktop"));
   const auto sent = rig.worker.OnCore(worker::Dismiss{});
   Expect(!sent.has_value());
   Expect(rig.output.Log().empty());

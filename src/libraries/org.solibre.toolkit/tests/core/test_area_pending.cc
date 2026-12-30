@@ -21,7 +21,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::detail::AreaPending;
 
 TextRope Rope(std::string_view text) {
-  auto made = TextRope::FromBytes(text);
+  const auto made = TextRope::FromBytes(text);
   Expect(made.has_value());
   return made.value_or(TextRope());
 }

@@ -277,7 +277,7 @@ void TestAFullWidthBarSpansItsParentAndIsTwentyTwoOrThirtyTwoHigh() {
 void TestAFullWidthBarHoldsItsWidgetsInOrderAsAToolbarDoes() {
   Harness harness;
   StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
-  auto first = bar.Add(std::make_unique<Label>("A"));
+  const auto first = bar.Add(std::make_unique<Label>("A"));
   auto last = bar.Add(std::make_unique<Label>("C"));
   Expect(first.has_value() && last.has_value());
   Expect(bar.Insert(last->get(), std::make_unique<Label>("B")).has_value());

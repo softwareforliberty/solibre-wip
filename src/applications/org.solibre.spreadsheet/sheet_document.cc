@@ -143,7 +143,7 @@ SheetDocument::Show(const std::string &title) {
 }
 
 appframework::Chunks SheetDocument::Write() {
-  auto text = std::make_shared<std::string>();
+  const auto text = std::make_shared<std::string>();
   if (session_) {
     Collected sink(*text);
     WriteCsv(session_->sheet(), sink);

@@ -267,10 +267,10 @@ std::optional<std::int64_t> ParseInteger(std::string_view text) {
   }
   const int base = TakeBase(view);
   std::uint64_t magnitude = 0;
-  const auto parsed =
-      std::from_chars(view.data(), view.data() + view.size(), magnitude, base);
-  if (view.empty() || parsed.ec != std::errc() ||
-      parsed.ptr != view.data() + view.size()) {
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+  const char *const end = view.data() + view.size();
+  const auto parsed = std::from_chars(view.data(), end, magnitude, base);
+  if (view.empty() || parsed.ec != std::errc() || parsed.ptr != end) {
     return std::nullopt;
   }
   return WithSign(magnitude, negative);

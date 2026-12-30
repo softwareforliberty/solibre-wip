@@ -282,7 +282,7 @@ void TestAWindowCountsTheTextOfItsNodesAndRefusesMoreThanItsLimit() {
   last.placeholder = std::string(24, 'p');
   const Node final_field = AddWith(root, Kind::kField, last);
   Expect(window.model.Counts().text_bytes == kKilobyte * 256);
-  Expect(Refused(final_field->Edit([](Properties &p) { p.placeholder += "p"; }),
+  Expect(Refused(final_field->Edit([](Properties &p) { p.placeholder += 'p'; }),
                  Error::kWindowTextTooLong));
   Expect(final_field->Props().placeholder.size() == 24);
   Expect(final_field->Edit([](Properties &p) { p.placeholder.pop_back(); })

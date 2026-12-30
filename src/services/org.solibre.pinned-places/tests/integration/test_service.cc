@@ -693,9 +693,9 @@ void TestAConnectionThatStopsReadingIsEndedAndTheOthersAreServed() {
   }
   Expect(abusive.Closed(5000));
   Expect(Eventually(3000, [&] {
-    return service.LogText().find(
-               "ended the connection: more than 64 "
-               "answers or 64 KiB held") != std::string::npos;
+    return service.LogText().contains(
+        "ended the connection: more than 64 "
+        "answers or 64 KiB held");
   }));
 
   Raw other(service.Socket());

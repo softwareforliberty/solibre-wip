@@ -28,7 +28,9 @@ namespace {
 std::size_t g_requested_bytes = 0;
 }  // namespace
 
-// NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads)
+// The library's own declarations name the parameters with reserved names,
+// which no program may use, hence the inconsistent names.
+// NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads,readability-inconsistent-declaration-parameter-name)
 void *operator new(std::size_t bytes) {
   g_requested_bytes += bytes;
   // `new` of no bytes still gives a block of its own.
@@ -42,7 +44,7 @@ void operator delete(void *block) noexcept { std::free(block); }
 void operator delete(void *block, std::size_t /*bytes*/) noexcept {
   std::free(block);
 }
-// NOLINTEND(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads)
+// NOLINTEND(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads,readability-inconsistent-declaration-parameter-name)
 
 // The numbers are the menu Limits and arbitrary values in them.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

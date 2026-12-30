@@ -295,7 +295,7 @@ void TestAHandlerMayUnwatchADescriptorReadyInTheSameBatch() {
   const Pipe b = MakePipe();
   int served = 0;
   // Whichever of the two is served first unwatches the other.
-  auto serve = [&](const Pipe &mine, const Pipe &other) {
+  const auto serve = [&](const Pipe &mine, const Pipe &other) {
     return [&](std::uint32_t) {
       ++served;
       loop->Unwatch(other.read_end.Get());

@@ -143,7 +143,7 @@ void TestTheFieldTakesThePathBarsPlaceHoldingTheShownFolder() {
   rig.Loop().Then([&rig] {
     const auto texts = FieldTexts(rig);
     Expect(texts.size() == 1);
-    Expect(!texts.empty() && texts.front().find('x') != std::string::npos);
+    Expect(!texts.empty() && texts.front().contains('x'));
   });
   rig.RunWithNothingRejected();
 }

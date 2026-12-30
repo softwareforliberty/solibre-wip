@@ -132,9 +132,9 @@ std::vector<unsigned> VendoredSkips(const std::string &array) {
   std::string line;
   bool inside = false;
   while (std::getline(file, line)) {
-    if (line.find(array) != std::string::npos) {
+    if (line.contains(array)) {
       inside = true;
-    } else if (inside && line.find("};") != std::string::npos) {
+    } else if (inside && line.contains("};")) {
       break;
     } else if (inside) {
       const auto number =

@@ -197,7 +197,7 @@ void TestClosesPast64KeepEveryChange() {
   rig.Tick(10000);
   rig.Tick(100000);
   CHECK(rig.configs.EntryCount() == 0);
-  CHECK(rig.Text(Named(70, "org.app70")).find("a \"w\"") != std::string::npos);
+  CHECK(rig.Text(Named(70, "org.app70")).contains("a \"w\""));
 }
 
 void TestA64thKeptConfigReopensWithItsValueWhileTheCapRefusesNewOnes() {

@@ -162,7 +162,7 @@ void TestASparseTextOf16GiBIsMappedWithoutBeingRead() {
     return;
   }
   Expect(mapped->bytes.size() == kBytes);
-  Expect(mapped->bytes.substr(0, 3) == "abc");
+  Expect(mapped->bytes.starts_with("abc"));
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
   const auto place = reinterpret_cast<std::uintptr_t>(mapped->bytes.data());
   Expect(place % 4096 == 0);

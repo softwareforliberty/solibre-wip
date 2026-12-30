@@ -150,7 +150,7 @@ void TestATextThatIsNotKdlGivesTheParsersMessage() {
   const std::string problem = Problem("test-client \"a");
   Expect(!problem.empty());
   Expect(problem != "invalid startup file");
-  Expect(problem.find(':') != std::string::npos);
+  Expect(problem.contains(':'));
 }
 
 void TestTheFirstClientStartsAtOnceAndEachNextWhenTheLastShowsAWindow() {

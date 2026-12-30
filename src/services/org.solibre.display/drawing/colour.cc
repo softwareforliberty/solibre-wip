@@ -18,6 +18,7 @@ constexpr int kHexBase = 16;
 // One byte from exactly two hex digits.
 std::optional<std::uint8_t> ParseByte(std::string_view digits) {
   std::uint8_t value = 0;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
   const char *end = digits.data() + digits.size();
   const auto [stop, error] =
       std::from_chars(digits.data(), end, value, kHexBase);

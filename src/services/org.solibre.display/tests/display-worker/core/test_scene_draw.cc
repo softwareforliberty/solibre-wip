@@ -1052,7 +1052,7 @@ ResolvedFrame FrameWithATextArea() {
   area.fill = LightToken(3);
   area.colour = LightToken(4);
   for (const double top : {14.0, 30.0}) {
-    auto layout = std::make_shared<solibre::display::TextLayout>();
+    const auto layout = std::make_shared<solibre::display::TextLayout>();
     solibre::display::TextLine line;
     line.ascender = 12;
     line.height = 16;

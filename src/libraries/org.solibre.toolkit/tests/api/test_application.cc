@@ -594,7 +594,7 @@ void TestANewSessionCreatesTheWindowAgainAtItsLatestSize() {
   Window &window = harness.MakeWindow();
   std::vector<Size> sizes;
   window.OnResized([&sizes](Size size) { sizes.push_back(size); });
-  auto content = window.SetContent(std::make_unique<Label>("hello"));
+  const auto content = window.SetContent(std::make_unique<Label>("hello"));
   Expect(content.has_value());
 
   const int status = harness.Run(

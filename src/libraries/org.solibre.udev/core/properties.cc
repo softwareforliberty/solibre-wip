@@ -31,6 +31,7 @@ std::optional<std::uint64_t> ParseNumber(std::optional<std::string_view> text) {
     return std::nullopt;
   }
   std::uint64_t number = 0;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
   const char *end = text->data() + text->size();
   const auto [stop, error] = std::from_chars(text->data(), end, number);
   if (error != std::errc() || stop != end) {

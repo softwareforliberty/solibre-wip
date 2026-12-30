@@ -219,7 +219,7 @@ Effects DocumentController::Impl::Settle(DocId doc) {
     bool inside = true;
     bool answered = false;
   };
-  auto call = std::make_shared<Call>();
+  const auto call = std::make_shared<Call>();
   found->second.document->Settle(
       [this, doc, call, life = std::weak_ptr<int>(life_)](bool done) {
         if (call->answered || life.expired()) {

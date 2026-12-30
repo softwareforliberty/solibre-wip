@@ -1164,7 +1164,7 @@ void TestNestedScrollsAddTheirOffsets() {
       });
   const ResolvedFrame frame = scene.Resolved();
   // The inner scroll is moved by the outer one; its content by its own.
-  Expect(Node(frame, 4).box.y == 10 - 10 + 30);
+  Expect(Node(frame, 4).box.y == 10 + 30 - 10);
   Expect(Node(frame, 5).box.y == 30 - 20);
 }
 

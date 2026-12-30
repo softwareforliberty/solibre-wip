@@ -99,6 +99,7 @@ constexpr std::size_t kATxt = 4;
 std::vector<Row> RowsOf(const Browser &browser) {
   std::vector<Row> rows;
   const auto shown = browser.Shown();
+  rows.reserve(shown->Size());
   for (std::size_t at = 0; at < shown->Size(); ++at) {
     rows.push_back(shown->RowAt(at));
   }

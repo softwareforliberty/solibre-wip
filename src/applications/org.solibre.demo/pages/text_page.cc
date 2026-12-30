@@ -1,5 +1,6 @@
 #include "pages/text_page.h"
 
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>

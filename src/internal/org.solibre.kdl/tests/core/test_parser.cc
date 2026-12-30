@@ -299,7 +299,7 @@ void TestNestingDepth() {
   std::string close;
   for (int level = 0; level < kDepthLimit; ++level) {
     deep += "a {";
-    close += "}";
+    close += '}';
   }
   CHECK(Parse(deep + close).has_value());
   const auto too_deep = Parse("a {" + deep + close + "}");

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -174,7 +175,7 @@ Result<void> AddCheckboxes(const std::shared_ptr<PageHost> &host,
           FirstError(plain, disabled, disabled_on, all, group, caption)) {
     return std::unexpected(*failed);
   }
-  auto fruit = std::make_shared<Fruit>();
+  const auto fruit = std::make_shared<Fruit>();
   fruit->all = &all->get();
   fruit->caption = &caption->get();
   constexpr std::array<const char *, DemoState::kFruitCount> kNames{

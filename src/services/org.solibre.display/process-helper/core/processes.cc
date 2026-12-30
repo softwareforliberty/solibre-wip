@@ -31,8 +31,7 @@ Started NotStarted(int error) { return Started{Refused(error), std::nullopt}; }
 
 // A name that is one path segment (desktop R10).
 bool IsSegment(std::string_view name) {
-  return name != "." && name != ".." &&
-         name.find('/') == std::string_view::npos;
+  return name != "." && name != ".." && !name.contains('/');
 }
 
 // Starts `program` unless `held` has `most`, and holds its pid, which waits

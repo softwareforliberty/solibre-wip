@@ -30,8 +30,7 @@ std::string JoinedPath(const std::string &folder, const std::string &name) {
 
 bool SaveEnabled(std::string_view name) {
   return !name.empty() && name.size() <= kLongestName && name != "." &&
-         name != ".." && !name.starts_with('.') &&
-         name.find('/') == std::string_view::npos;
+         name != ".." && !name.starts_with('.') && !name.contains('/');
 }
 
 }  // namespace solibre::appframework::detail

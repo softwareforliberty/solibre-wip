@@ -535,7 +535,7 @@ class DocumentRig {
   int Turns(std::vector<Turn> turns) {
     // Each turn's first message is an `environment`, whose handler is where
     // the test acts; the handshake has the first.
-    auto acts = std::make_shared<std::vector<std::function<void()>>>();
+    const auto acts = std::make_shared<std::vector<std::function<void()>>>();
     acts->emplace_back(nullptr);
     std::vector<Batch> batches;
     for (Turn &turn : turns) {
@@ -546,7 +546,7 @@ class DocumentRig {
       }
       batches.emplace_back(std::move(received));
     }
-    auto next = std::make_shared<std::size_t>(0);
+    const auto next = std::make_shared<std::size_t>(0);
     harness.App().OnEnvironment([acts, next](const Environment & /*env*/) {
       if (*next < acts->size() && (*acts)[*next]) {
         const auto act = (*acts)[*next];

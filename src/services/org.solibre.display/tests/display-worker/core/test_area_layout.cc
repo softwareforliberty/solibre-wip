@@ -68,7 +68,7 @@ struct Fixture {
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 TextRope Rope(std::string_view text) {
-  auto rope = TextRope::FromBytes(text);
+  const auto rope = TextRope::FromBytes(text);
   Expect(rope.has_value());
   return rope.value_or(TextRope());
 }

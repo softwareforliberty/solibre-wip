@@ -195,7 +195,7 @@ void TestOnlyOneBareAppNodeIsAManifest() {
 }
 
 void TestTheParsersMessageIsGivenForBrokenKdl() {
-  Expect(Problem("app id=").find(':') != std::string::npos);
+  Expect(Problem("app id=").contains(':'));
 }
 
 void TestAManifestIsAtMost4KiB() {

@@ -48,9 +48,8 @@ void RequireReadsAs(const std::string &written, std::string_view text,
   const editor::Decoded decoded = editor::Decode(again);
   Require(std::string_view(again.data(), decoded.size) == text);
   // A text with no line break has the ending LF, whatever was asked.
-  Require(text.find('\n') == std::string_view::npos
-              ? decoded.ending == editor::Ending::kLf
-              : decoded.ending == ending);
+  Require(!text.contains('\n') ? decoded.ending == editor::Ending::kLf
+                               : decoded.ending == ending);
 }
 
 }  // namespace
@@ -75,8 +74,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
   const editor::Decoded decoded = editor::Decode(bytes);
   Require(decoded.size <= size);
   const std::string_view text(bytes.data(), decoded.size);
-  Require(text.find('\r') == std::string_view::npos);
-  Require(text.find('\0') == std::string_view::npos);
+  Require(!text.contains('\r'));
+  Require(!text.contains('\0'));
 
   const editor::Encoder encoder(decoded.ending);
   const std::string whole = encoder.Encode(text);

@@ -56,7 +56,7 @@ class FakeFolders : public fileoperations::FolderSource {
     const auto counted = std::ranges::count_if(
         *found->second, [dot_names](const fileoperations::Entry &entry) {
           return entry.name != "." && entry.name != ".." &&
-                 (dot_names || !entry.name.starts_with("."));
+                 (dot_names || !entry.name.starts_with('.'));
         });
     return std::min(static_cast<std::size_t>(counted), limit + 1);
   }

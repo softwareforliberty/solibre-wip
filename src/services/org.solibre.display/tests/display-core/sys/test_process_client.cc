@@ -485,7 +485,7 @@ void CrashAndAwaitTheNextTry(ProcessClient &client,
 void TestARequestsAfterAReconnectWaitForTheClaimsReplyAndThenGoInOrder(
     const ScratchTree &tree) {
   const std::string path = tree.Root() + "/processes";
-  auto first = std::make_unique<ForkedHelper>(path, 4, Serves());
+  const auto first = std::make_unique<ForkedHelper>(path, 4, Serves());
   const auto client = Started(path);
   CrashAndAwaitTheNextTry(*client, *first);
   // While no helper is connected the requests are held, and so they are

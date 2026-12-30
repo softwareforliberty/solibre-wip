@@ -88,7 +88,7 @@ HelperBody Serves() {
     while (const auto request = Next(connection)) {
       ++requests;
       if (const auto *open = std::get_if<devices::Open>(&*request)) {
-        if (open->path.find("refuse") != std::string::npos) {
+        if (open->path.contains("refuse")) {
           Reply(connection, devices::ReplyStatus::kError, EACCES);
           continue;
         }

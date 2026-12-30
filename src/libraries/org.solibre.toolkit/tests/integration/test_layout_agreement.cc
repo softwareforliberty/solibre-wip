@@ -77,7 +77,7 @@ struct Both {
   }
 
   static TextRope Make(std::string_view text) {
-    auto made = TextRope::FromBytes(text);
+    const auto made = TextRope::FromBytes(text);
     Expect(made.has_value());
     return made.value_or(TextRope());
   }

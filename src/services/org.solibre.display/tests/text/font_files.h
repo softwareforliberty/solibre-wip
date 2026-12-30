@@ -49,10 +49,9 @@ inline std::string VendoredPath(const FontRef &ref) {
   for (const auto &entry :
        std::filesystem::recursive_directory_iterator("vendor/fonts", ignored)) {
     const std::string path = entry.path().string();
-    if (entry.path().filename() == ref.file &&
-        path.find("/src/") != std::string::npos &&
-        (path.find("/unhinted/variable") != std::string::npos ||
-         path.find("/fonts/variable/") != std::string::npos)) {
+    if (entry.path().filename() == ref.file && path.contains("/src/") &&
+        (path.contains("/unhinted/variable") ||
+         path.contains("/fonts/variable/"))) {
       return path;
     }
   }

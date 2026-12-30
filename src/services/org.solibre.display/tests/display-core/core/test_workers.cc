@@ -189,8 +189,7 @@ void TestAFrameNamesAFreeBufferOfItsOwnWindow() {
 void TestAFrameForAWindowNotOpenSaysSo() {
   const Rig rig;
   const auto problem = rig.state.Check(MakeFrame(3, 1));
-  Expect(problem.value_or("").find("window 3, which is not open") !=
-         std::string::npos);
+  Expect(problem.value_or("").contains("window 3, which is not open"));
 }
 
 void TestALaterFrameReleasesAnEarlierOneNotYetShown() {
@@ -495,7 +494,7 @@ void TestOldSizeBuffersHeldByTheCoreDoNotCountTowardsTheTwoOfTheNewSize() {
   rig.Add(1, 2);
   // Buffer 1 is shown by the core; buffer 2 is free.
   static_cast<void>(rig.state.OnFrame(MakeFrame(1, 1)));
-  auto shown = rig.state.TakePending(1);
+  const auto shown = rig.state.TakePending(1);
   Expect(shown.has_value());
   rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
   rig.state.OnResized(worker::Resized{1, 150, 90});

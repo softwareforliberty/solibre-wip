@@ -124,7 +124,7 @@ void TestASendToAFullQueueWaitsUntilTheWorkerReads() {
   const int peer = pair.worker.Get();
   std::thread reader([peer, queued] {
     for (int i = 0; i <= queued; ++i) {
-      auto received = solibre::display::Receive(peer, 4096);
+      const auto received = solibre::display::Receive(peer, 4096);
       Expect(received.has_value());
     }
   });

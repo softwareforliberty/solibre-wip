@@ -255,7 +255,7 @@ void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
   using solibre::display::GridEventKind;
   using solibre::toolkit::detail::GridHandlers;
   WidgetNode node(Kind::kGrid, Properties{});
-  auto on = std::make_shared<GridHandlers>();
+  const auto on = std::make_shared<GridHandlers>();
   std::string log;
   const auto name = [](Cell cell) {
     return std::to_string(cell.row) + "," + std::to_string(cell.column);

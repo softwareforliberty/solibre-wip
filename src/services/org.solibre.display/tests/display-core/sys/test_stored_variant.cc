@@ -356,7 +356,7 @@ void TestARefusedOpenPrintsR33sLineAndKeepsTheVariantInMemory() {
   }
   const std::string line = captured.Text();
   CHECK(line.starts_with("display-core: cannot keep the variant: "));
-  CHECK(line.ends_with("\n"));
+  CHECK(line.ends_with('\n'));
   CHECK(service.Finished());
 }
 

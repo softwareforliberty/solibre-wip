@@ -144,7 +144,7 @@ std::string StatusText(std::size_t count, std::uint64_t bytes,
   std::string text =
       fileoperations::CountText(count) + ", " + fileoperations::SizeText(bytes);
   if (selected) {
-    text += " ";
+    text += ' ';
     text += fileoperations::kDash;
     text += " " + selected->name + ", " + selected->size_text;
   }

@@ -493,7 +493,7 @@ class BuilderCore {
   template <class M, class... Cs>
     requires ConfigMember<M> && EveryConstraintFits<M, Cs...> &&
              EnumHasOneOf<M, Cs...> && ListHasMaxCount<M, Cs...>
-  Derived &Key(std::string_view name, M S::*member, Cs... constraints) {
+  Derived &Key(std::string_view name, M S::*member, const Cs &...constraints) {
     using Element = typename ListOf<M>::Element;
     Applied applied = ApplyAll<Element>(constraints...);
     if (!applied.unique) {
@@ -503,7 +503,8 @@ class BuilderCore {
     facade_->AddKey(name, Kind{BaseOf<Element>(), ListOf<M>::kIs},
                     applied.limits, ToValue<M>(sample.*member, applied.table),
                     Member{base_ + OffsetOf<S, M>(member), sizeof(M)});
-    auto shared = std::make_shared<const EnumTable>(std::move(applied.table));
+    const auto shared =
+        std::make_shared<const EnumTable>(std::move(applied.table));
     bindings_.push_back({[member, shared](const S &s) {
                            return ToValue<M>(s.*member, *shared);
                          },

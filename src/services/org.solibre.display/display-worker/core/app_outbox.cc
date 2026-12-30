@@ -8,7 +8,6 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include "protocol/app.h"
 #include "scene/kept_messages.h"

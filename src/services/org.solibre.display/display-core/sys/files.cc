@@ -9,6 +9,7 @@
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -154,7 +155,7 @@ std::expected<void, int> EmptyFolder(int directory) {
 
 std::expected<void, int> ReplaceFile(int directory, std::string_view name,
                                      std::string_view text) {
-  if (name.find('/') != std::string_view::npos) {
+  if (name.contains('/')) {
     return std::unexpected(EINVAL);
   }
   const std::string temporary = std::string(name) + ".new";

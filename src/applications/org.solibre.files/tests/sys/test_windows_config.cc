@@ -309,7 +309,7 @@ void TestARefusedOpenKeepsTheRecordsInMemoryAndSaysSo() {
   }
   const std::string line = captured.Text();
   Expect(line.starts_with("files: cannot keep the windows config: "));
-  Expect(line.ends_with("\n"));
+  Expect(line.ends_with('\n'));
   Expect(service.Finished());
 }
 // jscpd:ignore-end

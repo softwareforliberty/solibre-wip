@@ -1004,7 +1004,7 @@ void TestOpenGivesLimitWhenTheLoopsDescriptorsCantBeMade() {
 void TestOpenAtTheRealSocketWithNoServiceReturnsAConfig() {
   const auto schema = SettingsSchema();
   const double start = kit::NowMs();
-  auto config = SettingsConfig::Open(kOptions, schema);
+  const auto config = SettingsConfig::Open(kOptions, schema);
   CHECK(config.has_value());
   CHECK(Millis(start) < 500);
 }

@@ -244,7 +244,7 @@ void GiveFocus(Rig &rig) {
 // Whether the text node is the status bar's, which follows the selection.
 bool IsStatusText(const Rig &rig, std::uint32_t text) {
   const auto *props = solibre::testing::TextOf(*rig.Scene().Find(text));
-  return props != nullptr && props->text.find(" item") != std::string::npos;
+  return props != nullptr && props->text.contains(" item");
 }
 
 // The title the window has: the last the toolkit made it or set.

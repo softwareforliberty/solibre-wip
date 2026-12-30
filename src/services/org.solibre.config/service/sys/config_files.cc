@@ -35,6 +35,7 @@ constexpr mode_t kFileMode = 0644;
 std::expected<void, int> WriteAll(int fd, std::string_view text) {
   std::size_t done = 0;
   while (done < text.size()) {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     const ssize_t put = ::write(fd, text.data() + done, text.size() - done);
     if (put < 0) {
       if (errno == EINTR) {

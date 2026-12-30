@@ -6,6 +6,7 @@
 #include "core/values.h"
 
 #include <chrono>
+#include <limits>
 #include <string>
 
 #include "../../../../../tests/support/check.h"
@@ -95,7 +96,7 @@ void TestAnOffsetIsWrittenAsADecimalOrAPercentage() {
   Expect(OffsetWire(Offset::Units(8193)).error() == Error::kOutOfRange);
   Expect(OffsetWire(Offset::Percent(101)).error() == Error::kOutOfRange);
   Expect(!OffsetWire(Offset::Units(1e300)));
-  Expect(!OffsetWire(Offset::Units(0.0 / 0.0)));
+  Expect(!OffsetWire(Offset::Units(std::numeric_limits<double>::quiet_NaN())));
 }
 
 void TestAMetricIsARoleOrUnitsInRange() {

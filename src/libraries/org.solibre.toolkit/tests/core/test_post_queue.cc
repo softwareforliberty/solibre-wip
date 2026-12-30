@@ -35,7 +35,7 @@ void TestPostsComeOutInOrderAndOnlyOnce() {
   queue.Post([&] { order.push_back(1); });
   queue.Post([&] { order.push_back(2); });
 
-  for (auto &function : queue.Drain()) {
+  for (const auto &function : queue.Drain()) {
     function();
   }
   Expect((order == std::vector<int>{1, 2}));
@@ -67,7 +67,7 @@ void TestPostsFromAnotherThreadAreDrainedInTheirOrder() {
   });
   poster.join();
 
-  for (auto &function : queue.Drain()) {
+  for (const auto &function : queue.Drain()) {
     function();
   }
   Expect(order.size() == 100);

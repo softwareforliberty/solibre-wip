@@ -57,7 +57,7 @@ void TestDueFunctionsComeInTheOrderOfTheirDeadlinesThenTheirCalls() {
   platform.Advance(milliseconds{60});
 
   Expect(timers.Next() == platform.Now() - milliseconds{50});
-  for (auto &function : timers.TakeDue()) {
+  for (const auto &function : timers.TakeDue()) {
     function();
   }
   Expect((order == std::vector<int>{1, 2, 3}));

@@ -274,7 +274,7 @@ void TestTheSaveWindowsAnswerIsTheCaption() {
 // and the answer it gives afterwards touches no page.
 void TestAnOpenChooserIsClosedWithItsWindow() {
   const auto joined = DemoOnTheWindowsPage();
-  auto &choosers = joined->choosers;
+  const auto &choosers = joined->choosers;
   joined->loop->Then([&joined] { ClickOn(*joined, kOpenButton); });
   joined->loop->Then(
       [&joined] { joined->stage.Output().ToApp(app::Close{kWindow}); });

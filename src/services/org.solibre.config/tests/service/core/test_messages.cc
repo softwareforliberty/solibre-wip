@@ -136,15 +136,15 @@ void TestALineAboutAnAddressNeverWritesAnAppIdThatIsNotOne() {
         "config-service: an invalid app id settings 2: schema conflict; the "
         "later client gets its own defaults");
   const std::string failed = messages::CannotWrite(kLayout, address, EIO, 1);
-  CHECK(failed.find('\n') == std::string::npos);
-  CHECK(failed.find("an invalid app id") != std::string::npos);
+  CHECK(!failed.contains('\n'));
+  CHECK(failed.contains("an invalid app id"));
 }
 
 void TestAConfigNameThatIsNotOneIsNeverWrittenIntoALine() {
   const std::string conflict =
       messages::SchemaConflict(Where("org.example", "bad\nname"));
-  CHECK(conflict.find('\n') == std::string::npos);
-  CHECK(conflict.find("an invalid config name") != std::string::npos);
+  CHECK(!conflict.contains('\n'));
+  CHECK(conflict.contains("an invalid config name"));
 }
 
 }  // namespace

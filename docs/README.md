@@ -144,6 +144,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0039 Text editing and its undo steps live in the app; the worker draws](adr/0039-text-editing-lives-in-the-app.md)
 - [0040 A submenu is a window the desktop's worker opens, under an id the desktop reserves](adr/0040-a-submenu-is-a-window-the-desktops-worker-opens.md)
 - [0041 The display core passes menus on without holding them](adr/0041-the-display-core-passes-menus-on-without-holding-them.md)
+- [0042 clang-tidy 23 lints the C++, with the checks 18 lacked turned off](adr/0042-clang-tidy-23-lints-the-cxx-its-new-checks-off.md)
 
 ## Specs
 

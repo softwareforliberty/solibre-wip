@@ -1326,7 +1326,7 @@ bool Worker::ReshowWindow(WindowId id, Shown &shown, bool rescale) {
 // when the scale changed, and every window is told again with a full frame.
 void Worker::Reshow(bool rescale) {
   for (auto next = shown_.begin(); next != shown_.end();) {
-    auto current = next++;
+    const auto current = next++;
     if (!ReshowWindow(current->first, current->second, rescale)) {
       // The encoder refuses the window, as `Show` does when it can tell: it is
       // forgotten and the core never hears of it (debug-popup-kills-worker R7).

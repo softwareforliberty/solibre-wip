@@ -116,7 +116,7 @@ class Rig {
     area.colour = "text.body";
     area.item.enabled = true;
     Require(trees_.Apply(area).has_value());
-    auto keeper = std::make_shared<const std::string>(text);
+    const auto keeper = std::make_shared<const std::string>(text);
     app::SetAreaText set;
     set.window = kWindow;
     set.node = kArea;

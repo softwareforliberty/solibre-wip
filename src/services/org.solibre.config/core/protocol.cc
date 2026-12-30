@@ -339,6 +339,7 @@ class In {
       return {};
     }
     std::string text(length, '\0');
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     std::memcpy(text.data(), bytes_.data() + at_, length);
     at_ += length;
     if (!IsUtf8(text)) {

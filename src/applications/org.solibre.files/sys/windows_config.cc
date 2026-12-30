@@ -126,6 +126,7 @@ std::vector<WindowRecord> ConfigWindows::Load() {
       std::min({held.folders.size(), held.sorts.size(), held.descending.size(),
                 held.hidden.size()});
   std::vector<WindowRecord> records;
+  records.reserve(count);
   for (std::size_t at = 0; at < count; ++at) {
     records.push_back({.folder = held.folders.at(at),
                        .column = ColumnOf(held.sorts.at(at)),

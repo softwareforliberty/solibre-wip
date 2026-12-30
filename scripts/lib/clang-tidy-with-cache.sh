@@ -44,7 +44,8 @@
 # every source is analysed and nothing is remembered. TIDY_USED names the
 # running list of a full lint's keys. STORE names the store and
 # SOLIBRE_IMAGE_ID the image's id, for the inputs key. The tools are named by
-# CLANG_TIDY (default clang-tidy-18), CLANG_CXX (default clang++-18) and
+# CLANG_TIDY (default clang-tidy-23, record 0042), CLANG_CXX (default
+# clang++-18, the compiler, which the lint's compile-alone check uses) and
 # STORE_PYTHON (default /opt/solibre-python/bin/python). TIDY_SLOTS names
 # the folder of job slots, and TIDY_JOBS how many, that clang-tidy waits for
 # (scripts/lib/run-in-a-job-slot.sh); without TIDY_SLOTS it runs at once.
@@ -55,7 +56,7 @@
 
 set -eu
 
-readonly CLANG_TIDY="${CLANG_TIDY:-clang-tidy-18}"
+readonly CLANG_TIDY="${CLANG_TIDY:-clang-tidy-23}"
 readonly CLANG_CXX="${CLANG_CXX:-clang++-18}"
 readonly STORE_PYTHON="${STORE_PYTHON:-/opt/solibre-python/bin/python}"
 readonly USAGE='usage: clang-tidy-with-cache.sh <source> [<compiler argument>]...'

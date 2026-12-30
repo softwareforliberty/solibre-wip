@@ -336,7 +336,7 @@ void TestAButtonsFillRadiusAndPaddingAreSent() {
 void TestAButtonsContentReplacesItsTextAndSetTextReplacesTheContent() {
   Harness harness;
   Button &button = ContentOf<Button>(harness, std::string("Tile"));
-  auto content = button.SetContent(std::make_unique<Label>("Custom"));
+  const auto content = button.SetContent(std::make_unique<Label>("Custom"));
   Expect(content.has_value());
   harness.App().Post([&button] { Expect(button.SetText("Back").has_value()); });
 
@@ -580,7 +580,7 @@ void TestAFieldSendsWhetherItMayTakeTheFirstFocus() {
 void TestAWindowAsksForNoFocusedControl() {
   Harness harness;
   Window &window = harness.MakeWindow();
-  auto content = window.SetContent(std::make_unique<TextField>());
+  const auto content = window.SetContent(std::make_unique<TextField>());
   Expect(content.has_value());
   window.ClearFocus();
 

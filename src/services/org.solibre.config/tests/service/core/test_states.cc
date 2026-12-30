@@ -40,7 +40,7 @@ const char *const kStored =
     "config schema=2 {\n a \"stored\"\n n 1\n g {\n  b #true\n }\n}\n";
 
 bool Has(const std::string &text, const std::string &part) {
-  return text.find(part) != std::string::npos;
+  return text.contains(part);
 }
 
 int Writes(const Rig &rig) { return rig.files.writes; }

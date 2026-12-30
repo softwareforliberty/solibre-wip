@@ -120,7 +120,7 @@ void TestItSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn() {
   ended.Platform().script.push_back(Handshake());
   // The loop refuses a descriptor that is watched already.
   const Pipe taken;
-  auto held = ended.App().Watch(taken.Descriptor(), [] {});
+  const auto held = ended.App().Watch(taken.Descriptor(), [] {});
   Expect(held.has_value());
   int dispatches = 0;
 

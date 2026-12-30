@@ -296,7 +296,7 @@ const EndMark &Builder::Mark() {
     }
     const ShapedRun shaped =
         shaper.ShapeRun(face, kEllipsisText, Direction::kLeftToRight, 0);
-    auto run = std::make_shared<GlyphRun>();
+    const auto run = std::make_shared<GlyphRun>();
     run->ascender = context_.metrics.ascender;
     run->descender = context_.metrics.descender;
     double pen = 0;

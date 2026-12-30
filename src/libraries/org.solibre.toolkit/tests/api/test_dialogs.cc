@@ -450,7 +450,7 @@ void TestAMessageTheOwnerClosesIsDismissedAndCloseCallsNoHandler() {
 
 void TestAMessageTakesAnotherButtonText() {
   Harness harness;
-  auto shown =
+  const auto shown =
       MessageDialog::Show(harness.App(), std::nullopt, "T", "Text", "Got it");
   Expect(shown.has_value());
 

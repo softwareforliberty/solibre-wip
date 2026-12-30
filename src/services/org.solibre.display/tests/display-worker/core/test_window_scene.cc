@@ -2318,7 +2318,7 @@ void AddArea(Rig &rig, bool enabled = true, const std::string &padding = "",
 // The text the app sets in area 5, of `serial`.
 void SetAreaTextOf(Rig &rig, const std::string &text,
                    std::uint32_t serial = 0) {
-  auto keeper = std::make_shared<const std::string>(text);
+  const auto keeper = std::make_shared<const std::string>(text);
   const std::string_view bytes(*keeper);
   app::SetAreaText set;
   set.window = 1;

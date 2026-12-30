@@ -1,6 +1,7 @@
 #include "pages/window_parts_page.h"
 
 #include <chrono>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>

@@ -47,9 +47,10 @@ std::string_view TakeLine(std::string_view &text) {
 }
 
 bool ReadNumber(std::string_view text, int &value) {
-  const auto parsed =
-      std::from_chars(text.data(), text.data() + text.size(), value);
-  return parsed.ec == std::errc() && parsed.ptr == text.data() + text.size();
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+  const char *const end = text.data() + text.size();
+  const auto parsed = std::from_chars(text.data(), end, value);
+  return parsed.ec == std::errc() && parsed.ptr == end;
 }
 
 // Whether `line` is `<name> <number>`, and the number.
@@ -77,8 +78,7 @@ bool IsSide(int side) { return side >= 1 && side <= kMaxIconSide; }
 
 // Whether `name` is the name of a file in the icons folder.
 bool IsFileName(const std::string &name) {
-  return !name.empty() && name != "." && name != ".." &&
-         name.find('/') == std::string::npos;
+  return !name.empty() && name != "." && name != ".." && !name.contains('/');
 }
 
 // The pixel at the four bytes of `text` from `at`: straight RGBA to

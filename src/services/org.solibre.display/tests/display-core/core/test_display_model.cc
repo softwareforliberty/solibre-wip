@@ -814,6 +814,7 @@ void TestAnAppStartedAtTheLimitOfSixteenConnectionsStartsNothingAndSaysWhy() {
   }
   rig.model.SetApps(Found(9));
   std::vector<StartupEntry> nodes;
+  nodes.reserve(9);
   for (std::size_t index = 0; index < 9; ++index) {
     nodes.push_back(
         Node(StartupEntry::Kind::kApp, "org.a." + std::to_string(index)));
@@ -1407,7 +1408,7 @@ void TestADesktopWindowFromAnotherWorkerIsAProtocolError() {
   OpenDesktopWindow(rig, id, 1, worker::WindowKind::kBar,
                     PixelRect{0, 0, 1280, 28});
   CHECK(rig.output.printed.size() == 1);
-  CHECK(rig.output.printed.at(0).find("desktop window") != std::string::npos);
+  CHECK(rig.output.printed.at(0).contains("desktop window"));
   CHECK(rig.model.Windows().BottomToTop().empty());
   CHECK(rig.output.requests.size() == 1);
 }
@@ -1461,8 +1462,7 @@ void TestAMenuOutsideItsSetIsAProtocolError() {
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, OneMenu(0), 0);
   CHECK(rig.output.printed.size() == 1);
-  CHECK(rig.output.printed.at(0).find("menu outside a menu set") !=
-        std::string::npos);
+  CHECK(rig.output.printed.at(0).contains("menu outside a menu set"));
   CHECK(rig.output.requests.size() == 1);
 }
 
@@ -1526,7 +1526,7 @@ void TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape() {
   rig.model.FrameShown(0);
   rig.model.OnWorker(id, worker::Cursor{1, worker::CursorShape::kText}, 10);
   CHECK(rig.model.WantsFrame());
-  auto frame = rig.model.BuildFrame(1);
+  const auto frame = rig.model.BuildFrame(1);
   CHECK(CursorPoints(frame) == 12);
   rig.model.FrameShown(1);
   // Over the title bar, and over no window, the arrow.
@@ -2018,14 +2018,12 @@ void TestAWorkersFramesAreCountedAsFullAboveHalfTheBuffer() {
   rig.Buffer(id, 1, 1);
   rig.Buffer(id, 1, 2);
   rig.Frame(id, 1, 1, {0, 0, 10, 10}, 1500);
-  CHECK(rig.stats.Text().find("worker-partial 1 1.5 1.5 1.5\n") !=
-        std::string::npos);
+  CHECK(rig.stats.Text().contains("worker-partial 1 1.5 1.5 1.5\n"));
   // Exactly half is not more than half.
   rig.Frame(id, 1, 2, {0, 0, 200, 50}, 2000);
-  CHECK(rig.stats.Text().find("worker-partial 2 ") != std::string::npos);
+  CHECK(rig.stats.Text().contains("worker-partial 2 "));
   rig.Frame(id, 1, 1, {0, 0, 200, 51}, 30000);
-  CHECK(rig.stats.Text().find("worker-full 1 30.0 30.0 30.0\n") !=
-        std::string::npos);
+  CHECK(rig.stats.Text().contains("worker-full 1 30.0 30.0 30.0\n"));
 }
 
 void TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt() {
@@ -2409,9 +2407,8 @@ void TestASyncAnswerNeverClearsNotResponding() {
   // A sync is sent and answered: the mark of the app stays.
   rig.Open(id, 2, 300);
   rig.model.OnTime(1400);
-  CHECK(rig.output.records.back().find("not-responding w") !=
-        std::string::npos);
-  CHECK(rig.output.records.back().find(" ok ") == std::string::npos);
+  CHECK(rig.output.records.back().contains("not-responding w"));
+  CHECK(!rig.output.records.back().contains(" ok "));
 }
 
 void TestRespondingNeverClearsTheSyncWatchdogsMarkAndASyncAnswerKeepsTheOther() {
@@ -2427,8 +2424,7 @@ void TestRespondingNeverClearsTheSyncWatchdogsMarkAndASyncAnswerKeepsTheOther() 
   CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
   rig.Settle(id, 1500);
   rig.model.OnTime(2600);
-  CHECK(rig.output.records.back().find("not-responding w") !=
-        std::string::npos);
+  CHECK(rig.output.records.back().contains("not-responding w"));
 }
 
 void TestAWorkerStillSilentThreeSecondsLaterIsKilledOnce() {
@@ -3599,7 +3595,7 @@ void ExpectAnAppsRequestIsRefused(const Request &request) {
   rig.Open(id, 1);
   rig.model.OnWorker(id, request, 0);
   CHECK(rig.output.printed.size() == 1);
-  CHECK(rig.output.printed.at(0).find("not the desktop") != std::string::npos);
+  CHECK(rig.output.printed.at(0).contains("not the desktop"));
   CHECK(rig.output.requests.size() == 1);
 }
 
@@ -3808,8 +3804,7 @@ void ExpectARequestPastTheAppsIsRefused(const Request &request) {
   const World world = StartWorld(rig, 2);
   rig.model.OnWorker(world.desktop.worker, request, 0);
   CHECK(rig.output.printed.size() == 1);
-  CHECK(rig.output.printed.at(0).find("past the found apps") !=
-        std::string::npos);
+  CHECK(rig.output.printed.at(0).contains("past the found apps"));
   CHECK(rig.output.requests.size() == 1);
 }
 
@@ -3868,8 +3863,7 @@ void TestRaiseWindowOfAnotherConnectionsWindowIsAProtocolError() {
   const auto [world, first, second] = StartTwoAppsWithAWindowEach(rig);
   rig.model.OnWorker(world.desktop.worker, worker::RaiseWindow{1}, 0);
   CHECK(rig.output.printed.size() == 1);
-  CHECK(rig.output.printed.at(0).find("not one of its normal windows") !=
-        std::string::npos);
+  CHECK(rig.output.printed.at(0).contains("not one of its normal windows"));
   CHECK(rig.output.requests.size() == 1);
   CHECK(rig.model.Windows().Focused() == std::optional(second));
   CHECK(rig.model.Windows().BottomToTop().front().key == first);

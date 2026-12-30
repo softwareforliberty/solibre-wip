@@ -102,7 +102,7 @@ void TestADestroyedWatchIsNoLongerWatchedOrRun() {
   const Pipe pipe;
   int runs = 0;
   InTurns(harness, {[&] {
-                      auto watch =
+                      const auto watch =
                           harness.App().Watch(pipe.read, [&] { ++runs; });
                       Expect(watch.has_value());
                     },

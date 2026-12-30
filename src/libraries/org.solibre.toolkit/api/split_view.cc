@@ -260,7 +260,7 @@ std::expected<void, Error> SplitView::SetCollapsed(bool collapsed) {
 
 std::expected<void, Error> SplitView::SetContentBar(
     std::unique_ptr<Widget> bar) {
-  Layers &layers = *layers_;
+  const Layers &layers = *layers_;
   layers.bar->Clear();
   if (!bar) {
     [[maybe_unused]] const auto hidden = detail::Parts::Hide(*layers.bar, true);

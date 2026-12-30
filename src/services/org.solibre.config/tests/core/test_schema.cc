@@ -86,8 +86,7 @@ bool BreaksRule(const SchemaTree &tree, int rule, const std::string &path) {
   }
   const std::string &message = checked.error().message;
   return message.starts_with(path) &&
-         message.find("rule " + std::to_string(rule) + ":") !=
-             std::string::npos;
+         message.contains("rule " + std::to_string(rule) + ":");
 }
 
 void TestASoundSchemaPasses() {

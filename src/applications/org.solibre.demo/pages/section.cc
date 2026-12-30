@@ -1,5 +1,6 @@
 #include "pages/section.h"
 
+#include <expected>
 #include <functional>
 #include <memory>
 #include <string>

@@ -22,9 +22,9 @@ template <typename AnyHarness>
 void InTurns(AnyHarness &harness, std::vector<std::function<void()>> turns,
              std::vector<Batch> later = {}) {
   const std::size_t count = turns.size();
-  auto shared =
+  const auto shared =
       std::make_shared<std::vector<std::function<void()>>>(std::move(turns));
-  auto step = std::make_shared<std::function<void(std::size_t)>>();
+  const auto step = std::make_shared<std::function<void(std::size_t)>>();
   AnyHarness *where = &harness;
   *step = [where, shared, step](std::size_t at) {
     if (at >= shared->size()) {

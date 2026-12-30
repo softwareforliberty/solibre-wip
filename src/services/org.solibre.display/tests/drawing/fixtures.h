@@ -87,7 +87,7 @@ inline std::string SampleThemeText() {
 
 /// The text of `SampleThemeText` loaded; its load is a test of its own.
 inline Theme SampleTheme() {
-  auto theme = LoadTheme(SampleThemeText());
+  const auto theme = LoadTheme(SampleThemeText());
   return theme.value_or(Theme{});
 }
 

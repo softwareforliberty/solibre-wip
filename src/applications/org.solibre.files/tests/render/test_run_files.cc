@@ -118,7 +118,7 @@ void TestFilesSaysWhenItCannotWatchAConfigAndRunsOn() {
   // jscpd:ignore-start (as Text Editor's test sets up its refused watch)
   // The loop refuses a descriptor that is watched already.
   const Pipe taken;
-  auto held = ended.App().Watch(taken.Descriptor(), [] {});
+  const auto held = ended.App().Watch(taken.Descriptor(), [] {});
   Expect(held.has_value());
   // jscpd:ignore-end
   int dispatches = 0;

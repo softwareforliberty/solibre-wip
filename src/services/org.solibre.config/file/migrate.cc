@@ -261,9 +261,10 @@ std::optional<kdl::Value> StringToInt(const kdl::Value &argument) {
     digits.remove_prefix(1);
   }
   std::int64_t parsed = 0;
-  const auto result =
-      std::from_chars(digits.data(), digits.data() + digits.size(), parsed);
-  if (result.ec != std::errc() || result.ptr != digits.data() + digits.size()) {
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+  const char *const end = digits.data() + digits.size();
+  const auto result = std::from_chars(digits.data(), end, parsed);
+  if (result.ec != std::errc() || result.ptr != end) {
     return std::nullopt;
   }
   return IntegerValue(parsed);
@@ -271,8 +272,7 @@ std::optional<kdl::Value> StringToInt(const kdl::Value &argument) {
 
 std::optional<kdl::Value> StringToDouble(const kdl::Value &argument) {
   const auto *text = std::get_if<std::string>(&argument.data);
-  if (text == nullptr || text->empty() ||
-      text->find('\0') != std::string::npos ||
+  if (text == nullptr || text->empty() || text->contains('\0') ||
       std::isspace(static_cast<unsigned char>(text->front())) != 0) {
     return std::nullopt;
   }

@@ -124,9 +124,9 @@ void TestAFractionKeepsAsManyDigitsAsFit() {
 
 void TestTheExponentIsReadBoundedNotByStoi() {
   Expect(Fit("1e+99999999999999999999") == "###" ||
-         Fit("1e+99999999999999999999").find('E') != std::string::npos);
+         Fit("1e+99999999999999999999").contains('E'));
   Expect(Fit("1e-99999999999999999999") == "###" ||
-         Fit("1e-99999999999999999999").find('E') != std::string::npos);
+         Fit("1e-99999999999999999999").contains('E'));
   Expect(Fit("1e+308", 200) == "1E+308");
   Expect(Fit("5e-324", 200) == "5E-324");
 }

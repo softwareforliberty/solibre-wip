@@ -57,7 +57,7 @@ std::string RenderedText(const kdl::Document &document) {
 }
 
 bool Has(const std::string &text, const std::string &part) {
-  return text.find(part) != std::string::npos;
+  return text.contains(part);
 }
 
 // Where `part` is in `text`, or the text's length.

@@ -3,7 +3,6 @@
 #include <string>
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include <solibre/app-framework/document_files.h>
 #include "document_state.h"

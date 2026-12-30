@@ -237,7 +237,7 @@ std::expected<void, WriteError> WriteNode(const Node &node, std::size_t depth,
       }
     }
     out += node.children.empty() ? "" : indent;
-    out += "}";
+    out += '}';
   }
   out += '\n';
   return {};

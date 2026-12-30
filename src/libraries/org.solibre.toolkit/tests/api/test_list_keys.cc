@@ -137,7 +137,7 @@ void TestOnlyOneListOfAWindowHasItsKeysOn() {
 void TestASearchFieldBesideTheListLeavesItsKeysOn() {
   Harness harness;
   auto &column = ContentOf<Column>(harness);
-  auto search = column.Add(std::make_unique<SearchField>());
+  const auto search = column.Add(std::make_unique<SearchField>());
   auto made = column.Add(std::make_unique<List>());
   Expect(search.has_value() && made.has_value());
   List &list = made->get();

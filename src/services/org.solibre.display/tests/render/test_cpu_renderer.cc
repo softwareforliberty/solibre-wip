@@ -823,7 +823,7 @@ void TestAGlyphMaskIsPlacedFromItsPenAndBearings() {
 // The glyph's own vertical offset and the run's origin add: the pen is at
 // the origin's y plus the glyph's.
 void TestAGlyphIsPlacedBelowItsRunsOriginByItsOwnOffset() {
-  auto run = std::make_shared<GlyphRun>();
+  const auto run = std::make_shared<GlyphRun>();
   run->glyphs.push_back({MaskOfBytes(1, 1, {255}), 2, 3});
   const Image image = Draw(GlyphsOne(run, {10, 20}), 24, 24, kCanary);
   CHECK(image.At(12, 23) == Rgb(255, 255, 255));
@@ -895,7 +895,7 @@ void TestAGlyphIsCutByItsClipTheRegionAndTheTarget() {
 }
 
 void TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing() {
-  auto run = std::make_shared<GlyphRun>();
+  const auto run = std::make_shared<GlyphRun>();
   run->glyphs.push_back({nullptr, 0, 0});
   run->glyphs.push_back(
       {std::make_shared<solibre::display::GlyphMask>(), 4, 0});

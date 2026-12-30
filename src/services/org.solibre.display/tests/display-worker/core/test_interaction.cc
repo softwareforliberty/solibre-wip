@@ -261,7 +261,7 @@ class Fixture {
   void AddRegion(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
                  int h) {
     Add(Added(node, app::NodeKind::kRegion, parent));
-    auto region = Placed<app::SetRegion>(node, x, y, w, h);
+    const auto region = Placed<app::SetRegion>(node, x, y, w, h);
     Add(region);
   }
 

@@ -1,4 +1,5 @@
 *
+!docker/clang-tidy/
 !docker/requirements.txt
 !docker/step-sandbox/
 !docker/instance/

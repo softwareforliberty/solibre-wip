@@ -465,12 +465,12 @@ cxx_host_only() {
 
 # Prints, with a shell in the container, the hash of the packages, and their
 # versions, that clang-tidy's results depend on outside the checkout: those
-# with files under the system's include folder, LLVM's and GCC's, and the
-# one of clang-tidy itself (W50).
+# with files under the system's include folder, clang-tidy's LLVM's and GCC's,
+# and the one of clang-tidy itself (W50).
 # shellcheck disable=SC2016 # The container's shell expands these.
-readonly TIDY_PACKAGES='tidy="$(command -v clang-tidy-18)" || exit
+readonly TIDY_PACKAGES='tidy="$(command -v clang-tidy-23)" || exit
   {
-    dpkg -S /usr/include /usr/lib/llvm-18 /usr/lib/gcc | sed "s/: .*//" |
+    dpkg -S /usr/include /usr/lib/llvm-23 /usr/lib/gcc | sed "s/: .*//" |
       tr "," "\n"
     dpkg -S "${tidy}" "$(readlink -f "${tidy}")" | sed "s/: .*//"
   } | tr -d " " | LC_ALL=C sort -u |

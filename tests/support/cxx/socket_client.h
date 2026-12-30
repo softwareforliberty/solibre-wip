@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -68,7 +69,7 @@ inline ClientReply ReceiveReply(int fd) {
   ClientReply reply;
   reply.closed = length <= 0;
   if (length > 0) {
-    reply.bytes.assign(buffer.begin(), buffer.begin() + length);
+    reply.bytes.assign(buffer.begin(), std::next(buffer.begin(), length));
   }
   const cmsghdr *message = CMSG_FIRSTHDR(&header);
   if (message != nullptr && message->cmsg_type == SCM_RIGHTS) {

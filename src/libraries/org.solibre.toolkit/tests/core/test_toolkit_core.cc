@@ -664,7 +664,7 @@ void TestAGroupTheToolkitCannotBuildIsToldToTheAppOnceInTheNextTurn() {
   memory.Fail(true);
 
   (void)loop.Connect();
-  Expect(Trace(loop.platform).find("set-cells") == std::string::npos);
+  Expect(!Trace(loop.platform).contains("set-cells"));
   Expect(events.grid_answers.empty());
   (void)loop.core.Turn(Messages());
   Expect(events.grid_answers == std::vector<bool>{true});
@@ -674,7 +674,7 @@ void TestAGroupTheToolkitCannotBuildIsToldToTheAppOnceInTheNextTurn() {
   loop.platform.ClearSent();
   grid->GridQueued();
   (void)loop.core.Turn(Messages());
-  Expect(Trace(loop.platform).find("set-cells") != std::string::npos);
+  Expect(Trace(loop.platform).contains("set-cells"));
   (void)loop.core.Turn(Messages());
   Expect(events.grid_answers == std::vector<bool>{true});
 }

@@ -55,7 +55,7 @@ role "c7" "c9"
 role "big" "c3"
 role "ghost" "nowhere"
 )";
-  auto theme = LoadTheme(text);
+  const auto theme = LoadTheme(text);
   Expect(theme.has_value());
   return theme.value_or(Theme{});
 }
@@ -204,7 +204,7 @@ Theme WithBoxRoles() {
       "role \"box.fill.pressed\" \"c3\"\nrole \"box.fill.hover\" \"c4\"\n"
       "role \"box.fill.focus\" \"c5\"\n"
       "role \"ghost.fill\" \"c1\"\nrole \"ghost.fill.hover\" \"nowhere\"\n";
-  auto loaded = LoadTheme(text);
+  const auto loaded = LoadTheme(text);
   Expect(loaded.has_value());
   return loaded.value_or(Theme{});
 }
