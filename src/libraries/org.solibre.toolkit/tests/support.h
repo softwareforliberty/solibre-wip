@@ -408,14 +408,21 @@ class FakeNodeEvents final : public detail::NodeEvents {
   }
   bool BoxKey(const Key &key) override {
     box_keys.push_back(key.keysym);
-    return takes_box_keys;
+    const bool takes = takes_box_keys;
+    if (during_box_key) {
+      during_box_key();
+    }
+    return takes;
   }
-  /// The keys a box was given, and whether it takes them.
-  std::vector<std::uint32_t> box_keys;
-  bool takes_box_keys = false;
   [[nodiscard]] std::weak_ptr<detail::NodeEvents> Weak() override {
     return std::shared_ptr<detail::NodeEvents>(life, this);
   }
+
+  /// The keys a box was given, whether it takes them, and what its handler
+  /// does besides.
+  std::vector<std::uint32_t> box_keys;
+  bool takes_box_keys = false;
+  std::function<void()> during_box_key;
 
   /// The presses, drags, releases and cancels of a box, in order, and what
   /// their handler does besides hearing them.

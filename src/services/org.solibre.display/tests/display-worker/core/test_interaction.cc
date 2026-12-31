@@ -200,6 +200,16 @@ class Fixture {
     Add(box);
   }
 
+  // A slider's shape under the root: a box that takes the focus and the left
+  // button.
+  void SetSliderBox(std::uint32_t node, int x, int y, int w, int h) {
+    Ensure(node, app::NodeKind::kBox);
+    auto box = Placed<app::SetBox>(node, x, y, w, h);
+    box.focusable = true;
+    box.pointer_buttons = 1;
+    Add(box);
+  }
+
   // A button under `parent`.
   void SetButtonIn(std::uint32_t node, std::uint32_t parent, int x, int y,
                    int w, int h) {
@@ -1089,6 +1099,24 @@ void TestAPressOnABoxIsReportedUntilItsReleaseAndMovesNoFocus() {
   Expect(up.redraw && !interaction.States(40).pressed);
   Expect(interaction.States(5).hover);
   Expect(Move(interaction, frame, 62, 30).box_pointers.empty());
+}
+
+// Covers: canvas-slider R17: a press on a slider's box, which can have the
+// focus, moves none, from the press to the release.
+void TestAPressOnASliderBoxMovesNoFocus() {
+  Fixture fixture;
+  fixture.SetSliderBox(31, 60, 0, 35, 35);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnFocus(true, frame);
+  const std::optional<std::uint32_t> focused = interaction.Focused();
+  Expect(focused.has_value() && focused != 31U);
+  Expect(BoxesOf(Press(interaction, frame, 62, 30)) ==
+         Sent{{31, BoxKind::kPress}});
+  Expect(interaction.Focused() == focused);
+  (void)Move(interaction, frame, 70, 30);
+  (void)Release(interaction, frame, 70, 30);
+  Expect(interaction.Focused() == focused);
 }
 
 // Covers: canvas-slider R5, R6: only the innermost box under the press hears
@@ -3220,6 +3248,7 @@ int main() {
   TestOnlyTheInnermostBoxUnderThePressHearsIt();
   TestAControlInABoxTakesItsOwnPressesOfAnyButton();
   TestWhileABoxIsPressedOtherButtonsGiveNothing();
+  TestAPressOnASliderBoxMovesNoFocus();
   TestAPressOnABoxWhileAnotherButtonIsHeldGivesNothing();
   TestALinkedLabelInABoxTakesItsOwnPressesOfAnyButton();
   TestAPressInAScrollBarsBandIsNotABoxes();

@@ -1044,6 +1044,37 @@ void TestABoxThatIsDisabledOrTakesNoFocusIsGivenNoKey() {
   Expect(plain.events.box_keys.empty());
 }
 
+// Covers: canvas-slider R16: a box's key handler may destroy the window,
+// whether it takes the key or leaves it.
+void TestABoxsKeyHandlerMayDestroyTheWindow() {
+  for (const bool takes : {true, false}) {
+    std::set<std::uint32_t> closing;
+    PendingChanges pending;
+    FakeWindowEvents window_events;
+    auto window = std::make_unique<WindowModel>(1, TitledWindow(),
+                                                &window_events, pending);
+    std::map<std::uint32_t, WindowModel *> windows{{1, window.get()}};
+    ActiveStack stacks;
+    BoxPresses presses;
+    Dispatch dispatch{windows, closing, stacks, presses};
+    FakeNodeEvents events;
+    std::unique_ptr<NodeState> box = MakeNode(Kind::kBox, &events);
+    Expect(window->Root().Adopt(*box).has_value());
+    Expect(edit::SetFocusable(*box, true).has_value());
+    events.takes_box_keys = takes;
+    events.during_box_key = [&] {
+      windows.erase(1);
+      box.reset();
+      window.reset();
+    };
+
+    dispatch.Handle(KeyPress(65, "a", static_cast<std::int32_t>(box->Id()), 1));
+
+    Expect(events.box_keys.size() == 1);
+    Expect(window_events.keys.empty());
+  }
+}
+
 // Covers: file-tracking R40: a key with a focused control goes to the text
 // input with its time; the window's key handler hears it only when the input
 // did not take it.
@@ -1174,6 +1205,7 @@ int main() {
   TestAKeyAFocusedBoxTakesReachesNothingElse();
   TestAKeyAFocusedBoxDoesNotTakeGoesOn();
   TestABoxThatIsDisabledOrTakesNoFocusIsGivenNoKey();
+  TestABoxsKeyHandlerMayDestroyTheWindow();
   TestPointerFocusAndViewportReachTheTextInput();
   TestAnAreaAnswerCarriesItsSerialToTheTextInput();
   return check_status();

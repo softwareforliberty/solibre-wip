@@ -1279,6 +1279,10 @@ void TestALostPressEndsBeforeTheTurnsEnd() {
     Expect(edit::SetEnabled(*disabled.box, false).has_value());
   });
   Expect(disabled.Cancelled());
+  PressedBox hidden;
+  hidden.In(
+      [&hidden] { Expect(edit::SetHidden(*hidden.box, true).has_value()); });
+  Expect(hidden.Cancelled());
 }
 
 // The box keeps no id of its own, so it is lost though it joins again.
