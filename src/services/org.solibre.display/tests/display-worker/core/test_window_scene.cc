@@ -692,6 +692,55 @@ void Pointer(Rig &rig, solibre::display::protocol::worker::PointerKind kind,
       now, rig.Styled());
 }
 
+// ----- Boxes that report presses (canvas-slider R2).
+
+// A slider's shape, which is a focusable box 2 at (10, 10) of 40 by 20 with a
+// box 3 in it, and a pointer area, box 4 at (10, 40) of 40 by 20.
+void AddSliderAndArea(Rig &rig) {
+  rig.Ensure(2, app::NodeKind::kBox);
+  auto slider = Placed<app::SetBox>(2, 10, 10, 40, 20);
+  slider.focusable = true;
+  slider.pointer_buttons = 1;
+  slider.container.fill = "card.fill";
+  Expect(rig.Trees().Apply(slider).has_value());
+  Expect(rig.Trees().Apply(Added(3, app::NodeKind::kBox, 2)).has_value());
+  Expect(rig.Trees().Apply(Placed<app::SetBox>(3, 5, 5, 10, 10)).has_value());
+  rig.Ensure(4, app::NodeKind::kBox);
+  auto area = Placed<app::SetBox>(4, 10, 40, 40, 20);
+  area.pointer_buttons = 7;
+  Expect(rig.Trees().Apply(area).has_value());
+  rig.CommitAndFocus();
+}
+
+// Covers: canvas-slider R2: a press, a drag, a release and a key reach the
+// app, and the frame is as it was until the app sends something.
+void TestABoxsPressesAndKeysChangeNothingUntilTheAppDoes() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  AddSliderAndArea(rig);
+  const solibre::display::ResolvedNode slider = Resolved(rig, 2);
+  const solibre::display::ResolvedNode knob = Resolved(rig, 3);
+  const solibre::display::ResolvedNode area = Resolved(rig, 4);
+  for (const int y : {15, 45}) {
+    Pointer(rig, Kind::kPress, 30, y);
+    Pointer(rig, Kind::kMotion, 45, y);
+    Pointer(rig, Kind::kRelease, 45, y);
+    const auto sent = rig.Scene().TakeBoxPointers();
+    Expect(sent.size() == 3);
+    Expect(sent.size() == 3 && sent.at(1).x == 35 * 256);
+  }
+  Expect(!Key(rig, kSpace));
+  (void)rig.Frame();
+  Expect(Resolved(rig, 2).box == slider.box);
+  Expect(Resolved(rig, 3).box == knob.box);
+  Expect(Resolved(rig, 4).box == area.box);
+  Expect(Resolved(rig, 2).fill == slider.fill);
+  Expect(rig.Trees().Apply(Placed<app::SetBox>(3, 25, 5, 10, 10)).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Resolved(rig, 3).box.x != knob.box.x);
+}
+
 // ----- Scrolling (R38 to R41).
 
 using ScrollSourceKind = solibre::display::protocol::worker::ScrollSource;
@@ -2851,6 +2900,7 @@ void TestATextAreasScrollBarDragsItsText() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestABoxsPressesAndKeysChangeNothingUntilTheAppDoes();
   TestAFingerScrollsATextArea();
   TestATextAreasScrollBarDragsItsText();
   TestAFocusedFieldInABoxDisabledLaterLosesTheFocusAndTellsTheApp();

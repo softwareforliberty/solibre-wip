@@ -195,6 +195,10 @@ class WindowScene {
   /// the app is told (file-tracking R39).
   [[nodiscard]] std::vector<protocol::app::TextPointer> TakeTextPointers();
 
+  /// The presses, drags, releases and cancels of boxes since the last call,
+  /// in order, as the app is told.
+  [[nodiscard]] std::vector<protocol::app::BoxPointer> TakeBoxPointers();
+
   /// The window's content box is now `size` units.
   void Resize(SizeD size);
 
@@ -503,6 +507,7 @@ class WindowScene {
   std::vector<std::pair<NodeId, std::uint32_t>> scroll_requests_;
   std::vector<FieldFocus> field_focus_;
   std::vector<protocol::app::TextPointer> text_pointers_;
+  std::vector<protocol::app::BoxPointer> box_pointers_;
   /// A field's drawing, the text the scene last saw of the field, whether the
   /// app set a different text since the last frame (R35), and the caret and
   /// anchor the drawing was last given from the field's props (file-tracking

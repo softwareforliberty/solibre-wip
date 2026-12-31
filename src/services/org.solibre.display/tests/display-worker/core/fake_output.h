@@ -714,6 +714,20 @@ class FakeWorkerOutput final : public WorkerOutput {
              (pointer->header ? " header " : " cell ") +
              std::to_string(pointer->count);
     }
+    if (const auto *pointer = std::get_if<app::BoxPointer>(&message)) {
+      static constexpr std::array<const char *, 4> kKinds{
+          " press", " drag", " release", " cancel"};
+      static constexpr std::array<const char *, 3> kButtons{" left", " right",
+                                                            " middle"};
+      return "box-pointer " + std::to_string(pointer->window) + " " +
+             std::to_string(pointer->node) +
+             kKinds.at(static_cast<std::size_t>(pointer->kind)) +
+             kButtons.at(static_cast<std::size_t>(pointer->button)) + " " +
+             std::to_string(pointer->x) + "," + std::to_string(pointer->y) +
+             " of " + std::to_string(pointer->width) + "x" +
+             std::to_string(pointer->height) + Modifiers(pointer->modifiers) +
+             " at " + std::to_string(pointer->time);
+    }
     return "close " + std::to_string(std::get<app::Close>(message).window);
   }
 

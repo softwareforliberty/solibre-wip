@@ -14,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+#include "box_press.h"
 #include "drawing/geometry.h"
 #include "frame.h"
 #include "protocol/app.h"
@@ -126,6 +127,9 @@ struct Effects {
   /// The presses and drags on fields, as `text-pointer` for the app, in
   /// order (file-tracking R39).
   std::vector<protocol::app::TextPointer> text_pointers;
+  /// The presses, drags, releases and cancels of boxes that report them, as
+  /// `box-pointer` for the app, in order.
+  std::vector<protocol::app::BoxPointer> box_pointers;
   /// Edits of text areas, in order.
   std::vector<AreaEdit> area_edits;
   /// The switches a click or Space flipped, in order (system-settings R12).
@@ -258,8 +262,23 @@ class Interaction {
   Effects Leave(const ResolvedFrame &frame, double y);
   Effects PressAny(const protocol::worker::Pointer &event,
                    const ResolvedFrame &frame, double x, double y);
-  Effects ReleaseAny(protocol::worker::Button button,
+  Effects ReleaseAny(const protocol::worker::Pointer &event,
                      const ResolvedFrame &frame, double x, double y);
+  /// The box that reports presses at a point in device pixels, if one takes
+  /// it.
+  [[nodiscard]] static const ResolvedNode *PressBoxAt(
+      const ResolvedFrame &frame, double x, double y);
+  /// What a press on that box brings about.
+  Effects PressBox(const ResolvedNode &box,
+                   const protocol::worker::Pointer &event);
+  /// The box whose press holds, as `frame` shows it.
+  [[nodiscard]] const ResolvedNode *PressedBox(
+      const ResolvedFrame &frame) const;
+  /// Reports a move, or the release, of the box press that holds.
+  void DragBox(const protocol::worker::Pointer &event,
+               const ResolvedFrame &frame, Effects &effects);
+  void ReleaseBox(const protocol::worker::Pointer &event,
+                  const ResolvedFrame &frame, Effects &effects);
   /// The node whose band holds a point in device pixels, if any: the last in
   /// tree order.
   [[nodiscard]] static std::optional<NodeId> BandAt(const ResolvedFrame &frame,
@@ -337,6 +356,8 @@ class Interaction {
   [[nodiscard]] bool Alt() const;
 
   WindowId window_;
+  /// The press on a box that reports it, which keeps that box drawn pressed.
+  BoxPress box_{window_};
   /// Where the pointer is in device pixels, while it is over the window.
   std::optional<PointF> pointer_;
   std::optional<NodeId> hovered_;

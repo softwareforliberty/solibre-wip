@@ -418,6 +418,7 @@ class Resolver {
     out.enabled = enabled;
     if (const auto *box = std::get_if<BoxProps>(&node.props)) {
       out.focusable = box->focusable;
+      out.pointer_buttons = box->pointer_buttons;
     }
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       out.first_focus = field->first_focus;

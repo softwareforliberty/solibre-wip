@@ -202,6 +202,8 @@ class Worker {
   /// Tells the app each field whose focus changed (files-app R44).
   void SendFieldFocus(WindowScene &scene);
   void SendTextPointers(WindowScene &scene);
+  /// Tells the app the presses on boxes that report them.
+  void SendBoxPointers(WindowScene &scene);
   /// Gives each window the focus request and the scrolls of a commit
   /// (files-app R37, R38).
   void AskScenes(const CommitResult &result);

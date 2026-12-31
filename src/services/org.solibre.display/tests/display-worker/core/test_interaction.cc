@@ -173,6 +173,30 @@ class Fixture {
     Add(set);
   }
 
+  // A box under `parent` that reports the presses of `buttons`.
+  void SetPointerBox(std::uint32_t node, std::uint32_t parent, int x, int y,
+                     int w, int h, std::uint8_t buttons = 7,
+                     bool enabled = true) {
+    if (!added_.contains(node)) {
+      Add(Added(node, app::NodeKind::kBox, parent));
+      added_.insert(node);
+    }
+    auto box = Placed<app::SetBox>(node, x, y, w, h);
+    box.pointer_buttons = buttons;
+    box.item.enabled = enabled;
+    Add(box);
+  }
+
+  // A button under `parent`.
+  void SetButtonIn(std::uint32_t node, std::uint32_t parent, int x, int y,
+                   int w, int h) {
+    Add(Added(node, app::NodeKind::kButton, parent));
+    added_.insert(node);
+    auto button = Placed<app::SetButton>(node, x, y, w, h);
+    button.item.enabled = true;
+    Add(button);
+  }
+
   // A focusable box under the root.
   void SetFocusableBox(std::uint32_t node, int x, int y, int w, int h) {
     Ensure(node, app::NodeKind::kBox);
@@ -989,6 +1013,137 @@ void TestAFocusThatStaysDoesNotAskToRevealAnything() {
               .reveal.has_value());
 }
 
+// ----- Boxes that report presses (canvas-slider R5 to R8).
+
+Effects Press(Interaction &interaction, const ResolvedFrame &frame, int x,
+              int y, worker::Button button = worker::Button::kLeft);
+Effects Release(Interaction &interaction, const ResolvedFrame &frame, int x,
+                int y, worker::Button button = worker::Button::kLeft);
+Effects Move(Interaction &interaction, const ResolvedFrame &frame, int x,
+             int y);
+
+using BoxKind = app::BoxPointerKind;
+using Sent = std::vector<std::pair<std::uint32_t, BoxKind>>;
+
+// The node and kind of each `box-pointer` the effects ask for.
+Sent BoxesOf(const Effects &effects) {
+  Sent sent;
+  for (const app::BoxPointer &pointer : effects.box_pointers) {
+    sent.emplace_back(pointer.node, pointer.kind);
+  }
+  return sent;
+}
+
+// The box 40 at (60, 0) of 35 by 35 with the box 41 at (65, 5) of 10 by 10
+// in it, and the button 42 at (80, 20) of 10 by 10, also in box 40.
+void SetAreas(Fixture &fixture, std::uint8_t inner = 7,
+              bool inner_enabled = true) {
+  fixture.SetPointerBox(40, 0, 60, 0, 35, 35);
+  fixture.SetPointerBox(41, 40, 5, 5, 10, 10, inner, inner_enabled);
+  fixture.SetButtonIn(42, 40, 20, 20, 10, 10);
+}
+
+// Whether a right press and release on box 41 of the areas reach no box.
+bool RightPressIsSilent(std::uint8_t inner, bool inner_enabled) {
+  Fixture fixture;
+  SetAreas(fixture, inner, inner_enabled);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects down = Press(interaction, frame, 66, 6, worker::Button::kRight);
+  const Effects up = Release(interaction, frame, 66, 6, worker::Button::kRight);
+  return down.box_pointers.empty() && up.box_pointers.empty();
+}
+
+// Covers: canvas-slider R5, R7, R11, R19: a press on a box is reported, stays
+// pressed wherever the pointer goes, and moves no focus.
+void TestAPressOnABoxIsReportedUntilItsReleaseAndMovesNoFocus() {
+  Fixture fixture;
+  SetAreas(fixture);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnFocus(true, frame);
+  const std::optional<std::uint32_t> focused = interaction.Focused();
+  const Effects down = Press(interaction, frame, 62, 30);
+  Expect(BoxesOf(down) == Sent{{40, BoxKind::kPress}});
+  Expect(down.redraw && down.events.empty());
+  Expect(interaction.Focused() == focused);
+  const Effects away = Move(interaction, frame, 20, 20);
+  Expect(BoxesOf(away) == Sent{{40, BoxKind::kDrag}});
+  Expect(interaction.States(40).pressed);
+  Expect(!interaction.States(5).hover);
+  const Effects up = Release(interaction, frame, 20, 20);
+  Expect(BoxesOf(up) == Sent{{40, BoxKind::kRelease}});
+  Expect(up.redraw && !interaction.States(40).pressed);
+  Expect(interaction.States(5).hover);
+  Expect(Move(interaction, frame, 62, 30).box_pointers.empty());
+}
+
+// Covers: canvas-slider R5, R6: only the innermost box under the press hears
+// it, with the event's own modifiers, and when it is disabled or takes no
+// press of the button, none does.
+void TestOnlyTheInnermostBoxUnderThePressHearsIt() {
+  Fixture fixture;
+  SetAreas(fixture);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  worker::Pointer press = At(worker::PointerKind::kPress, 66, 6);
+  press.modifiers = 9;
+  const Effects down = interaction.OnPointer(press, frame);
+  Expect(BoxesOf(down) == Sent{{41, BoxKind::kPress}});
+  Expect(!down.box_pointers.empty() &&
+         down.box_pointers.front().modifiers == 9);
+  Expect(RightPressIsSilent(7, false));
+  Expect(RightPressIsSilent(1, true));
+}
+
+// Covers: canvas-slider R5, R11: a right or middle press reaches a box, and a
+// control in it takes its own presses of any button.
+void TestAControlInABoxTakesItsOwnPressesOfAnyButton() {
+  Fixture fixture;
+  SetAreas(fixture);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(BoxesOf(Press(interaction, frame, 62, 30, worker::Button::kMiddle)) ==
+         Sent{{40, BoxKind::kPress}});
+  (void)Release(interaction, frame, 62, 30, worker::Button::kMiddle);
+  Expect(Press(interaction, frame, 85, 25, worker::Button::kRight)
+             .box_pointers.empty());
+  (void)Release(interaction, frame, 85, 25, worker::Button::kRight);
+  const Effects down = Press(interaction, frame, 85, 25);
+  Expect(down.box_pointers.empty() && down.events.size() == 1);
+}
+
+// Covers: canvas-slider R8: while a press on a box holds, presses and
+// releases of other buttons give nothing anywhere.
+void TestWhileABoxIsPressedOtherButtonsGiveNothing() {
+  Fixture fixture;
+  SetAreas(fixture);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)Press(interaction, frame, 62, 30, worker::Button::kRight);
+  const Effects second = Press(interaction, frame, 85, 25);
+  Expect(second.box_pointers.empty() && second.events.empty());
+  const Effects over = Release(interaction, frame, 85, 25);
+  Expect(over.box_pointers.empty() && over.events.empty());
+  Expect(BoxesOf(Release(interaction, frame, 62, 30, worker::Button::kRight)) ==
+         Sent{{40, BoxKind::kRelease}});
+}
+
+// Covers: canvas-slider R8: a button already held on another control leaves a
+// press on a box with nothing, and its release too.
+void TestAPressOnABoxWhileAnotherButtonIsHeldGivesNothing() {
+  Fixture fixture;
+  SetAreas(fixture);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)Press(interaction, frame, 85, 25);
+  Expect(Press(interaction, frame, 62, 30, worker::Button::kRight)
+             .box_pointers.empty());
+  Expect(Move(interaction, frame, 62, 30).box_pointers.empty());
+  Expect(Release(interaction, frame, 62, 30, worker::Button::kRight)
+             .box_pointers.empty());
+}
+
 // ----- The scroll bar's band (R72 to R75).
 
 using solibre::display::BarCall;
@@ -1029,15 +1184,30 @@ Effects Move(Interaction &interaction, const ResolvedFrame &frame, int x,
 }
 
 Effects Press(Interaction &interaction, const ResolvedFrame &frame, int x,
-              int y, worker::Button button = worker::Button::kLeft) {
+              int y, worker::Button button) {
   return interaction.OnPointer(At(worker::PointerKind::kPress, x, y, button),
                                frame);
 }
 
 Effects Release(Interaction &interaction, const ResolvedFrame &frame, int x,
-                int y, worker::Button button = worker::Button::kLeft) {
+                int y, worker::Button button) {
   return interaction.OnPointer(At(worker::PointerKind::kRelease, x, y, button),
                                frame);
+}
+
+// Covers: canvas-slider R11: a press in a scroll bar's band goes to the bar,
+// not to a box under it.
+void TestAPressInAScrollBarsBandIsNotABoxes() {
+  ResolvedFrame frame = BarFrame();
+  frame.nodes.push_back(ShownNode(
+      9, app::NodeKind::kBox, {.x = 90, .y = 70, .width = 20, .height = 20}));
+  frame.nodes.back().pointer_buttons = 7;
+  Interaction interaction(1);
+  const Effects band = Press(interaction, frame, 100, 75);
+  Expect(band.box_pointers.empty() && !band.bars.empty());
+  (void)Release(interaction, frame, 100, 75);
+  Expect(BoxesOf(Press(interaction, frame, 92, 75)) ==
+         Sent{{9, BoxKind::kPress}});
 }
 
 // Covers: toolkit-demo R73: no node under the band is hovered while the
@@ -2964,6 +3134,12 @@ void TestAClickOnALabelDoesNothingWhileEitherEndIsDisabled() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAPressOnABoxIsReportedUntilItsReleaseAndMovesNoFocus();
+  TestOnlyTheInnermostBoxUnderThePressHearsIt();
+  TestAControlInABoxTakesItsOwnPressesOfAnyButton();
+  TestWhileABoxIsPressedOtherButtonsGiveNothing();
+  TestAPressOnABoxWhileAnotherButtonIsHeldGivesNothing();
+  TestAPressInAScrollBarsBandIsNotABoxes();
   TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne();
   TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore();
   TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd();

@@ -158,6 +158,8 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
   }
   text_pointers_.insert(text_pointers_.end(), effects.text_pointers.begin(),
                         effects.text_pointers.end());
+  box_pointers_.insert(box_pointers_.end(), effects.box_pointers.begin(),
+                       effects.box_pointers.end());
   for (const BarCall &call : effects.bars) {
     ApplyBar(call, now);
   }
@@ -1113,6 +1115,10 @@ void WindowScene::ApplyScrollToNodes(std::int64_t now) {
 
 std::vector<protocol::app::TextPointer> WindowScene::TakeTextPointers() {
   return std::exchange(text_pointers_, {});
+}
+
+std::vector<protocol::app::BoxPointer> WindowScene::TakeBoxPointers() {
+  return std::exchange(box_pointers_, {});
 }
 
 std::vector<protocol::app::FieldFocus> WindowScene::TakeFieldFocus() {

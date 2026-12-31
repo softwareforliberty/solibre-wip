@@ -564,6 +564,15 @@ void Worker::SendTextPointers(WindowScene &scene) {
   }
 }
 
+// The presses on boxes, which the app's widgets turn into their values.
+void Worker::SendBoxPointers(WindowScene &scene) {
+  for (const app::BoxPointer &pointer : scene.TakeBoxPointers()) {
+    if (!app_gone_) {
+      ToApp(pointer);
+    }
+  }
+}
+
 void Worker::SendBoxSizes(WindowScene &scene) {
   for (const app::BoxSized &sized : scene.TakeBoxSizes()) {
     if (!app_gone_) {
@@ -623,6 +632,7 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendCursor(window, scene);
   SendFieldFocus(scene);
   SendTextPointers(scene);
+  SendBoxPointers(scene);
   SendFlips(window, scene);
   SendDividers(window, scene);
   SendTextViewports(scene);

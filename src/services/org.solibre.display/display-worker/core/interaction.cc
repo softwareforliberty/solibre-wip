@@ -74,12 +74,20 @@ void EndAreaPress(const ResolvedNode *node, Effects &effects) {
   }
 }
 
+// A box that is a control, or that reports the presses on it: it takes the
+// presses on it, and passes none to what is behind.
+bool IsPressBox(const ResolvedNode &node) {
+  return node.kind == NodeKind::kBox &&
+         (node.focusable || node.pointer_buttons != 0);
+}
+
 bool Takes(const ResolvedNode &node) {
   return !node.hidden &&
          (node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton ||
           IsGrabbable(node) || node.kind == NodeKind::kField ||
           node.kind == NodeKind::kTextArea || Flips(node.kind) ||
-          node.kind == NodeKind::kGrid || node.label_for >= 0);
+          node.kind == NodeKind::kGrid || node.label_for >= 0 ||
+          IsPressBox(node));
 }
 
 // Whether a node sends region events: a field takes the press and sends none.
@@ -330,8 +338,13 @@ ControlStates Interaction::States(NodeId node) const {
   ControlStates states;
   const bool key_pressed = std::ranges::any_of(
       key_presses_, [&](const auto &entry) { return entry.second == node; });
-  states.pressed = (pressed_ == node && pressed_over_) || key_pressed;
-  states.hover = hovered_ == node && (!pressed_ || pressed_ == node);
+  // A pressed box stays pressed wherever the pointer goes, and no other node
+  // is hovered meanwhile.
+  const std::optional<NodeId> box = box_.Node();
+  states.pressed =
+      (pressed_ == node && pressed_over_) || box == node || key_pressed;
+  states.hover = hovered_ == node && (!pressed_ || pressed_ == node) &&
+                 (!box || box == node);
   states.focus = keyboard_ && focus_ == node;
   return states;
 }
@@ -570,14 +583,17 @@ Effects Interaction::OnPointer(const worker::Pointer &event,
   }
   switch (event.kind) {
     case worker::PointerKind::kEnter:
-    case worker::PointerKind::kMotion:
-      return Motion(frame, x, y);
+    case worker::PointerKind::kMotion: {
+      Effects effects = Motion(frame, x, y);
+      DragBox(event, frame, effects);
+      return effects;
+    }
     case worker::PointerKind::kLeave:
       return Leave(frame, y);
     case worker::PointerKind::kPress:
       return PressAny(event, frame, x, y);
     case worker::PointerKind::kRelease:
-      return ReleaseAny(event.button, frame, x, y);
+      return ReleaseAny(event, frame, x, y);
   }
   return {};
 }
@@ -666,15 +682,40 @@ Effects Interaction::Leave(const ResolvedFrame &frame, double y) {
   return effects;
 }
 
+const ResolvedNode *Interaction::PressedBox(const ResolvedFrame &frame) const {
+  const std::optional<NodeId> held = box_.Node();
+  return held ? Find(frame, *held) : nullptr;
+}
+
+void Interaction::DragBox(const worker::Pointer &event,
+                          const ResolvedFrame &frame, Effects &effects) {
+  if (const ResolvedNode *box = PressedBox(frame)) {
+    if (const auto drag = box_.Drag(*box, event)) {
+      effects.box_pointers.push_back(*drag);
+    }
+  }
+}
+
+void Interaction::ReleaseBox(const worker::Pointer &event,
+                             const ResolvedFrame &frame, Effects &effects) {
+  if (const ResolvedNode *box = PressedBox(frame)) {
+    if (const auto release = box_.Release(*box, event)) {
+      effects.box_pointers.push_back(*release);
+      effects.redraw = true;
+    }
+  }
+}
+
 // A press of any button: the band of a scroll bar takes a left one that begins
 // where no press holds (R73), and nothing else of it; a press that begins
-// outside every band keeps the pointer from them until its release.
+// outside every band keeps the pointer from them until its release. A box
+// takes a press of any button that begins with none held.
 Effects Interaction::PressAny(const worker::Pointer &event,
                               const ResolvedFrame &frame, double x, double y) {
   const worker::Button button = event.button;
   const bool first = held_ == 0;
   ++held_;
-  if (bar_press_) {
+  if (bar_press_ || box_.Node()) {
     return {};
   }
   if (!outside_) {
@@ -684,20 +725,46 @@ Effects Interaction::PressAny(const worker::Pointer &event,
     }
     outside_ = first;
   }
+  if (const ResolvedNode *box = PressBoxAt(frame, x, y)) {
+    return PressBox(*box, event);
+  }
   return button == worker::Button::kLeft ? Press(frame, x, y, event.time)
                                          : Effects{};
 }
 
-Effects Interaction::ReleaseAny(worker::Button button,
+const ResolvedNode *Interaction::PressBoxAt(const ResolvedFrame &frame,
+                                            double x, double y) {
+  const std::optional<NodeId> hit = Hit(frame, x, y);
+  const ResolvedNode *node = hit ? Find(frame, *hit) : nullptr;
+  return node != nullptr && IsPressBox(*node) ? node : nullptr;
+}
+
+// A press on a box moves no focus, and one the box doesn't take is unheard.
+// Only a press that begins with no button held reaches it.
+Effects Interaction::PressBox(const ResolvedNode &box,
+                              const worker::Pointer &event) {
+  Effects effects;
+  const auto press = held_ == 1 ? box_.Press(box, event) : std::nullopt;
+  if (press) {
+    effects.box_pointers.push_back(*press);
+    effects.redraw = true;
+  }
+  return effects;
+}
+
+Effects Interaction::ReleaseAny(const worker::Pointer &event,
                                 const ResolvedFrame &frame, double x,
                                 double y) {
+  const worker::Button button = event.button;
   held_ = std::max(0, held_ - 1);
   const bool all_up = held_ == 0;
   const bool was_outside = outside_;
   outside_ = outside_ && !all_up;
   Effects effects;
   bool bar_ended = false;
-  if (button == worker::Button::kLeft) {
+  if (box_.Node()) {
+    ReleaseBox(event, frame, effects);
+  } else if (button == worker::Button::kLeft) {
     if (bar_press_) {
       effects = ReleaseBar(*bar_press_, x, y);
       bar_ended = true;

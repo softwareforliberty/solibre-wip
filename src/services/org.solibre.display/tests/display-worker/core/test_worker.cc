@@ -842,6 +842,33 @@ void TestAPressOnAFieldSendsTheFocusAndTheTextPointer() {
   Expect(rig.output.Count("app text-pointer 1 7 press") == 1);
 }
 
+// Covers: canvas-slider R2, R5, R6, R7: a press, a drag and a release on a
+// box that takes the button reach the app.
+void TestAPressOnABoxAndItsDragAndReleaseReachTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(6, app::NodeKind::kBox));
+  auto box = Placed<app::SetBox>(6, 40, 10, 30, 20);
+  box.pointer_buttons = 1;
+  Apply(rig.worker, box);
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  FocusAndForget(rig);
+  CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
+              45, 12, 4000);
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kNone, 100, 12, 5000);
+  CorePointer(rig.worker, 1, worker::PointerKind::kRelease,
+              worker::Button::kLeft, 30, 5, 6000);
+  const std::string size = " of 7680x5120 at ";
+  Expect(rig.output.Count("app box-pointer 1 6 press left 1280,512" + size +
+                          "4") == 1);
+  Expect(rig.output.Count("app box-pointer 1 6 drag left 15360,512" + size +
+                          "5") == 1);
+  Expect(rig.output.Count("app box-pointer 1 6 release left -2560,-1280" +
+                          size + "6") == 1);
+}
+
 // Covers: toolkit-demo R37: the worker takes a `scroll` of a window it shows
 // and of one it does not, and sends the app nothing for it.
 void TestAScrollIsAcceptedAndIsNotAnAppMessage() {
@@ -3879,6 +3906,7 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAPressOnABoxAndItsDragAndReleaseReachTheApp();
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpTallerThanTheScreenIsAsHighAsItsRoom();
