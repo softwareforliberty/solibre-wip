@@ -90,8 +90,10 @@ struct Stepper::State {
     }
   }
 
-  // Shows what the model holds, and lets each button step while it can.
+  // Shows what a commit, a step or the app's set left, and lets each button
+  // step while it can. The typing before it is not undone over it (R28).
   void Refresh() const {
+    detail::Parts::ForgetTyping(*field);
     Ignore(field->SetText(model.Text()));
     Enable();
   }

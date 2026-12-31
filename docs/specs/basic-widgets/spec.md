@@ -185,7 +185,9 @@ the specs in `docs/specs/<name>/spec.md`.
 - **R27:** The app setting the value replaces any typed text. A value is
   rounded to the places first.
 - **R28:** A stepper's edits and steps stay out of its window's undo stack;
-  Super+Z in the field undoes only typed text.
+  Super+Z in the field undoes only text typed since its last commit, step or
+  value or range set by the app. Acceptance: at 10, type `25`, press Enter,
+  then Super+Z: the field still shows `25`, and leaving it calls no handler.
 - **R29:** A label linked to a stepper, and `SetLabel`, name its field, and a
   click on the label focuses the field. The buttons' accessible names are
   `Increase` and `Decrease`. The field may take its window's first focus, as
@@ -436,3 +438,4 @@ None.
 | 2026-12-31 | Assumptions | The sentence leaving `slider_model` and the demo files to the design is gone | Round spec-3, spec-reviewer 2: the design has checked both |
 | 2027-01-01 | R11, R15 | Content stretches to the width of a group box and of a collapsible section; acceptance added | Building batch 3 showed the spec said nothing of the width, and content that does not stretch leaves a field with none |
 | 2026-12-31 | R29, Toolkit API | `Stepper` gains `SetFirstFocus`, true unless set | Only the demo's Text page field may take the window's first focus (toolkit-showcase R31), so the demo's stepper must be able to opt out |
+| 2026-12-31 | R28 | Super+Z undoes only what was typed since the last commit, step or set; acceptance added | The field's steps lasted until it lost the focus, so Super+Z after Enter or a step put old, mixed text over the new number, which leaving the field then committed |

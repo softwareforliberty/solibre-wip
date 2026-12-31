@@ -95,6 +95,10 @@ class WindowNode final : public WindowEvents {
   void BoxLeft(std::uint32_t node) override {
     core_->BoxLeft(model_.Id(), node);
   }
+  /// A field stays and drops its steps, as on losing the focus.
+  void ForgetTyping(std::uint32_t node) override {
+    core_->Texts().Focus({.window = model_.Id(), .node = node}, false);
+  }
 
   /// The loop the window is in.
   [[nodiscard]] ToolkitCore &Core() { return *core_; }

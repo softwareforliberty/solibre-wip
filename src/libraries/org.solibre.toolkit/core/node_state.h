@@ -369,6 +369,10 @@ class NodeState {
   /// window.
   void RequestFocus();
 
+  /// Drops the field's own Typing steps, so that no undo reaches text typed
+  /// before (basic-widgets R28). Nothing for a node in no window.
+  void ForgetTyping();
+
   /// Asks that the list scroll to `row` at the end of the turn, the last
   /// request of the turn winning (files-app R38). `kOutOfRange` for a row at
   /// or past the row count, which asks nothing; nothing is asked of a list in

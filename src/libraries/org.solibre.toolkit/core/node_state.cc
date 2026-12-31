@@ -411,6 +411,12 @@ void NodeState::RequestFocus() {
   }
 }
 
+void NodeState::ForgetTyping() {
+  if (window_ != nullptr && window_->Events() != nullptr) {
+    window_->Events()->ForgetTyping(id_);
+  }
+}
+
 std::expected<void, Error> NodeState::ScrollTo(std::uint32_t row) {
   if (row >= props_.rows) {
     return std::unexpected(Error::kOutOfRange);

@@ -160,7 +160,11 @@ so a linked label names and focuses it, and it is the one Tab stop
 (`Parts::SetFocusStop`). `Widget::SetLabel` names a widget's root today, so
 `WidgetNode` gains `SetNameNode`, the root unless set, which `SetLabel` edits;
 only the stepper sets it, and every other widget's name stays where it is
-(R29). The field joins no undo stack (R28).
+(R29). The field joins no undo stack, and on every commit, step and set the
+stepper drops the typing steps the field holds (R28): `Parts::ForgetTyping`,
+through `NodeState::ForgetTyping` and `WindowEvents::ForgetTyping`, does to
+them what losing the focus does, while the field stays. Only the stepper
+calls it.
 
 ### Dialog frame
 
@@ -444,4 +448,5 @@ window.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | Stepper, Parts | New private call `Parts::ForgetTyping`, by which the stepper drops its field's typing steps on every commit, step and set | R28: the steps otherwise bring old text back over the new number |
 | 2026-12-31 | Stepper | `SetFirstFocus(bool)` added | The demo's stepper must not take the window's first focus (toolkit-showcase R31) |

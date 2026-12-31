@@ -196,6 +196,11 @@ class WindowEvents {
   /// lost (canvas-slider R9). It comes while the tree changes, so it may run no
   /// handler of the app's. Nothing by default.
   virtual void BoxLeft(std::uint32_t node) { static_cast<void>(node); }
+
+  /// The field `node` drops the Typing steps it holds, as it does when it
+  /// loses the focus, and stays in the window (basic-widgets R28). Nothing by
+  /// default.
+  virtual void ForgetTyping(std::uint32_t node) { static_cast<void>(node); }
 };
 
 /// What an undo stack hears of the worker (toolkit-parts R51, R52).

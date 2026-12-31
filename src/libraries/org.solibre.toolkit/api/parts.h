@@ -54,6 +54,11 @@ struct Parts {
   static void Focus(const Widget &widget) {
     widget.Node().State().RequestFocus();
   }
+  /// Drops the typing steps `field` holds, so Super+Z undoes only what is
+  /// typed from now on.
+  static void ForgetTyping(const Widget &field) {
+    field.Node().State().ForgetTyping();
+  }
   /// Sets `widget`'s tooltip, which a null `beside` shows below `widget` and
   /// a widget of the same window shows after that widget's trailing edge.
   [[nodiscard]] static std::expected<void, Error> Tooltip(
