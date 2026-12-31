@@ -82,8 +82,6 @@ readonly DEMO_MARGIN=12
 # The seconds between the three screendumps of `demo animates` and between two
 # wheel notches (a test makes them shorter).
 readonly DEMO_ANIMATE_GAP="${DEMO_ANIMATE_GAP:-0.25}"
-# The seconds a page's scroll to a section takes to end.
-readonly DEMO_SCROLL_SETTLE="${DEMO_SCROLL_SETTLE:-1}"
 readonly DEMO_NOTCH_GAP="${DEMO_NOTCH_GAP:-0.05}"
 # The seconds a stopped demo's press may take to mark its window not
 # responding, a click on the freeze button to mark it, and to see it ok again
@@ -1045,22 +1043,42 @@ smoke::demo_clear_search() {
 # Toolkit-demo R44, toolkit-showcase R44: with the Controls page scrolled to
 # its Progress bar section by the sidebar's child row, of three screendumps,
 # the progress bar's box differs, and the rest of the screen is the same. The
+# page's scroll leaves its scroll indicator on screen for about 1160 ms
+# (toolkit-demo R40), so the step settles after the click and takes dumps
+# until two in a row match outside the progress box (smoke-flakes R1, R2). The
 # Controls row is collapsed again after them, which puts the rows back.
 step_demo_animates() {
-  local progress name
+  local progress line noted deadline
   local -a dumps=(animate-a animate-b animate-c)
   smoke::demo_page controls || return 1
   smoke::windows || return 1
   smoke::click_demo_middle row-expand-controls || return 1
   sleep "${MOVE_SETTLE}"
+  line="$(smoke::settle "Toolkit Demo" input)" || return 1
+  read -r _ _ _ _ _ _ _ _ noted _ <<<"${line}"
   smoke::click_demo_middle row-progress-bar || return 1
-  sleep "${DEMO_SCROLL_SETTLE}"
+  smoke::await_input "Toolkit Demo" "${noted}" 2 "input check" || return 1
+  smoke::settle "Toolkit Demo" input >/dev/null || return 1
   progress="$(smoke::demo_box controls-progress | tr ' ' ,)" || return 1
   smoke::open_instance || return
-  for name in "${dumps[@]}"; do
-    qmp::screendump "${scratch}/${name}.ppm" || return 1
+  deadline=$((SECONDS + DEMO_SECONDS))
+  qmp::screendump "${scratch}/${dumps[1]}.ppm" || return 1
+  while :; do
+    mv -- "${scratch}/${dumps[1]}.ppm" "${scratch}/${dumps[0]}.ppm"
     sleep "${DEMO_ANIMATE_GAP}"
+    qmp::screendump "${scratch}/${dumps[1]}.ppm" || return 1
+    smoke::imagecmp compare "${step_scratch}/${dumps[0]}.ppm" \
+      "${step_scratch}/${dumps[1]}.ppm" \
+      --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
+      --ignore "${progress}" >/dev/null && break
+    if ((SECONDS >= deadline)); then
+      printf '%s: the screen did not settle outside the progress box within %s s (scroll indicator, R40)\n' \
+        "$(smoke::step_name)" "${DEMO_SECONDS}" >&2
+      return 1
+    fi
   done
+  sleep "${DEMO_ANIMATE_GAP}"
+  qmp::screendump "${scratch}/${dumps[2]}.ppm" || return 1
   if ! smoke::differs "${step_scratch}/${dumps[0]}.ppm" "${step_scratch}/${dumps[1]}.ppm" \
     --only "${progress}" \
     && ! smoke::differs "${step_scratch}/${dumps[1]}.ppm" "${step_scratch}/${dumps[2]}.ppm" \

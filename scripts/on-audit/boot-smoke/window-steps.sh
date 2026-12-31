@@ -367,12 +367,13 @@ smoke::settle() {
 #   DEMO_SECONDS
 # Arguments:
 #   The title, the input count noted, and the counted events sent (a click
-#   counts 2, a key 2, a wheel step none).
+#   counts 2, a key 2, a wheel step none), and what comes next, for the
+#   failure line (default `stop`).
 #######################################
 smoke::await_input() {
   if ! smoke::await_count "$1" 9 $(($2 + $3)) "${DEMO_SECONDS}" >/dev/null; then
-    printf '%s: %s did not get its input within %s s before its stop\n' \
-      "$(smoke::step_name)" "$1" "${DEMO_SECONDS}" >&2
+    printf '%s: %s did not get its input within %s s before its %s\n' \
+      "$(smoke::step_name)" "$1" "${DEMO_SECONDS}" "${4:-stop}" >&2
     return 1
   fi
 }
