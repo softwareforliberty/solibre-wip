@@ -24,6 +24,10 @@ namespace solibre::fileoperations {
 /// neither empty, `.` nor `..`: no trailing `/` and no `//`.
 [[nodiscard]] bool IsPlain(std::string_view path);
 
+/// Whether `path` is `/` or `IsPlain`: the paths Files may show, the root
+/// included (files-whole-filesystem R6).
+[[nodiscard]] bool IsRootOrPlain(std::string_view path);
+
 /// Whether `path` is `folder` or below it, whole segments only.
 [[nodiscard]] bool AtOrBelow(std::string_view path, std::string_view folder);
 

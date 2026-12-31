@@ -1,4 +1,4 @@
-// Covers: files-app R3, R7, R20; file-libraries R15
+// Covers: files-app R3, R7, R20; file-libraries R15; files-whole-filesystem R6
 //
 // The pieces of a path that Files' operations name: the folder it is in, its
 // own name, and a path made of the two.
@@ -13,6 +13,7 @@ using solibre::fileoperations::AtOrBelow;
 using solibre::fileoperations::BaseName;
 using solibre::fileoperations::Below;
 using solibre::fileoperations::IsPlain;
+using solibre::fileoperations::IsRootOrPlain;
 using solibre::fileoperations::Join;
 using solibre::fileoperations::Parent;
 using solibre::testing::Expect;
@@ -64,6 +65,18 @@ void TestAPlainPathIsAbsoluteWithNoEmptyDotOrDotDotSegment() {
   Expect(!IsPlain("/a/.."));
 }
 
+void TestTheRootIsAPathFilesMayShowBesideThePlainOnes() {
+  Expect(IsRootOrPlain("/"));
+  Expect(IsRootOrPlain("/system/current"));
+  Expect(IsRootOrPlain("/users/user"));
+  Expect(!IsRootOrPlain(""));
+  Expect(!IsRootOrPlain("a/b"));
+  Expect(!IsRootOrPlain("//"));
+  Expect(!IsRootOrPlain("/a/./b"));
+  Expect(!IsRootOrPlain("/a/../b"));
+  Expect(!IsRootOrPlain("/a/"));
+}
+
 }  // namespace
 
 int main() {
@@ -73,5 +86,6 @@ int main() {
   TestAtOrBelowTakesWholeSegmentsOnly();
   TestBelowIsAtOrBelowButNotTheFolderItself();
   TestAPlainPathIsAbsoluteWithNoEmptyDotOrDotDotSegment();
+  TestTheRootIsAPathFilesMayShowBesideThePlainOnes();
   return check_status();
 }

@@ -44,6 +44,10 @@ bool IsPlain(std::string_view path) {
   return true;
 }
 
+bool IsRootOrPlain(std::string_view path) {
+  return (path.size() == 1 && path.front() == '/') || IsPlain(path);
+}
+
 bool AtOrBelow(std::string_view path, std::string_view folder) {
   if (folder.size() == 1 && folder.front() == '/') {
     return path.starts_with('/');
