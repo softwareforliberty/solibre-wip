@@ -37,13 +37,15 @@ constexpr int kSampleHeight = 160;
 // The message lasts 3 seconds; a little over, in microseconds.
 constexpr std::int64_t kAfterTheMessage = 3500000;
 
-// The nodes of the framed samples: the boxes of that height.
+// The nodes of the framed samples: the boxes of that height with the frames'
+// border, which a box of another page's that is as high lacks.
 std::vector<std::uint32_t> SampleFrames(
     const solibre::toolkit::testing::Loopback &loop) {
   std::vector<std::uint32_t> frames;
   for (const auto &message : loop.Sent()) {
     if (const auto *set = std::get_if<app::SetBox>(&message);
-        set && (set->item.height == kSampleHeight)) {
+        set && (set->item.height == kSampleHeight) &&
+        (set->container.border == "field.border")) {
       frames.push_back(set->node);
     }
   }

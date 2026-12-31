@@ -569,6 +569,40 @@ void TestChoosingASizeChangesTheSizeCaption() {
   Expect(LastTextOf(demo.harness.Platform(), caption) == "Size: Large");
 }
 
+// Covers: canvas-slider R27, R29: a press on the `Volume` slider changes the
+// caption beside it, to the value rounded to a whole number.
+void TestMovingTheVolumeSliderChangesItsCaption() {
+  Shown probe(kControls);
+  const FakePlatform &seen = probe.Platform();
+  std::uint32_t slider = 0;
+  for (const auto &set : SentOf<app::SetBox>(seen)) {
+    if (set.item.label == "Volume") {
+      slider = set.node;
+    }
+  }
+  const std::uint32_t caption =
+      solibre::demo::testing::TextNode(seen, "Volume: 40");
+  Expect(slider != 0 && caption != 0);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  // 101 units along a box of 160, whose track runs from 8 to 152, clear of the
+  // knob: 64.6.
+  Expect(demo.harness.Run(
+             {Messages(app::BoxPointer{.window = kWindow,
+                                       .node = slider,
+                                       .kind = app::BoxPointerKind::kPress,
+                                       .button = app::BoxButton::kLeft,
+                                       .x = 101 * 256,
+                                       .y = 12 * 256,
+                                       .width = 160 * 256,
+                                       .height = 24 * 256,
+                                       .modifiers = 0,
+                                       .time = 0})}) == 1);
+
+  Expect(LastTextOf(demo.harness.Platform(), caption) == "Volume: 65");
+}
+
 // Covers: toolkit-showcase R32, R42: the Pop-up button opens the menu, and the
 // item picked is the answer the caption says.
 void TestThePopUpsAnswerIsSaidInItsCaption() {
@@ -1336,6 +1370,7 @@ int main() {
   TestAPageWithTheWrongNumberOfSectionsIsRefused();
   TestAllFruitTicksTheFruitAndTheCaptionNamesThem();
   TestChoosingASizeChangesTheSizeCaption();
+  TestMovingTheVolumeSliderChangesItsCaption();
   TestThePopUpsAnswerIsSaidInItsCaption();
   TestTheButtonSectionHasADeleteAndADisabledDelete();
   TestTheCheckboxLineHasADisabledOffAndADisabledOnCheckbox();

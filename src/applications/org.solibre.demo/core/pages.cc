@@ -32,6 +32,7 @@ std::vector<PageSpec> WidgetPages() {
                     {.title = "Checkbox", .keywords = {"Checkbox"}},
                     {.title = "Radio group", .keywords = {"RadioGroup"}},
                     {.title = "Select", .keywords = {"Select"}},
+                    {.title = "Slider", .keywords = {"Slider"}},
                     {.title = "Pop-up menu", .keywords = {"PopUpMenu"}},
                     {.title = "Progress bar", .keywords = {"ProgressBar"}},
                     {.title = "Tooltip", .keywords = {"Tooltip"}}}},

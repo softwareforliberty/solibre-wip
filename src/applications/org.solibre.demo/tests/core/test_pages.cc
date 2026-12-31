@@ -62,8 +62,8 @@ void TestEachPageHasTheIconOfItsName() {
 void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
   const auto &pages = DemoPages();
   const std::vector<std::string> controls{
-      "Button", "Switch",      "Checkbox",     "Radio group",
-      "Select", "Pop-up menu", "Progress bar", "Tooltip"};
+      "Button", "Switch",      "Checkbox",     "Radio group", "Select",
+      "Slider", "Pop-up menu", "Progress bar", "Tooltip"};
 
   std::vector<std::string> titles;
   for (const auto &section : pages.at(1).sections) {
