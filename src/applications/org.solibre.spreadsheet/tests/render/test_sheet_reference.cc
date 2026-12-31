@@ -44,23 +44,27 @@ constexpr std::uint32_t kWindow = 1;
 constexpr SizeD kWindowSize{.width = 800, .height = 560};
 
 // Commits `5` to the first cell, which edits the document, then types a
-// formula into the cell below, which opens the cell editor over it.
+// formula into the cell below, which opens the cell editor over it. The
+// formula is longer than its cell, so the editor grows past it.
 void EditAFormula(SheetRig &rig) {
   rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "5"); });
   rig.Loop().Then([&rig] { PressKey(rig, kWindow, kReturnKey); });
-  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "=SUM(A1:A3)"); });
+  rig.Loop().Then(
+      [&rig] { TypeInto(rig, kWindow, "=SUM(A1:A3)+SUM(A1:A3)*2"); });
   rig.Loop().Then([] {});
 }
 
-// Covers: spreadsheet R46, Reference cases: an edited window with a committed
-// cell, editing a formula matches its reference.
-void TestTheSheetWindowMatchesItsReference() {
-  SheetRig rig;
+// Covers: spreadsheet R46, Reference cases, grid-editor-follow-ups R22: an
+// edited window with a committed cell, editing a formula in a cell editor
+// grown past its cell, matches its reference.
+void TestTheSheetWindowMatchesItsReference(const std::string &name,
+                                           double scale) {
+  SheetRig rig(solibre::memory::HeapMemory(), scale);
   EditAFormula(rig);
 
   rig.GoCleanly();
 
-  Expect(MatchesReference("sheet-window", rig.Worker().Frame(kWindow)));
+  Expect(MatchesReference(name, rig.Worker().Frame(kWindow)));
 }
 
 // Covers: spreadsheet R46, Smoke test (sheet-boxes.txt): the boxes of `A1`,
@@ -108,7 +112,8 @@ void TestTheSmokeTestsBoxesAreTheCellsAndTheBar() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
 int main() {
-  TestTheSheetWindowMatchesItsReference();
+  TestTheSheetWindowMatchesItsReference("sheet-window", 1);
+  TestTheSheetWindowMatchesItsReference("sheet-window-2", 2);
   TestTheSmokeTestsBoxesAreTheCellsAndTheBar();
   return check_status();
 }
