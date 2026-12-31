@@ -25,6 +25,15 @@ as `files.app` or a library's `org.solibre.toolkit/0/`. Its source is
 `src/<kind>/<bundle id>/`, with its tests in that folder's `tests/`.
 _Avoid:_ package
 
+**Bundle id:**
+A bundle's reverse-domain name, such as `org.solibre.config`, which names
+its source folder. It says what the bundle is and never its kind: no
+suffix such as `-service`, `-app` or `-font`, as the kind's folder says
+that. The `.app` of an installed app's folder, as in `files.app`, is the
+one exception. A program inside a bundle is named by its role instead,
+such as `display-core`, `display-worker` or `config-service`.
+_Avoid:_ `config-service`, `files-app` or `inter-font` as a bundle id
+
 **Kind:**
 What a bundle installs as, the folder of `/system/current/` it installs
 under and of `src/` its source is in: `applications`, `services`,
