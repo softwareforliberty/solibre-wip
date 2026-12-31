@@ -99,16 +99,17 @@ glossary's.
   can be negative or past its size, each axis held within ±1,048,576 units.
 - **R8:** One button at a time: while a press on an area holds, presses and
   releases of other buttons give nothing.
-- **R9:** Every `kPress` the app gets is followed by exactly one `kRelease` or `kCancel`.
-  `kCancel`, at the last place given, comes when the press ends without a
-  release: the area is disabled, hidden or taken out of its window, its
-  window closes, or its worker is replaced. An area that is destroyed calls
-  nothing more.
+- **R9:** Every `kPress` the app gets is followed by exactly one `kRelease` or
+  `kCancel`. `kCancel`, at the last place given, comes when the press ends
+  without a release: the area is disabled, hidden or taken out of its window,
+  its window closes, or its worker is replaced. An area that is destroyed
+  calls nothing more.
 - **R10:** While the app's connection can't take messages, the worker keeps
   an area's events in order, with up to 1,024 `kDrag`s for the connection,
   counted apart from R3's 1,024 inputs; a further one replaces the newest kept
   of its press, or is dropped when none of its press is kept. So kept drags
-  never cause a press, a release or a key to be dropped. Events kept for a window that has closed are dropped.
+  never cause a press, a release or a key to be dropped. Events kept for a
+  window that has closed are dropped.
 - **R11:** A pointer area takes no keyboard focus, and a press on it moves
   none. A press in a scroll bar's band goes to the bar (toolkit-demo R73). A
   control inside an area takes its own presses, of any button, and the area
@@ -311,9 +312,14 @@ glossary's.
   Accessibility roles, Theme additions (R19) and size limits (R24);
   toolkit-showcase's R12 and Demo window rows; spreadsheet's R13 (R22);
   file-tracking's R46 (R3, R10); scene-workers' R6 (R3, R10) and Scene nodes
-  (R24); toolkit-polish-2's Shape fill definition and R12 (R19); and any other
-  the design finds.
-- **R34:** A decision record, at the next free number (0045 unless taken),
+  (R24); toolkit-polish-2's Shape fill definition and R12 (R19); toolkit-demo's
+  Scene nodes' `grow` row, whose wire limit rises to 65,535 while `SetGrow`'s
+  stays 1,000 (R15); scene-workers' `set-surface` row, whose pixels become
+  optional (R26), and `pointer` row, and toolkit-demo's `scroll` message, which
+  both gain modifiers (R6, R22); toolkit-demo's Control and Focusable
+  definitions (R17), Scene nodes' `box` row (R5, R10, R17), Tree rules (R11,
+  R19, R26) and the Limits row on input kept by a worker (R3, R10).
+- **R34:** A decision record, at the next free number (0046, as 0045 is taken),
   says how a large zoomed image is shown: image pieces the app composes in a
   two-way view, scaled by the renderer, with no canvas widget and the offset
   known only to the worker.
@@ -363,9 +369,10 @@ std::expected<void, Error> ScrollView::SetKeepsCenter(bool keeps);
 **App interface (`app.kdl`):** version 13, new messages from id 104, as
 master is at version 12 with highest id 103.
 
-**Worker interface (`worker.kdl`):** if R6's or R22's modifiers need it to
-change, version 13, new messages from id 56. Version 12 and ids 54 and 55
-are reserved by `steadier-speed-checks`, which isn't merged.
+**Worker interface (`worker.kdl`):** version 13, for R6's and R22's
+modifiers: `pointer` and `scroll` gain a field, and there is no new message.
+Version 12 and ids 54 and 55 are reserved by `steadier-speed-checks`, which
+isn't merged.
 
 Both are checked again before the first change to a schema.
 
@@ -448,3 +455,6 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | Interfaces | The worker interface does change, to version 13, with new fields and no new message | The design found in the code that the worker can't know the modifiers R6 and R22 need |
+| 2026-12-31 | R33 | Names four further rows the design changes: `grow`, `set-surface`, `pointer` and `scroll` | R33 left them for the design to find |
+| 2026-12-31 | R33 | Names five more toolkit-demo statements: the Control and Focusable definitions, the `box` row, Tree rules and the Limits row on kept input | design-1 project-docs-reviewer 1, spec-3 spec-reviewer 1 |
