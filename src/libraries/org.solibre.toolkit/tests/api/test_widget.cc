@@ -27,6 +27,7 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/row.h"
 #include "solibre/toolkit/separator.h"
+#include "solibre/toolkit/switch.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/widget.h"
 #include "solibre/toolkit/window.h"
@@ -53,8 +54,10 @@ using solibre::toolkit::Property;
 using solibre::toolkit::Row;
 using solibre::toolkit::Separator;
 using solibre::toolkit::Size;
+using solibre::toolkit::Switch;
 using solibre::toolkit::Widget;
 using solibre::toolkit::detail::ClassesIn;
+using solibre::toolkit::detail::Parts;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::ExpectOffsetSweep;
 using solibre::toolkit::testing::Harness;
@@ -82,6 +85,38 @@ void TestAWidgetHasTheRoleOfAGroupAndNoLabelUntilSet() {
   const auto set = LastFor<app::SetBox>(harness.Platform(), kBoxNode);
   Expect(set.item.role == "group");
   Expect(set.item.label == "Settings");
+}
+
+// Covers: basic-widgets R29: the app's label goes to the widget's name node,
+// and not to its root, where one is set.
+void TestALabelGoesToTheWidgetsNameNode() {
+  Harness harness;
+  Box &box = Content(harness);
+  auto part = box.Add(std::make_unique<Box>());
+  Expect(part.has_value());
+  Parts::Node(box).SetNameNode(Parts::Node(part->get()).State());
+
+  Expect(box.SetLabel("Settings").has_value());
+
+  Expect(harness.Run() == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), kBoxNode + 1).item.label ==
+         "Settings");
+  Expect(LastFor<app::SetBox>(harness.Platform(), kBoxNode).item.label.empty());
+}
+
+// Covers: basic-widgets R29: a widget with an input node of its own, such as a
+// switch, is still named on its root.
+void TestASwitchsLabelStaysOnItsRow() {
+  Harness harness;
+  auto &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+
+  Expect(flipper.SetLabel("Night").has_value());
+
+  Expect(harness.Run() == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), kBoxNode).item.label ==
+         "Night");
+  Expect(LastFor<app::SetSwitch>(harness.Platform(), kBoxNode + 2).item.label ==
+         "Dark mode");
 }
 
 void TestTheItemSettersSendTheValuesOfTheInterface() {
@@ -443,6 +478,8 @@ void TestAnOwnSettingSurvivesTheAncestorsBeingDisabledAndEnabled() {
 
 int main() {
   TestAWidgetHasTheRoleOfAGroupAndNoLabelUntilSet();
+  TestALabelGoesToTheWidgetsNameNode();
+  TestASwitchsLabelStaysOnItsRow();
   TestTheItemSettersSendTheValuesOfTheInterface();
   TestAValueOutsideItsRangeIsRefusedAndNothingChanges();
   TestAMaximumBelowTheMinimumIsRefused();

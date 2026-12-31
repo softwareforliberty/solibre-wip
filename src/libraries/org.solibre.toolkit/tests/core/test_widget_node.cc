@@ -198,6 +198,17 @@ void TestTheFocusNodesAreTheInputNodeAndTheInnerNodesAdded() {
   Expect(node.FocusNodes() == std::vector<NodeState *>{&track.State()});
 }
 
+// Covers: basic-widgets R29: the node the app's label names is the widget's
+// own until another is set, and setting the input node does not move it.
+void TestTheNameNodeIsTheWidgetsOwnUntilAnotherIsSet() {
+  WidgetNode node(Kind::kBox, Properties{});
+  WidgetNode field(Kind::kField, Properties{});
+  node.SetInputNode(field.State());
+  Expect(&node.NameNode() == &node.State());
+  node.SetNameNode(field.State());
+  Expect(&node.NameNode() == &field.State());
+}
+
 // Covers: toolkit-polish R55: the setting is on until turned off, covers
 // every focus node, and one added after the call takes the setting as it is.
 void TestAFocusNodeAddedLaterTakesTheCurrentRingSetting() {
@@ -378,6 +389,7 @@ int main() {
   TestABoxKeyGoesToItsHandlerWhichSaysWhetherItTakesIt();
   TestEachGridHandlerIsGivenTheCellItsEventHappenedOn();
   TestTheFocusNodesAreTheInputNodeAndTheInnerNodesAdded();
+  TestTheNameNodeIsTheWidgetsOwnUntilAnotherIsSet();
   TestAFocusNodeAddedLaterTakesTheCurrentRingSetting();
   TestAFailedFocusRingEditPutsBackEveryNodeChanged();
   TestAClickHandlerIsGivenTheModifiersHeldAsTheClickWasMade();

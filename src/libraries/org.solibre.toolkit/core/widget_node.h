@@ -65,6 +65,13 @@ class WidgetNode final : public NodeEvents {
   /// widget's use of it, as the widget owns it.
   void SetInputNode(NodeState &node);
 
+  /// The node the app's label names: the widget's own node unless the widget
+  /// set another, such as a stepper's field.
+  [[nodiscard]] NodeState &NameNode() { return *name_node_; }
+  /// Makes `node`, a node under the widget's, the one the app's label names.
+  /// It outlives the widget's use of it, as the widget owns it.
+  void SetNameNode(NodeState &node);
+
   /// The input node and the inner nodes added with `AddFocusNode`: the nodes
   /// the widget's focus ring setting covers (toolkit-polish R55).
   [[nodiscard]] std::vector<NodeState *> FocusNodes();
@@ -192,6 +199,7 @@ class WidgetNode final : public NodeEvents {
   std::function<void(const PointerInput &)> on_pointer_;
   std::function<bool(const toolkit::Key &)> on_box_key_;
   NodeState *input_node_ = &state_;
+  NodeState *name_node_ = &state_;
   std::vector<NodeState *> inner_focus_nodes_;
   bool focus_ring_ = true;
   std::function<void(Click)> on_clicked_;

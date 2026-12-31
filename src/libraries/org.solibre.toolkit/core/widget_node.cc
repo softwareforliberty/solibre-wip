@@ -48,6 +48,8 @@ WidgetNode::WidgetNode(Kind kind, Properties properties)
 
 void WidgetNode::SetInputNode(NodeState &node) { input_node_ = &node; }
 
+void WidgetNode::SetNameNode(NodeState &node) { name_node_ = &node; }
+
 std::vector<NodeState *> WidgetNode::FocusNodes() {
   std::vector<NodeState *> nodes{input_node_};
   nodes.insert(nodes.end(), inner_focus_nodes_.begin(),

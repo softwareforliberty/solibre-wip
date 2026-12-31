@@ -151,7 +151,7 @@ bool Widget::IsEnabledInWindow() const {
 }
 
 std::expected<void, Error> Widget::SetLabel(std::string label) {
-  return detail::edit::SetLabel(node_->State(), std::move(label));
+  return detail::edit::SetLabel(node_->NameNode(), std::move(label));
 }
 
 }  // namespace solibre::toolkit
