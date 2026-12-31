@@ -112,9 +112,11 @@ public function to the toolkit's API.
   hides a cell editor wherever `HideUnplacedCellEditors` and
   `PlaceCellEditor` do it today, and one `HasGrids` check replaces the
   guard in `KeepClippedGrid` and `ResolveGrid`.
-- **R8:** (brief B7) Spreadsheet passes the grid's `EditPlace` through
-  `SheetWindow`, `SheetSession` and `EditFlow` in place of a bool `in_bar`,
-  and its `OnOpened` handler has no unused parameter. Its names and
+- **R8:** (brief B7) Spreadsheet passes where an edit is through
+  `SheetWindow`, `SheetSession` and `EditFlow` in place of a bool `in_bar`:
+  its core uses its own two-value type, since the core may not name
+  toolkit types, and `SheetWindow` maps it to and from the grid's
+  `EditPlace`. Its `OnOpened` handler has no unused parameter. Its names and
   comments may still say formula bar.
 - **R9:** (brief B10) No display worker identifier says `EditField`:
   `EditFieldBox`, `EditFieldPlace` and the like are named for the cell
@@ -317,3 +319,4 @@ None.
 | 2026-12-30 | R14, R15, R18, R19, R22, R23, R6, R24, Definitions | Wrote in the answers to Q1 to Q7: grows right to the text's width up to the limit edge, then scrolls; outline around the grown editor; right-aligned text ends at the end text place while it fits; public cut function | User's answers; research/cell-editor-growth.md |
 | 2026-12-31 | R25, R22, Out of scope, Constraints | Pending and commit texts in a right-aligned cell follow R19's fit rule, so a number's text doesn't move from the first key through the commit | User's answer to Q8 |
 | 2026-12-31 | R14, R15, R19, R20, R22, R23, R24, R25, R26, Definitions | R14's width formula with the cell's width winning; R15 refers to R14's width; R19's first bullet follows the needed width; R20's presses inside and outside the grown box; R22's added cases; R23's wider trigger; R24's no-validation rule; R25's measured text and empty cell; new R26 amending ADR 0043; Needed width defined for any drawn text | Spec review round 1 |
+| 2026-12-31 | R8 | The core carries its own edit-place type, mapped to and from `EditPlace` in `SheetWindow`, in place of the toolkit's `EditPlace` | User's answer to design Q1: the core stays free of toolkit types |

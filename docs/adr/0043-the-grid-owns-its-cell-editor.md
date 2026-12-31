@@ -1,5 +1,8 @@
 # 43. The grid owns its cell editor
 
+Status: amended by 0045 (the cell editor grows to its text; a right-aligned
+cell's text ends at the cell's end while it fits)
+
 Amends 0016.
 
 Every app that edited a grid's cells made its own `TextField`, handed it to
