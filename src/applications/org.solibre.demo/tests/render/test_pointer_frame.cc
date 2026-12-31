@@ -2,10 +2,7 @@
 //
 // The `Pointer area` section as the worker draws it, over the whole scene
 // worker: the border that frames the drawing area, and where presses draw.
-#include <algorithm>
-#include <cstddef>
 #include <cstdint>
-#include <span>
 #include <variant>
 
 #include "../../../../../tests/support/check.h"
@@ -26,10 +23,10 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::demo::testing::Case;
+using solibre::demo::testing::InWindow;
+using solibre::demo::testing::kIcons;
 using solibre::demo::testing::kWindow;
 using solibre::display::ColourRole;
-using solibre::display::Layout;
-using solibre::display::Placement;
 using solibre::display::RectF;
 using solibre::display::SizeD;
 using solibre::display::Variant;
@@ -37,7 +34,6 @@ using solibre::testing::Expect;
 using solibre::toolkit::testing::ParentOf;
 using solibre::toolkit::testing::TextNode;
 
-constexpr std::size_t kIcons = 3;
 // As tall as the screen, so the whole section shows without scrolling.
 constexpr SizeD kTall{.width = 900, .height = 720};
 
@@ -51,27 +47,6 @@ std::uint32_t AreaNode(Case &shot) {
     }
   }
   return 0;
-}
-
-// The box of `node` in the window: a layout places a node from the top left
-// of the scroll that holds it, each of which is at its top here.
-RectF InWindow(Case &shot, std::uint32_t node) {
-  const Layout layout = shot.Laid();
-  const std::span<const Placement> entries = layout.Entries();
-  const auto found = std::ranges::find(entries, node, &Placement::id);
-  Expect(found != entries.end());
-  if (found == entries.end()) {
-    return {};
-  }
-  RectF box = found->box;
-  for (std::size_t above = found->parent; above != 0;
-       above = entries[above].parent) {
-    if (entries[above].content) {
-      box.x += entries[above].box.x;
-      box.y += entries[above].box.y;
-    }
-  }
-  return box;
 }
 
 // The window's color at (`x`, `y`), without its alpha.

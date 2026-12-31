@@ -8,9 +8,11 @@
 #define TESTS_ORG_SOLIBRE_DEMO_RENDER_DEMO_SHOT_H_
 
 // jscpd:ignore-start (each header names what it uses)
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -36,6 +38,7 @@ inline constexpr std::uint32_t kSplit = 1;
 inline constexpr std::size_t kText = 0;
 inline constexpr std::size_t kControls = 1;
 inline constexpr std::size_t kCollections = 2;
+inline constexpr std::size_t kIcons = 3;
 inline constexpr std::size_t kWindowPartsPage = 5;
 inline constexpr std::size_t kWindowsPage = 6;
 inline constexpr std::size_t kBehavior = 7;
@@ -147,6 +150,27 @@ class Case {
   DemoJoined joined_;
   display::SizeD size_;
 };
+
+// The box of `node` in the window: a layout places a node from the top left of
+// the scroll view or list that holds it, each of which is at its top here.
+inline display::RectF InWindow(Case &shot, std::uint32_t node) {
+  const display::Layout layout = shot.Laid();
+  const std::span<const display::Placement> entries = layout.Entries();
+  const auto found = std::ranges::find(entries, node, &display::Placement::id);
+  solibre::testing::Expect(found != entries.end());
+  if (found == entries.end()) {
+    return {};
+  }
+  display::RectF box = found->box;
+  for (std::size_t above = found->parent; above != 0;
+       above = entries[above].parent) {
+    if (entries[above].content) {
+      box.x += entries[above].box.x;
+      box.y += entries[above].box.y;
+    }
+  }
+  return box;
+}
 
 // The node of the last button the app set with `label`; 0 when none.
 inline std::uint32_t ButtonLabelled(const toolkit::testing::Loopback &loop,

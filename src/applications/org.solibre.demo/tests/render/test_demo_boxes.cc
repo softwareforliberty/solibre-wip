@@ -39,9 +39,11 @@ namespace app = solibre::display::protocol::app;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::demo::testing::ButtonLabelled;
 using solibre::demo::testing::Case;
+using solibre::demo::testing::InWindow;
 using solibre::demo::testing::kBehavior;
 using solibre::demo::testing::kCollections;
 using solibre::demo::testing::kControls;
+using solibre::demo::testing::kIcons;
 using solibre::demo::testing::kText;
 using solibre::demo::testing::kWindow;
 using solibre::demo::testing::kWindowsPage;
@@ -55,6 +57,7 @@ using solibre::display::SizeD;
 using solibre::display::Thumb;
 using solibre::display::testing::FolderToWrite;
 using solibre::testing::Expect;
+using solibre::toolkit::testing::ParentOf;
 
 constexpr double kScale = 2;
 // The window before the smoke test's resize, and after it: its drag takes
@@ -63,8 +66,6 @@ constexpr SizeD kFull{.width = 900, .height = 640};
 constexpr SizeD kResized{.width = 800, .height = 540};
 constexpr SizeD kLeast{.width = 360, .height = 480};
 constexpr std::int64_t kScrolled = 2000000;
-// The Icons & images page's place among the demo's pages.
-constexpr std::size_t kIcons = 3;
 
 // The lines of one box: `<name> <x> <y> <width> <height>`, in device pixels.
 void Line(std::ostringstream &lines, const std::string &prefix,
@@ -75,43 +76,18 @@ void Line(std::ostringstream &lines, const std::string &prefix,
         << device.width << " " << device.height << "\n";
 }
 
-// Whether the node scrolls what is in it, its children's boxes being from its
-// own top-left.
-bool Scrolls(Case &shot, std::uint32_t node) {
-  const auto kind =
-      shot.Joined().loop->Mirror().Committed(kWindow)->tree.Find(node)->kind;
-  return kind == app::NodeKind::kScroll || kind == app::NodeKind::kList;
-}
-
-// The box of the node in the window: the layout gives it from the top-left of
-// the scroll view or list it is in, whose own box is in turn from its own.
-RectF Placed(Case &shot, std::uint32_t node) {
-  RectF box = shot.Box(node);
-  const auto &tree = shot.Joined().loop->Mirror().Committed(kWindow)->tree;
-  // Each scroll view above is placed by its own box, from the next one above.
-  for (std::uint32_t id = tree.Find(node)->parent; id != 0;
-       id = tree.Find(id)->parent) {
-    if (Scrolls(shot, id)) {
-      const RectF origin = shot.Box(id);
-      box.x += origin.x;
-      box.y += origin.y;
-    }
-  }
-  return box;
-}
-
 // The box of a button, which the app set with the label.
 RectF ButtonBox(Case &shot, const std::string &label) {
   const std::uint32_t node = ButtonLabelled(shot.Loop(), label);
   Expect(node != 0, label);
-  return Placed(shot, node);
+  return InWindow(shot, node);
 }
 
 // The box of a field, which the app set with the placeholder.
 RectF FieldBox(Case &shot, const std::string &placeholder) {
   const std::uint32_t node = LastField(shot.Loop(), placeholder);
   Expect(node != 0, placeholder);
-  return Placed(shot, node);
+  return InWindow(shot, node);
 }
 
 // The last node of the kind the app set, 0 when none: the pages' list is the
@@ -182,7 +158,7 @@ void SidebarLines(Case &shot, std::ostringstream &lines,
 // the list's right edge, as long as the thumb says.
 RectF ListThumb(Case &shot) {
   const std::uint32_t list = ListNode(shot.Loop());
-  const RectF box = Placed(shot, list);
+  const RectF box = InWindow(shot, list);
   const double bar =
       ResolveSpacing(shot.Joined().stage.ThemeOf(),
                      solibre::display::scene::Quantity{
@@ -202,11 +178,11 @@ RectF Scrolled(Case &shot, const std::string &section, std::uint32_t node) {
   const std::uint32_t scroll = ScrollOf(shot, node);
   Expect(node != 0 && heading != 0 && scroll != 0, section);
   const auto laid = shot.Laid();
-  const RectF view = Placed(shot, scroll);
+  const RectF view = InWindow(shot, scroll);
   const double most =
       std::max(laid.ContentHeight(scroll).value_or(0) - view.height, 0.0);
   const double offset = std::clamp(shot.Box(heading).y, 0.0, most);
-  RectF box = Placed(shot, node);
+  RectF box = InWindow(shot, node);
   box.y -= offset;
   return box;
 }
@@ -214,7 +190,7 @@ RectF Scrolled(Case &shot, const std::string &section, std::uint32_t node) {
 // `Scrolled`, for a node that then shows whole.
 RectF Shown(Case &shot, const std::string &section, std::uint32_t node) {
   const RectF box = Scrolled(shot, section, node);
-  const RectF view = Placed(shot, ScrollOf(shot, node));
+  const RectF view = InWindow(shot, ScrollOf(shot, node));
   Expect(box.y >= view.y && box.y + box.height <= view.y + view.height,
          section);
   return box;
@@ -231,21 +207,13 @@ RectF Around(const RectF &first, const RectF &second) {
       .height = std::max(first.y + first.height, second.y + second.height) - y};
 }
 
-std::uint32_t ParentOfNode(Case &shot, std::uint32_t node) {
-  Expect(node != 0);
-  return shot.Joined()
-      .loop->Mirror()
-      .Committed(kWindow)
-      ->tree.Find(node)
-      ->parent;
-}
-
 // The first slider, `Volume`: the node two above its filled part.
 std::uint32_t SliderNode(Case &shot) {
   for (const auto &message : shot.Loop().Sent()) {
     if (const auto *set = std::get_if<app::SetBox>(&message);
         set && (set->container.fill == "slider.fill")) {
-      return ParentOfNode(shot, ParentOfNode(shot, set->node));
+      return ParentOf(shot.Loop(), ParentOf(shot.Loop(), set->node, kWindow),
+                      kWindow);
     }
   }
   return 0;
@@ -260,7 +228,7 @@ std::uint32_t PointerFrameNode(Case &shot) {
       view = set->node;
     }
   }
-  return ParentOfNode(shot, view);
+  return ParentOf(shot.Loop(), view, kWindow);
 }
 
 // The lines the smoke test's slider row uses.
@@ -318,7 +286,7 @@ std::string PageLines(std::size_t page, SizeD size, const std::string &prefix) {
     PointerLines(shot, lines, prefix);
   } else if (page == kCollections) {
     Line(lines, prefix, "collections-list",
-         Placed(shot, ListNode(shot.Loop())));
+         InWindow(shot, ListNode(shot.Loop())));
     Line(lines, prefix, "collections-list-thumb", ListThumb(shot));
   } else if (page == kWindowsPage) {
     Line(lines, prefix, "windows-show-dialog", ButtonBox(shot, "Show Dialog"));
