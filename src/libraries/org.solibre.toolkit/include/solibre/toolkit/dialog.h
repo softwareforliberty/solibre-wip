@@ -23,6 +23,7 @@ namespace solibre::toolkit {
 
 namespace detail {
 class DialogState;
+struct DialogFrame;
 struct DialogMaker;
 }  // namespace detail
 
@@ -130,6 +131,7 @@ class SOLIBRE_TOOLKIT_EXPORT Dialog
       std::function<void(std::optional<std::size_t>)> handler);
 
  private:
+  friend struct detail::DialogFrame;
   friend struct detail::DialogMaker;
   friend class DialogHandle;
   std::shared_ptr<detail::DialogState> state_;
