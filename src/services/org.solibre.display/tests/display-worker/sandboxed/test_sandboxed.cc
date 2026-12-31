@@ -1,12 +1,13 @@
 // Covers: scene-workers R21, R22, R26, R33; toolkit-demo R7, R11, R16, R18,
-// R19
+// R19; canvas-slider R26
 //
 // The worker's sandboxed session, in a child process under the real
 // allow-list and as a user with no privileges: a window drawn into shared
 // buffers, a redraw on `variant`, a reconnect that rescales and so makes new
 // memfds and sizes new faces after the sandbox, the end of the app, and the
-// calls the argument rule kills, and the analyses of the Unicode edge, which
-// run under the filter once the port is built. This kind is built without the
+// calls the argument rule kills, 256 surfaces of a large image in one commit,
+// and the analyses of the Unicode edge, which run under the filter once the
+// port is built. This kind is built without the
 // sanitizers, whose runtimes make calls the list does not hold.
 #include <fcntl.h>
 #include <grp.h>
@@ -16,11 +17,19 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
+#include <cerrno>
+#include <chrono>
 #include <csignal>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <expected>
+#include <fstream>
 #include <optional>
+#include <print>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -39,6 +48,8 @@
 #include "protocol/worker.h"
 #include "scene/text_check.h"
 #include "scene/text_rope.h"
+#include "shared/sealed.h"
+#include "shared/transport.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 #include "sys/driver.h"
@@ -514,6 +525,127 @@ void TestFcntlRunsOnlyToReadAndAddSeals() {
   Expect(Run(Call::kSetFlags) == -SIGSYS);
 }
 
+// The pieces of a large image: 16 by 16 of them, each 256 pixels square.
+constexpr std::uint32_t kPieces = 256;
+constexpr std::uint32_t kPieceSide = 256;
+constexpr std::uint32_t kPiecesBox = 4;
+constexpr std::uint32_t kFirstPiece = 10;
+
+// Sends the message, waiting while the socket is full, as a real app does.
+template <typename Message>
+void SendWaiting(int fd, const Message &message) {
+  const auto packet = Encode(message);
+  Expect(packet.has_value());
+  if (!packet) {
+    return;
+  }
+  while (true) {
+    const auto sent = solibre::display::Send(fd, *packet);
+    if (sent) {
+      return;
+    }
+    pollfd poll_fd{.fd = fd, .events = POLLOUT, .revents = 0};
+    if (sent.error() != EAGAIN || ::poll(&poll_fd, 1, kWaits * kWaitMs) <= 0) {
+      Expect(false, "send failed: errno " + std::to_string(sent.error()));
+      return;
+    }
+  }
+}
+
+// A sealed memfd of one piece's pixels, every byte `shade`.
+app::Memfd PiecePixels(std::uint8_t shade) {
+  constexpr std::size_t kBytes = std::size_t{kPieceSide} * kPieceSide * 4;
+  auto sealed = solibre::display::MakeSealed(kBytes);
+  Expect(sealed.has_value());
+  app::Memfd memfd;
+  if (sealed) {
+    std::ranges::fill(std::span(sealed->mapping.Data(), kBytes),
+                      std::byte{shade});
+    memfd.fd = std::move(sealed->fd);
+    memfd.bytes = kBytes;
+  }
+  return memfd;
+}
+
+// The surface of a piece, shown `zoom` times its size, with no pixels, which
+// keeps those it holds.
+app::SetSurfaceOut Piece(std::uint32_t piece, int zoom) {
+  const int side = static_cast<int>(kPieceSide) * zoom;
+  auto surface = Placed<app::SetSurfaceOut>(
+      kFirstPiece + piece, static_cast<int>(piece % 16) * side,
+      static_cast<int>(piece / 16) * side, side, side);
+  surface.pixel_width = kPieceSide;
+  surface.pixel_height = kPieceSide;
+  surface.stride = kPieceSide * 4;
+  return surface;
+}
+
+// Sends the piece with pixels of its own, all `shade`, and closes their
+// descriptor once it is sent.
+void SendPixels(int app, app::SetSurfaceOut surface, std::uint8_t shade) {
+  const app::Memfd pixels = PiecePixels(shade);
+  surface.pixels = {.fd = pixels.fd.Get(), .bytes = pixels.bytes};
+  SendWaiting(app, surface);
+}
+
+// Commits what was sent, sees the frame and releases its buffer, and prints
+// how long the frame took from the commit.
+void CommitAndShow(int app, int core, const std::string &what) {
+  const auto begin = std::chrono::steady_clock::now();
+  SendWaiting(app, app::Commit{});
+  const auto frame = AwaitFrame(core);
+  const std::chrono::duration<double, std::milli> taken =
+      std::chrono::steady_clock::now() - begin;
+  Expect(frame.has_value(), "no frame after " + what);
+  if (frame) {
+    std::println("pieces: {}: {:.1f} ms from commit to frame", what,
+                 taken.count());
+    SendTo(core, worker::Release{frame->buffer});
+  }
+}
+
+// The most memory the process has held, as the kernel counts it.
+std::string PeakMemory(::pid_t process) {
+  std::ifstream status("/proc/" + std::to_string(process) + "/status");
+  for (std::string line; std::getline(status, line);) {
+    if (line.starts_with("VmHWM:")) {
+      return line;
+    }
+  }
+  return {};
+}
+
+// Covers: canvas-slider R26: 256 surfaces of 64 MiB in all, with a descriptor
+// each, in one commit; then each resized with no pixels, and one's pixels
+// changed, and no commit refused.
+void TestASandboxedWorkerTakes256PiecesInOneCommit(const ScratchTree &tree) {
+  WithWorker(tree, [&](SocketPair &app, SocketPair &core, ::pid_t child) {
+    const int to_app = app.peer.Get();
+    SendTo(to_app, FixedWindow(1280, 800));
+    SendTo(to_app, Added(kPiecesBox, app::NodeKind::kBox));
+    SendTo(to_app, Placed<app::SetBox>(kPiecesBox, 0, 0, 4096, 4096));
+    for (std::uint32_t i = 0; i < kPieces; ++i) {
+      SendWaiting(to_app,
+                  Added(kFirstPiece + i, app::NodeKind::kSurface, kPiecesBox));
+      SendPixels(to_app, Piece(i, 1), static_cast<std::uint8_t>(i));
+    }
+    const int to_core = core.peer.Get();
+    CommitAndShow(to_app, to_core, "256 new pieces");
+    for (const int zoom : {2, 4, 8}) {
+      SendWaiting(to_app, Placed<app::SetBox>(kPiecesBox, 0, 0, 4096 * zoom,
+                                              4096 * zoom));
+      for (std::uint32_t i = 0; i < kPieces; ++i) {
+        SendWaiting(to_app, Piece(i, zoom));
+      }
+      CommitAndShow(to_app, to_core, std::to_string(zoom * 100) + "%");
+    }
+    SendPixels(to_app, Piece(0, 8), 200);
+    CommitAndShow(to_app, to_core, "one piece's pixels");
+    std::println("pieces: the worker's {}", PeakMemory(child));
+    EndTheWorker(app, to_core, child);
+  });
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
@@ -524,6 +656,7 @@ int main(int argc, char **argv) {
   RunTreeCases(argc, argv,
                {TestASandboxedWorkerDrawsRedrawsRescalesAndEnds,
                 TestASandboxedWorkerPacesAnAnimationWithItsClock,
-                TestASandboxedWorkerTakesTypingInAField});
+                TestASandboxedWorkerTakesTypingInAField,
+                TestASandboxedWorkerTakes256PiecesInOneCommit});
   return check_status();
 }
