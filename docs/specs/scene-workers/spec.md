@@ -434,6 +434,9 @@ the developer through `make run` and `make smoke-test`.
   window, `window`, a `buffer` for each buffer it then holds, and a full
   frame drawn at the new scale, then `app-gone` if its app has gone. It closes any other connection at once. When its core channel ends, it keeps running and waits on its
   reconnect socket.
+  Now: canvas-slider R9: on a new core channel the worker also ends every
+  press held by a pointer button, Space or Enter, since its release is lost,
+  and a press so ended clicks nothing.
 
 ### Compositing, decorations and input
 
@@ -1525,3 +1528,4 @@ None.
 | 2026-12-31 | R6 | The `Now: steadier-speed-checks` line: the worker holds at most 16 settle pings, and a settle past that is covered by the newest, not dropped | steadier-speed-checks R19 (rebuild-1 review, architecture-reviewer 1, security-reviewer 1) |
 | 2026-12-31 | Smoke test, Assumptions | The row `worker killed` marks the kernel log before the kill and checks the core's entry 0 to 2 seconds after the mark by the log's stamps; an assumption on the two clocks | smoke-flakes R8 |
 | 2026-12-31 | R6, Interfaces and messages, Scene nodes | `Now: canvas-slider` lines: kept input on sliders and pointer areas, modifiers on `pointer`, optional `set-surface` pixels and sizes to 32,768 | canvas-slider R33, entry 7.7 |
+| 2026-12-31 | R33 | A `Now: canvas-slider R9` line: a new core channel ends every press held | rebuild-3 project-docs-reviewer 1 |

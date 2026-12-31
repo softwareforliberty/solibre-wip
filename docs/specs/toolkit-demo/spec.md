@@ -474,6 +474,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   Thumb defines it. The press stops a glide or an eased scroll.
   Now: canvas-slider R21: the thumb of the bar along the bottom follows the
   pointer's horizontal motion, in the same way.
+  Now: canvas-slider R9: a core restart ends the drag too, since the release
+  is lost.
 - **R75:** A left press in the track above or below the thumb moves the
   content one page, the node's height less 48 units, towards the pointer,
   eased over `motion.scroll` as a wheel notch is (R38). Held 500 ms, it
@@ -481,6 +483,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   the release.
   Now: canvas-slider R21: a press in the track of the bar along the bottom,
   left or right of its thumb, pages across, by the view's width less 48 units.
+  Now: canvas-slider R9: a core restart ends a held page too, since the
+  release is lost.
 
 ### Animation
 
@@ -1554,3 +1558,4 @@ None.
 | 2026-12-31 | Smoke test | The row `demo animates` settles after the `Progress bar` click and takes dumps until three in a row match outside the `controls-progress` box; it no longer names the `digits` box | smoke-flakes R4 |
 | 2026-12-31 | R24 | A `Now: grid-editor-follow-ups R14, R18` line: the outline marks the grown cell editor | grid-editor-follow-ups R23 |
 | 2026-12-31 | Definitions, R24, R26, R38, R40, R41, R72 to R75, Scene nodes, Layout properties, Tree rules, Limits, Accessibility roles, Theme additions, Worker interface | `Now: canvas-slider` lines: sliders and pointer areas, two-way scroll views, sizes to 32,768 and modifiers on `scroll` | canvas-slider R33, entry 7.7 |
+| 2026-12-31 | R74, R75 | `Now: canvas-slider R9` lines: a core restart ends a thumb's drag and a held page | rebuild-3 project-docs-reviewer 1 |

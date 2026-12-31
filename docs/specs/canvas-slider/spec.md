@@ -326,7 +326,7 @@ glossary's.
   Accessibility roles, Theme additions (R19) and size limits (R24);
   toolkit-showcase's R12 and Demo window rows; spreadsheet's R13 (R22);
   file-tracking's R46 (R3, R10); scene-workers' R6 (R3, R10) and Scene nodes
-  (R24); toolkit-polish-2's Shape fill definition and R12 (R19); toolkit-demo's
+  (R24) and R33 (R9); toolkit-polish-2's Shape fill definition and R12 (R19); toolkit-demo's
   Scene nodes' `grow` row, whose wire limit rises to 65,535 while `SetGrow`'s
   stays 1,000 (R15); scene-workers' `set-surface` row, whose pixels become
   optional (R26), and `pointer` row, and toolkit-demo's `scroll` message, which
@@ -490,3 +490,4 @@ None.
 | 2026-12-31 | R9 | A core restart also ends a press on a scroll bar, a divider, a button or text | rebuild-2 bug-reviewer 1: its release is lost too, so a thumb went on being dragged with no button down |
 | 2026-12-31 | R12 | `SetStep` refuses the smallest double above 0 | rebuild-2 bug-reviewer 2: its half is 0, so the value became NaN |
 | 2026-12-31 | R9 | A core restart also ends a press of a button by Space or Enter | rebuild-3 bug-reviewer 1: its release is lost too, so the button stayed pressed |
+| 2026-12-31 | R33 | Names scene-workers' R33, and says R9 changes toolkit-demo's R74 and R75 too | rebuild-3 project-docs-reviewer 1 |
