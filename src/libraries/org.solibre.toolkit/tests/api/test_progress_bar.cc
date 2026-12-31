@@ -6,7 +6,9 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -30,7 +32,9 @@ using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 
-// The nodes of a progress bar that is the window's content, after its root.
+// The nodes of a progress bar that is the window's content.
+constexpr std::uint32_t kRoot = 1;
+constexpr std::uint32_t kTrack = 2;
 constexpr std::uint32_t kBar = 3;
 constexpr std::uint32_t kRest = 4;
 
@@ -113,6 +117,168 @@ void TestClearingABarWithNoValueSendsNothing() {
   Expect(harness.Platform().Count<app::Commit>() == 1);
 }
 
+// The nodes the app added under `parent`, in order.
+std::vector<std::uint32_t> ChildrenOf(Harness &harness, std::uint32_t parent) {
+  std::vector<std::uint32_t> children;
+  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
+    if (add.parent == parent) {
+      children.push_back(add.node);
+    }
+  }
+  return children;
+}
+
+// The nodes of a shown label's two texts, in the cell that is the root's last
+// child.
+struct Texts {
+  std::uint32_t widest;
+  std::uint32_t percentage;
+};
+
+Texts TextsOf(Harness &harness) {
+  const std::uint32_t cell = ChildrenOf(harness, kRoot).back();
+  return {.widest = ChildrenOf(harness, cell).front(),
+          .percentage = ChildrenOf(harness, cell).back()};
+}
+
+// The text the node was last sent.
+std::string SentText(Harness &harness, std::uint32_t node) {
+  return LastFor<app::SetText>(harness.Platform(), node).text;
+}
+
+// Covers: basic-widgets R8, R10: after the track a cell that never shrinks
+// holds an unseen, unnamed widest percentage and over it the percentage at its
+// trailing end.
+void TestAShownPercentageIsInACellAfterTheTrack() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+  Expect(progress.SetValue(0.5).has_value());
+  Expect(progress.SetPercentageShown(true).has_value());
+
+  Expect(harness.Run() == 1);
+
+  const auto root = LastFor<app::SetBox>(harness.Platform(), kRoot);
+  Expect(root.align == app::Align::kCentre);
+  Expect(root.gap == "8");
+  Expect(LastFor<app::SetBox>(harness.Platform(), kTrack).item.height == 6);
+  const auto parts = ChildrenOf(harness, kRoot);
+  Expect(parts.size() == 2);
+  const std::uint32_t cell = parts.back();
+  Expect(LastFor<app::SetBox>(harness.Platform(), cell).item.shrink == 0);
+  const auto texts = ChildrenOf(harness, cell);
+  Expect(texts.size() == 2);
+  if (texts.size() != 2) {
+    return;
+  }
+  const auto widest = LastFor<app::SetText>(harness.Platform(), texts.at(0));
+  Expect(widest.text == "100%");
+  Expect(widest.item.opacity == 0);
+  Expect(widest.item.label.empty());
+  const auto shown = LastFor<app::SetText>(harness.Platform(), texts.at(1));
+  Expect(shown.text == "50%");
+  Expect(shown.font == "font.body");
+  Expect(shown.colour == "text.body");
+  Expect(shown.align == app::TextAlign::kEnd);
+  Expect(shown.item.grow == 1);
+}
+
+// With the label off again the bar is as one that never had it.
+void TestAPercentageTurnedOffLeavesTheBarAsItWasMade() {
+  Harness plain;
+  (void)ContentOf<ProgressBar>(plain);
+  Expect(plain.Run() == 1);
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+  Expect(progress.SetPercentageShown(true).has_value());
+
+  RunWithALaterChange(harness, [&progress] {
+    Expect(progress.SetPercentageShown(false).has_value());
+  });
+
+  Expect(harness.Platform().Count<app::NodeRemove>() == 1);
+  const auto root = LastFor<app::SetBox>(harness.Platform(), kRoot);
+  Expect(root.align == app::Align::kStretch);
+  const auto track = LastFor<app::SetBox>(harness.Platform(), kTrack);
+  Expect(track.item.height ==
+         LastFor<app::SetBox>(plain.Platform(), kTrack).item.height);
+}
+
+void TestShowingOrHidingWhatAlreadyIsSendsNothing() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+
+  RunWithALaterChange(harness, [&progress] {
+    Expect(progress.SetPercentageShown(false).has_value());
+  });
+
+  Expect(harness.Platform().Count<app::Commit>() == 1);
+  Harness shown;
+  auto &labeled = ContentOf<ProgressBar>(shown);
+  Expect(labeled.SetPercentageShown(true).has_value());
+
+  RunWithALaterChange(shown, [&labeled] {
+    Expect(labeled.SetPercentageShown(true).has_value());
+  });
+
+  Expect(shown.Platform().Count<app::Commit>() == 1);
+}
+
+void TestTheShownPercentageFollowsTheValueAndIsEmptyWithoutOne() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+  Expect(progress.SetPercentageShown(true).has_value());
+  Expect(progress.SetValue(0.25).has_value());
+
+  Expect(harness.Run() == 1);
+
+  const Texts texts = TextsOf(harness);
+  Expect(SentText(harness, texts.percentage) == "25%");
+  Harness cleared;
+  auto &indeterminate = ContentOf<ProgressBar>(cleared);
+  Expect(indeterminate.SetValue(0.25).has_value());
+  Expect(indeterminate.SetPercentageShown(true).has_value());
+
+  RunWithALaterChange(cleared, [&indeterminate] {
+    Expect(indeterminate.SetValue(std::nullopt).has_value());
+  });
+
+  // The same nodes as above: the bars were built the same way.
+  Expect(
+      LastFor<app::SetText>(cleared.Platform(), texts.percentage).text.empty());
+  Expect(LastFor<app::SetText>(cleared.Platform(), texts.widest).text ==
+         "100%");
+}
+
+// Covers: basic-widgets R8, R9: places set while the label is off are kept.
+void TestThePlacesAreKeptWhileOffAndShapeBothTexts() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+  Expect(progress.SetValue(0.5).has_value());
+  Expect(progress.SetPercentagePlaces(1).has_value());
+  Expect(progress.SetPercentageShown(true).has_value());
+
+  Expect(harness.Run() == 1);
+
+  const Texts texts = TextsOf(harness);
+  Expect(SentText(harness, texts.percentage) == "50.0%");
+  Expect(SentText(harness, texts.widest) == "100.0%");
+}
+
+void TestPlacesOutsideZeroToThreeAreRefusedAndChangeNothing() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+  Expect(progress.SetValue(0.5).has_value());
+  Expect(progress.SetPercentageShown(true).has_value());
+  Expect(progress.SetPercentagePlaces(3).has_value());
+
+  RunWithALaterChange(harness, [&progress] {
+    Expect(Is(progress.SetPercentagePlaces(4), Error::kOutOfRange));
+    Expect(Is(progress.SetPercentagePlaces(-1), Error::kOutOfRange));
+  });
+
+  Expect(harness.Platform().Count<app::Commit>() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -122,5 +288,11 @@ int main() {
   TestAValueThatIsNoShareIsRefusedAndChangesNothing();
   TestAClearedValueRestoresTheSharesAndStartsTheBarAgain();
   TestClearingABarWithNoValueSendsNothing();
+  TestAShownPercentageIsInACellAfterTheTrack();
+  TestAPercentageTurnedOffLeavesTheBarAsItWasMade();
+  TestShowingOrHidingWhatAlreadyIsSendsNothing();
+  TestTheShownPercentageFollowsTheValueAndIsEmptyWithoutOne();
+  TestThePlacesAreKeptWhileOffAndShapeBothTexts();
+  TestPlacesOutsideZeroToThreeAreRefusedAndChangeNothing();
   return check_status();
 }

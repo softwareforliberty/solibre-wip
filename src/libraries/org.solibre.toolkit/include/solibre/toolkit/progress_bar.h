@@ -36,6 +36,12 @@ class SOLIBRE_TOOLKIT_EXPORT ProgressBar final : public Widget {
       std::optional<double> value);
   /// The value, none when the bar is indeterminate, as it is when made.
   [[nodiscard]] std::optional<double> Value() const;
+  /// Shows the value as a percentage after the track, or takes it away, as it
+  /// is when made. With no value the label is empty and keeps its room.
+  [[nodiscard]] std::expected<void, Error> SetPercentageShown(bool shown);
+  /// Sets the decimal places of the percentage, 0 to 3, 0 when made; they are
+  /// kept while the label is off.
+  [[nodiscard]] std::expected<void, Error> SetPercentagePlaces(int places);
 
  private:
   struct State;

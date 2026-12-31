@@ -66,6 +66,13 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties ProgressBarLook();
 /// The rest of the track, which holds the bar's place.
 [[nodiscard]] Properties ProgressRestLook();
+/// The cell of a progress bar's percentage, as wide and high as the widest
+/// text in it, which never shrinks.
+[[nodiscard]] Properties ProgressCellLook();
+/// The unseen and unnamed text that sizes the cell.
+[[nodiscard]] Properties ProgressWidestLook();
+/// The percentage, over the cell, at its trailing end.
+[[nodiscard]] Properties ProgressPercentageLook();
 /// A switch: a row of its text and the switch node, centred across, with the
 /// theme's gap.
 [[nodiscard]] Properties SwitchLook();

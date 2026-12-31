@@ -243,6 +243,27 @@ Properties ProgressRestLook() {
   return properties;
 }
 
+Properties ProgressCellLook() {
+  Properties properties = BoxLook(Axis::kNone);
+  properties.item.shrink = 0;
+  return properties;
+}
+
+Properties ProgressWidestLook() {
+  Properties properties = LabelLook("");
+  properties.item.opacity = 0;
+  properties.custom_label = true;
+  return properties;
+}
+
+Properties ProgressPercentageLook() {
+  Properties properties = LabelLook("");
+  properties.align = app::TextAlign::kEnd;
+  properties.item.grow = 1;
+  properties.item.align_self = app::AlignSelf::kStretch;
+  return properties;
+}
+
 Properties SwitchLook() {
   Properties properties = BoxLook(Axis::kRow);
   properties.gap = "card.gap";
