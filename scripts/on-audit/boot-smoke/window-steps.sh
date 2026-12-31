@@ -95,6 +95,22 @@ smoke::titles() {
 }
 
 #######################################
+# Print the record's line for the window with the title.
+# Globals:
+#   WINDOWS
+#   WINDOW_COLUMNS
+# Arguments:
+#   The title.
+#######################################
+smoke::wline() {
+  awk -v title="$1" -v n="${WINDOW_COLUMNS}" '{
+      name = $0
+      for (i = 1; i <= n; i++) sub(/^[^ ]+ /, "", name)
+      if (name == title) { print; exit }
+    }' <<<"${WINDOWS}"
+}
+
+#######################################
 # Print one column of the record's line for the window with the title.
 # Globals:
 #   WINDOWS
@@ -103,11 +119,7 @@ smoke::titles() {
 #   7 focused, 8 state, 9 input count, 10 settled count).
 #######################################
 smoke::wfield() {
-  awk -v title="$1" -v column="$2" -v n="${WINDOW_COLUMNS}" '{
-      name = $0
-      for (i = 1; i <= n; i++) sub(/^[^ ]+ /, "", name)
-      if (name == title) { print $column; exit }
-    }' <<<"${WINDOWS}"
+  smoke::wline "$1" | awk -v column="$2" '{ print $column }'
 }
 
 #######################################
@@ -258,6 +270,89 @@ smoke::await_field() {
     ((SECONDS < deadline)) || return 1
     sleep "${SMOKE_POLL}"
   done
+}
+
+#######################################
+# Print the name of the step that is running: the first step_ function in the
+# call stack.
+#######################################
+smoke::step_name() {
+  local name
+  for name in "${FUNCNAME[@]}"; do
+    if [[ "${name}" == step_* ]]; then
+      echo "${name}"
+      return 0
+    fi
+  done
+  echo "unknown step"
+}
+
+#######################################
+# Wait until the record shows a window's count column at the least, polling
+# the record, and print the line that showed it.
+# Globals:
+#   WINDOWS
+# Arguments:
+#   The title, the column (9 input, 10 settled), the least count and the
+#   seconds.
+# Outputs:
+#   The record's line, once the count is at the least.
+#######################################
+smoke::await_count() {
+  local deadline=$((SECONDS + $4)) count
+  while :; do
+    smoke::windows || return 1
+    count="$(smoke::wfield "$1" "$2")"
+    if [[ -n "${count}" ]] && ((count >= $3)); then
+      smoke::wline "$1"
+      return 0
+    fi
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+#######################################
+# Settle the window's app: note its settled count, send the settle request
+# (SIGUSR1 to display-core), and wait until the record shows a higher count
+# (steadier-speed-checks R13, R19). The failure line goes to stderr.
+# Globals:
+#   DEMO_SECONDS
+#   PIDOF
+#   WINDOWS
+# Arguments:
+#   The title, and what comes next, for the failure line: `input` or `stop`.
+# Outputs:
+#   The record's line that showed the count rise.
+#######################################
+smoke::settle() {
+  local before
+  smoke::windows || return 1
+  before="$(smoke::wfield "$1" 10)"
+  step_line "${PIDOF}; kill -USR1 \$(pidof_ display-core)" || return 1
+  if ! smoke::await_count "$1" 10 $((${before:-0} + 1)) "${DEMO_SECONDS}"; then
+    printf '%s: %s did not settle within %s s before its %s\n' \
+      "$(smoke::step_name)" "$1" "${DEMO_SECONDS}" "$2" >&2
+    return 1
+  fi
+}
+
+#######################################
+# Wait until the record shows the window's input count risen by the counted
+# events the flow sent since the settle that noted it (R13, R20). The failure
+# line goes to stderr.
+# Globals:
+#   DEMO_SECONDS
+# Arguments:
+#   The title, the input count noted, and the counted events sent (a click
+#   counts 2, a key 2, a wheel step none).
+#######################################
+smoke::await_input() {
+  if ! smoke::await_count "$1" 9 $(($2 + $3)) "${DEMO_SECONDS}" >/dev/null; then
+    printf '%s: %s did not get its input within %s s before its stop\n' \
+      "$(smoke::step_name)" "$1" "${DEMO_SECONDS}" >&2
+    return 1
+  fi
 }
 
 #######################################

@@ -998,10 +998,10 @@ smoke::no_failure_line() {
 step_hung_quit() {
   local deadline x y pid
   smoke::demo_page behavior || return 1
-  step_line "${PIDOF}; echo \"demo \$(pidof_ demo)\"; kill -STOP \$(pidof_ demo)" \
-    || return 1
+  step_line "${PIDOF}; echo \"demo \$(pidof_ demo)\"" || return 1
   pid="$(sed -En 's/^demo ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
   [[ -n "${pid}" ]] || return 1
+  smoke::demo_signal STOP || return 1
   # A press on Count gives the stopped app an event no one answers.
   smoke::windows || return 1
   read -r x y < <(smoke::demo_middle behavior-count) || return 1

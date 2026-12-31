@@ -571,20 +571,23 @@ smoke::demo_content_region() {
 
 #######################################
 # Show a page of the demo: a click on its row in the sidebar, unless that page
-# is shown. A running demo is needed to show it. It reads the window record
-# first.
+# is shown. A running demo is needed to show it. It settles the demo first and
+# notes its input count, then waits for the click's two counted events to show
+# in the record, so the demo has the click when this returns (R13).
 # Globals:
 #   DEMO_PAGE
-#   MOVE_SETTLE
 # Arguments:
 #   The page: text, controls, collections, windows or behavior.
 #######################################
 smoke::demo_page() {
   [[ "${DEMO_PAGE}" != "$1" ]] || return 0
+  local line noted
+  line="$(smoke::settle "Toolkit Demo" input)" || return 1
+  read -r _ _ _ _ _ _ _ _ noted _ <<<"${line}"
   smoke::windows || return 1
   smoke::click_demo_middle "row-$1" || return 1
   DEMO_PAGE="$1"
-  sleep "${MOVE_SETTLE}"
+  smoke::await_input "Toolkit Demo" "${noted}" 2
 }
 
 #######################################
@@ -1091,11 +1094,15 @@ smoke::demo_frame_region() {
 }
 
 #######################################
-# Stop the demo, or let it go on.
+# Stop the demo, or let it go on. A stop settles the demo first, so it has
+# handled every message sent to it before (R13).
 # Arguments:
 #   The signal: STOP or CONT.
 #######################################
 smoke::demo_signal() {
+  if [[ "$1" == STOP ]]; then
+    smoke::settle "Toolkit Demo" stop >/dev/null || return 1
+  fi
   step_line "${PIDOF}; kill -$1 \$(pidof_ demo)" || return 1
   smoke::input_done
 }
