@@ -125,27 +125,43 @@ constexpr std::size_t kMaxKeptFocused = 1024;
 // core has few settles outstanding at once.
 constexpr std::size_t kMaxKeptSettlePings = 16;
 
-// Whether the message is input to a field, area or grid, which is kept in
-// order and counted.
+// Whether the message is input to a field, area, grid or box, which is kept
+// in order and counted.
 bool IsInput(const app::FromWorker &message) {
-  return HoldsAny<app::Key, app::TextPointer, app::TextFocus, app::GridPointer>(
-      message);
+  return HoldsAny<app::Key, app::TextPointer, app::TextFocus, app::GridPointer,
+                  app::BoxPointer>(message);
 }
 
-// The message, if it is a `text-pointer` drag.
-const app::TextPointer *DragOf(const app::FromWorker &message) {
-  const auto *pointer = std::get_if<app::TextPointer>(&message);
-  return pointer != nullptr && pointer->kind == app::TextPointerKind::kDrag
+// The message, if it is a `text-pointer` or `box-pointer` drag.
+template <typename Pointer>
+const Pointer *DragOf(const app::FromWorker &message) {
+  const auto *pointer = std::get_if<Pointer>(&message);
+  return pointer != nullptr &&
+                 pointer->kind ==
+                     std::remove_cvref_t<decltype(pointer->kind)>::kDrag
              ? pointer
              : nullptr;
 }
 
-// Whether both are drags of the same node.
-bool ReplacesDrag(const app::FromWorker &kept, const app::FromWorker &message) {
-  const auto *older = DragOf(kept);
-  const auto *newer = DragOf(message);
+// Whether both are a `Pointer`'s drags of the same node.
+template <typename Pointer>
+bool SameDrag(const app::FromWorker &kept, const app::FromWorker &message) {
+  const auto *older = DragOf<Pointer>(kept);
+  const auto *newer = DragOf<Pointer>(message);
   return older != nullptr && newer != nullptr &&
          older->window == newer->window && older->node == newer->node;
+}
+
+// Whether `message` is a drag that replaces the drag `kept`.
+bool ReplacesDrag(const app::FromWorker &kept, const app::FromWorker &message) {
+  return SameDrag<app::TextPointer>(kept, message) ||
+         SameDrag<app::BoxPointer>(kept, message);
+}
+
+// Whether the message ends a box's press, which is then always kept.
+bool EndsBoxPress(const app::BoxPointer &pointer) {
+  return pointer.kind == app::BoxPointerKind::kRelease ||
+         pointer.kind == app::BoxPointerKind::kCancel;
 }
 
 // Whether `kept` is an answer for the grid of `message`, a set or a refusal.
@@ -237,10 +253,38 @@ void AppOutbox::KeepInput(const app::FromWorker &message) {
   const auto kept = std::ranges::count_if(queue_, [](const Entry &entry) {
     return entry.message.has_value() && IsInput(*entry.message);
   });
-  if (std::cmp_less(kept, kMaxKeptInput)) {
+  const auto *box = std::get_if<app::BoxPointer>(&message);
+  if (std::cmp_less(kept, kMaxKeptInput) ||
+      (box != nullptr && EndsBoxPress(*box))) {
     queue_.push_back(
         {.kind = Entry::Kind::kMessage, .message = CopyOf(message)});
+  } else if (box != nullptr && box->kind == app::BoxPointerKind::kPress) {
+    lost_presses_.insert(box->window);
   }
+}
+
+bool AppOutbox::Admit(const app::FromWorker &message) {
+  // R42: the rules of a focused set hold however its messages go.
+  if (InFocusedSet(message) && !AdmitFocused(message)) {
+    return false;
+  }
+  // R3: what follows a dropped press is dropped with it.
+  const auto *box = std::get_if<app::BoxPointer>(&message);
+  return box == nullptr || AdmitBoxPointer(*box);
+}
+
+bool AppOutbox::AdmitBoxPointer(const app::BoxPointer &pointer) {
+  if (pointer.kind == app::BoxPointerKind::kPress) {
+    lost_presses_.erase(pointer.window);
+    return true;
+  }
+  if (!lost_presses_.contains(pointer.window)) {
+    return true;
+  }
+  if (EndsBoxPress(pointer)) {
+    lost_presses_.erase(pointer.window);
+  }
+  return false;
 }
 
 void AppOutbox::Keep(const app::FromWorker &message) {
@@ -338,8 +382,7 @@ void AppOutbox::Send(const app::FromWorker &message) {
     return;
   }
   gave_ = true;
-  // R42: the rules of a focused set hold however its messages go.
-  if (InFocusedSet(message) && !AdmitFocused(message)) {
+  if (!Admit(message)) {
     return;
   }
   // A message never goes ahead of one kept before it.
@@ -409,6 +452,7 @@ void AppOutbox::Close() {
   static_cast<void>(messages_.Take());
   ping_.reset();
   menus_lost_ = false;
+  lost_presses_.clear();
 }
 
 }  // namespace solibre::display

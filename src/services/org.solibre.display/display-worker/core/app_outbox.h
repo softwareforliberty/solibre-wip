@@ -7,8 +7,10 @@
 // `quit`, `reopen`, `settings`, `picked` and `open` by
 // `scene/kept_messages.h`, the newest `area-set` and the newest `area-refused`
 // of each text area, the newest `text-viewport` of each node, every `key`,
-// `text-pointer`, `text-focus` and `grid-pointer` in order (at most 1,024, a
-// drag replacing the drag kept last of its node), the newest `cells-set` or
+// `text-pointer`, `text-focus`, `grid-pointer` and `box-pointer` in order (at
+// most 1,024, a drag replacing the drag kept last of its node; the release or
+// `cancel` of a box press past them, and nothing of a press that was
+// dropped), the newest `cells-set` or
 // `cells-refused` of each grid, and for the desktop the newest `found-app` and
 // `app-state` of each app, the newest focused set and one `dismiss`; all others
 // are dropped. One due `ping` is kept apart and goes first. A settle ping
@@ -21,6 +23,7 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "protocol/app.h"
@@ -45,7 +48,8 @@ class AppOutbox {
   /// for the same field, switch, list or window), an `area-set` or
   /// `area-refused` (each replacing the same kind kept for the same area), a
   /// `text-viewport` (replacing the one of its node), a `key`, `text-pointer`,
-  /// `text-focus` or `grid-pointer` (in order, up to 1,024), a desktop
+  /// `text-focus`, `grid-pointer` or `box-pointer` (in order, up to 1,024, a
+  /// box press's release or `cancel` past them), a desktop
   /// message (a `found-app` or `app-state` replacing the one for the same app,
   /// a `focused-app` dropping the focused set kept before it, one `dismiss`),
   /// or a `quit`, `reopen`, `settings`, `picked` or `open` (as `KeptMessages`
@@ -119,8 +123,15 @@ class AppOutbox {
   /// dropped set.
   [[nodiscard]] bool AdmitFocused(const protocol::app::FromWorker &message);
   void DropFocusedSet();
-  /// Keeps input to a field, area or grid after those kept, up to 1,024 of it.
+  /// Keeps input to a field, area, grid or box after those kept, up to 1,024
+  /// of it, and the end of a box press past them.
   void KeepInput(const protocol::app::FromWorker &message);
+  /// Whether `message` is to go on, which the rules of a focused set and of a
+  /// dropped box press decide.
+  [[nodiscard]] bool Admit(const protocol::app::FromWorker &message);
+  /// Whether `pointer` is to go on, which is not so for the drags and the end
+  /// of a press that was dropped.
+  [[nodiscard]] bool AdmitBoxPointer(const protocol::app::BoxPointer &pointer);
   /// Sends the queue front to back, adding the serial of each settle ping
   /// taken to `pings`; whether all of it went.
   [[nodiscard]] bool Flush(std::vector<std::uint32_t> &pings);
@@ -141,6 +152,8 @@ class AppOutbox {
   bool menus_lost_ = false;
   bool gave_ = false;
   bool closed_ = false;
+  /// The windows whose box press now under way was dropped.
+  std::set<std::uint32_t> lost_presses_;
 };
 
 }  // namespace solibre::display

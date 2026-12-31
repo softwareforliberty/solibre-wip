@@ -8,9 +8,11 @@
 // message is dropped, and nothing is sent out of order.
 #include "core/app_outbox.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../../tests/support/check.h"
@@ -69,6 +71,109 @@ app::TextPointer DragInNode5(std::int32_t at, std::uint64_t time) {
           .count = 1,
           .modifiers = 0,
           .time = time};
+}
+
+// An event of the left button's press on box 5 of window 1, at `x`.
+app::BoxPointer OnBox(app::BoxPointerKind kind, std::int32_t x = 0) {
+  return {.window = 1,
+          .node = 5,
+          .kind = kind,
+          .button = app::BoxButton::kLeft,
+          .x = x,
+          .y = 0,
+          .width = 0,
+          .height = 0,
+          .modifiers = 0,
+          .time = 0};
+}
+
+// The line the output logs for `OnBox(kind, x)`.
+std::string BoxLine(const std::string &kind, std::int32_t x = 0) {
+  return "app box-pointer 1 5 " + kind + " left " + std::to_string(x) +
+         ",0 of 0x0 at 0";
+}
+
+void SendKeys(FullConnection &full, int count) {
+  for (int sent = 0; sent < count; ++sent) {
+    full.outbox.Send(
+        app::Key{.window = 1, .keysym = 66, .text = "b", .pressed = true});
+  }
+}
+
+// What the app gets of a press, a drag and a release on a box, sent once
+// `keys` keys are kept, after those keys.
+Log BoxPressAfter(int keys) {
+  FullConnection full;
+  SendKeys(full, keys);
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+  full.outbox.Send(OnBox(app::BoxPointerKind::kDrag, 1));
+  full.outbox.Send(OnBox(app::BoxPointerKind::kRelease, 2));
+  full.GiveRoomAndWrite();
+  const Log log = full.output.Log();
+  return log.size() < static_cast<std::size_t>(keys)
+             ? Log{"keys lost"}
+             : Log(log.begin() + keys, log.end());
+}
+
+// Covers: canvas-slider R3: a box's press counts in the 1,024 inputs, its
+// release is kept past them, and a press that is dropped takes its drags and
+// its release with it.
+void TestABoxPressCountsInTheInputsAndItsReleaseIsKeptPastThem() {
+  Expect(BoxPressAfter(1022) ==
+         (Log{BoxLine("press"), BoxLine("drag", 1), BoxLine("release", 2)}));
+  Expect(BoxPressAfter(1023) == (Log{BoxLine("press"), BoxLine("release", 2)}));
+  Expect(BoxPressAfter(1024).empty());
+}
+
+// Covers: canvas-slider R3: a press the connection took has its release or
+// `cancel` kept past 1,024 inputs.
+void TestTheEndOfASentPressIsKeptPast1024Inputs() {
+  for (const auto &[kind, name] :
+       {std::pair{app::BoxPointerKind::kRelease, "release"},
+        std::pair{app::BoxPointerKind::kCancel, "cancel"}}) {
+    FullConnection full;
+    full.output.SetAppRoom(1);
+    full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+    SendKeys(full, 1025);
+    full.outbox.Send(OnBox(kind, 3));
+    full.GiveRoomAndWrite();
+    const Log log = full.output.Log();
+    Expect(log.size() == 1026 && log.back() == BoxLine(name, 3));
+  }
+}
+
+// Covers: canvas-slider R3: the drags and release of a dropped press are
+// dropped even once the connection takes messages again, and the next press
+// is not.
+void TestADroppedPressDropsWhatFollowsUntilTheNextPress() {
+  FullConnection full;
+  SendKeys(full, 1024);
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+  full.GiveRoomAndWrite();
+  full.output.ForgetLog();
+  full.outbox.Send(OnBox(app::BoxPointerKind::kDrag, 1));
+  full.outbox.Send(OnBox(app::BoxPointerKind::kRelease, 2));
+  Expect(full.output.Log().empty());
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress, 4));
+  full.outbox.Send(OnBox(app::BoxPointerKind::kRelease, 5));
+  Expect(full.output.Log() ==
+         (Log{BoxLine("press", 4), BoxLine("release", 5)}));
+}
+
+// Covers: canvas-slider R3: a box's drags in a row are kept as the newest
+// alone, and one after a key leaves the drag before the key.
+void TestABoxsDragsInARowAreKeptAsTheNewest() {
+  FullConnection full;
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+  full.outbox.Send(OnBox(app::BoxPointerKind::kDrag, 1));
+  full.outbox.Send(OnBox(app::BoxPointerKind::kDrag, 2));
+  SendKeys(full, 1);
+  full.outbox.Send(OnBox(app::BoxPointerKind::kDrag, 3));
+  full.outbox.Send(OnBox(app::BoxPointerKind::kRelease, 4));
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{BoxLine("press"), BoxLine("drag", 2), "app key 1 b down",
+              BoxLine("drag", 3), BoxLine("release", 4)}));
 }
 
 void TestMessagesTheConnectionTakesGoAtOnceInOrder() {
@@ -768,6 +873,10 @@ void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestABoxPressCountsInTheInputsAndItsReleaseIsKeptPastThem();
+  TestTheEndOfASentPressIsKeptPast1024Inputs();
+  TestADroppedPressDropsWhatFollowsUntilTheNextPress();
+  TestABoxsDragsInARowAreKeptAsTheNewest();
   TestTheNewestAnswerOfAnAreaIsKeptApartFromARefusal();
   TestADragAndAViewportReplaceTheOnesKeptForTheirNode();
   TestADragAfterAKeyIsNotCoalescedWithTheDragBeforeIt();
