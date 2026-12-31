@@ -151,6 +151,7 @@ focus node, so the ring setting covers it and not the content (R4).
 - **Depends on:** Stepper model, `TextField`, `Button`, `Parts`.
 - **Interface:** `StepperRange{least, greatest, step, places}`;
   `SetRange(StepperRange)`, `SetValue(double)`, `Value()`, `Focus()`,
+  `SetFirstFocus(bool)` (passed to the field, as `SearchField` does),
   `OnChanged(function<void(double)>)`.
 - **Entry points:** `<solibre/toolkit/stepper.h>`.
 
@@ -443,3 +444,4 @@ window.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | Stepper | `SetFirstFocus(bool)` added | The demo's stepper must not take the window's first focus (toolkit-showcase R31) |

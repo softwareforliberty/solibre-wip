@@ -188,7 +188,8 @@ the specs in `docs/specs/<name>/spec.md`.
   Super+Z in the field undoes only typed text.
 - **R29:** A label linked to a stepper, and `SetLabel`, name its field, and a
   click on the label focuses the field. The buttons' accessible names are
-  `Increase` and `Decrease`.
+  `Increase` and `Decrease`. The field may take its window's first focus, as
+  any `TextField` does, unless the app says not.
 
 ### InputDialog
 
@@ -293,7 +294,7 @@ The design gives the exact names; toolkit-parts R37 (optionals) holds.
 | `ProgressBar` | set the value (`std::optional<double>`), read it; turn the percentage label on or off; set its places |
 | `GroupBox` | made with a title or none; set and read the title (`std::optional<std::string>`); `SetContent` |
 | `CollapsibleSection` | made with the application and a title; set and read the title; `SetContent`, `SetExpanded`, `IsExpanded`, a handler given the new state |
-| `Stepper` | set the range (least, greatest, step, places); set and read the value; `Focus`; a handler given the value |
+| `Stepper` | set the range (least, greatest, step, places); set and read the value; `Focus`; `SetFirstFocus`, true unless set; a handler given the value |
 | `InputDialog` | `Show(application, owner, title, text, options)`, the options being R30 to R32's; `OnAnswer(optional<string>)` |
 | `ProgressDialog` | `Show(application, owner, title, text, options)`, the options being R35's: cancel title, starting value, percentage places, closeable; set the text; set the value; a cancel handler; a closed handler |
 
@@ -434,3 +435,4 @@ None.
 | 2026-12-31 | R25 | The value is compared with the last one committed, which the app's own calls count as; acceptance for a plain commit added | Round spec-3, spec-reviewer 1: R26 let "before" be read as the typed value |
 | 2026-12-31 | Assumptions | The sentence leaving `slider_model` and the demo files to the design is gone | Round spec-3, spec-reviewer 2: the design has checked both |
 | 2027-01-01 | R11, R15 | Content stretches to the width of a group box and of a collapsible section; acceptance added | Building batch 3 showed the spec said nothing of the width, and content that does not stretch leaves a field with none |
+| 2026-12-31 | R29, Toolkit API | `Stepper` gains `SetFirstFocus`, true unless set | Only the demo's Text page field may take the window's first focus (toolkit-showcase R31), so the demo's stepper must be able to opt out |

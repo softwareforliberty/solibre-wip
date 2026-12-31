@@ -1,0 +1,139 @@
+#include <solibre/toolkit/stepper.h>
+
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <string>
+
+#include <solibre/toolkit/button.h>
+#include <solibre/toolkit/column.h>
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/text_field.h>
+#include <solibre/toolkit/types.h>
+#include <solibre/toolkit/widget.h>
+
+#include "core/looks.h"
+#include "core/node_state.h"
+#include "core/stepper_model.h"
+#include "core/widget_node.h"
+#include "parts.h"
+
+namespace solibre::toolkit {
+
+namespace {
+
+// The stepper's size, the space before its buttons, and a button's size.
+constexpr std::int32_t kWidth = 120;
+constexpr std::int32_t kHeight = 36;
+constexpr std::int32_t kButtonWidth = 24;
+constexpr std::int32_t kButtonHeight = kHeight / 2;
+// The most characters the user may type.
+constexpr int kMostTyped = 32;
+
+// A row of the field and the buttons.
+detail::Properties StepperLook() {
+  detail::Properties look = detail::BoxLook(detail::Axis::kRow);
+  look.item.width = kWidth;
+  look.item.height = kHeight;
+  look.gap = "4";
+  return look;
+}
+
+// A button of `text` that assistive tools read as `name`, one above the other
+// in the stepper's height.
+std::unique_ptr<Button> StepButton(const std::string &text,
+                                   const std::string &name) {
+  auto button = std::make_unique<Button>(text);
+  Ignore(button->SetLabel(name));
+  Ignore(button->SetWidth(Length::Units(kButtonWidth)));
+  Ignore(button->SetHeight(Length::Units(kButtonHeight)));
+  Ignore(button->SetPadding(Metric::Units(0), Metric::Units(0),
+                            Metric::Units(0), Metric::Units(0)));
+  return button;
+}
+
+}  // namespace
+
+// What the stepper holds beside its node.
+// Plain values: their members are their interface.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Stepper::State {
+  detail::StepperModel model;
+  std::unique_ptr<TextField> field = std::make_unique<TextField>();
+  std::unique_ptr<Column> buttons = std::make_unique<Column>();
+
+  // The buttons, which `buttons` owns.
+  Button *up = nullptr;
+  Button *down = nullptr;
+
+  // Shows what the model holds, and lets each button step while it can.
+  void Refresh() const {
+    Ignore(field->SetText(model.Text()));
+    Enable();
+  }
+
+  // Lets each button step while the model can.
+  void Enable() const {
+    Ignore(up->SetEnabled(model.CanStep(detail::StepDirection::kUp)));
+    Ignore(down->SetEnabled(model.CanStep(detail::StepDirection::kDown)));
+  }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+Stepper::Stepper()
+    : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kBox,
+                                                  StepperLook())),
+      state_(std::make_unique<State>()) {
+  NameClass("Stepper");
+  Ignore(state_->field->SetGrow(1));
+  Ignore(state_->field->SetMaxLength(kMostTyped));
+  state_->field->SetJoinsUndo(false);
+  state_->up =
+      &state_->buttons->Add(StepButton("\xE2\x96\xB2", "Increase"))->get();
+  state_->down =
+      &state_->buttons->Add(StepButton("\xE2\x96\xBC", "Decrease"))->get();
+  state_->Refresh();
+  // The field's edits are the typed text, which the field keeps as typed.
+  detail::Parts::Node(*state_->field)
+      .OnEdited([this](const std::string &text) -> std::optional<std::string> {
+        state_->model.Typed(text);
+        state_->Enable();
+        return std::nullopt;
+      });
+  Ignore(detail::Parts::Join(*this, *state_->field));
+  Ignore(detail::Parts::Join(*this, *state_->buttons));
+  // The field is what a linked label and `SetLabel` name and focus, and the
+  // one Tab stop, which keeps the buttons out of the Tab order.
+  Node().SetInputNode(detail::Parts::Node(*state_->field).State());
+  Node().SetNameNode(detail::Parts::Node(*state_->field).State());
+  Ignore(detail::Parts::SetFocusStop(*this, state_->field.get()));
+}
+
+Stepper::~Stepper() { LeaveParent(); }
+
+std::expected<void, Error> Stepper::SetRange(const StepperRange &range) {
+  if (const auto set = state_->model.SetRange(range.least, range.greatest,
+                                              range.step, range.places);
+      !set) {
+    return set;
+  }
+  state_->Refresh();
+  return {};
+}
+
+std::expected<void, Error> Stepper::SetValue(double value) {
+  if (const auto set = state_->model.SetValue(value); !set) {
+    return set;
+  }
+  state_->Refresh();
+  return {};
+}
+
+double Stepper::Value() const { return state_->model.Value(); }
+
+void Stepper::Focus() { state_->field->Focus(); }
+
+void Stepper::SetFirstFocus(bool first) { state_->field->SetFirstFocus(first); }
+
+}  // namespace solibre::toolkit
