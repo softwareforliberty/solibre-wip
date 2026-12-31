@@ -287,7 +287,11 @@ X11's `XSync` (the user, 2026-12-30).
     any other pong is a protocol error, as today. Settle pings are never
     the watch's ping: they neither make a ping due nor start or end the
     not-responding watch. The app and toolkit don't change: they answer
-    every ping, in order, already (toolkit-demo R53).
+    every ping, in order, already (toolkit-demo R53). When the worker takes
+    the handshake of a restarted core, each settle ping it holds belongs to
+    the old core: the app's pong of it is still matched in order, but the
+    worker sends no `settled` for it, since the new core counts no settle
+    outstanding for it.
   - **Count:** a `settled` raises `<settled>` (R20) by one on every window
     the worker had when the core sent the oldest `settle` outstanding to
     it; a `settled` with no `settle` outstanding to that worker is a
@@ -487,3 +491,4 @@ None.
 | 2026-12-31 | R12, R13 | The cause is `ShownField`'s caret, set while typing, not a race at the stop; the settle stays before each stop but doesn't clear the end caret. | spike/steadier-caret diagnosis: worker log of 8 boots (5 end carets) and a unit test red 5/5, green after the fix; the settle at b62d4949 left 2 end carets in 6 valid runs. |
 | 2026-12-31 | R16 | A smoke wait for a worker's restart waits for `ok` under a new pid (`smoke::await_restarted`), not `ok` then one pid check. | Whole smoke failed 2/2 at `device helper killed`: the record carries the input count, so the click writes it and the 1 s write interval holds back the kill's write (diagnosis-2). |
 | 2026-12-31 | R22 | New: the worker takes the app's caret and selection whenever the text was set since the last frame and on a field's first drawing. | The same diagnosis; ADR 0039 makes the caret the app's. |
+| 2026-12-31 | R19 | A settle ping held when the core restarts is answered by its pong in order, but sends no `settled`. | bug-reviewer 1 (rebuild-1): a `settled` for the old core's settle reached a new core with none outstanding, a protocol error that killed the worker. |

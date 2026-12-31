@@ -234,6 +234,9 @@ std::expected<void, std::string> Worker::TakeHandshake(
   const std::uint32_t session = core_->Session().value_or(0);
   core_.reset();
   if (ready_) {
+    // A settle ping held for the old core is answered, but is no `settled`
+    // of the new one (steadier-speed-checks R19).
+    settles_.Orphan();
     Reshow(rescale);
     if (app_ != nullptr && app_->Joined()) {
       SendEnvironment();
@@ -792,9 +795,16 @@ void Worker::OnSettle() {
 }
 
 std::expected<void, std::string> Worker::OnPong(const app::Pong &pong) {
-  if (!pings_.Awaits(pong.serial) && settles_.Answer(pong.serial)) {
-    SendToCore(worker::Settled{});
-    return {};
+  if (!pings_.Awaits(pong.serial)) {
+    switch (settles_.Answer(pong.serial)) {
+      case SettlePings::Answered::kSettle:
+        SendToCore(worker::Settled{});
+        return {};
+      case SettlePings::Answered::kOrphan:
+        return {};
+      case SettlePings::Answered::kNone:
+        break;
+    }
   }
   const auto answered = pings_.Pong(pong.serial, output_->Now());
   if (!answered) {

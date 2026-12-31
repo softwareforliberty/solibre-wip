@@ -13,31 +13,34 @@ namespace {
 
 using solibre::display::SettlePings;
 using solibre::testing::Expect;
+constexpr auto kNone = SettlePings::Answered::kNone;
+constexpr auto kOrphan = SettlePings::Answered::kOrphan;
+constexpr auto kSettle = SettlePings::Answered::kSettle;
 
 void TestTheOldestTakenPingIsAnsweredFirst() {
   SettlePings pings;
   pings.Add(3, true);
   pings.Add(5, true);
-  Expect(pings.Answer(3));
-  Expect(pings.Answer(5));
-  Expect(!pings.Answer(5));
+  Expect(pings.Answer(3) == kSettle);
+  Expect(pings.Answer(5) == kSettle);
+  Expect(pings.Answer(5) == kNone);
 }
 
 void TestOnlyATakenPingIsAnswered() {
   SettlePings pings;
   pings.Add(3, false);
-  Expect(!pings.Answer(3));
+  Expect(pings.Answer(3) == kNone);
   pings.Taken(3);
-  Expect(pings.Answer(3));
+  Expect(pings.Answer(3) == kSettle);
 }
 
 void TestALaterSerialDoesNotAnswerTheOldest() {
   SettlePings pings;
   pings.Add(3, true);
   pings.Add(5, true);
-  Expect(!pings.Answer(5));
-  Expect(pings.Answer(3));
-  Expect(pings.Answer(5));
+  Expect(pings.Answer(5) == kNone);
+  Expect(pings.Answer(3) == kSettle);
+  Expect(pings.Answer(5) == kSettle);
 }
 
 void TestClearLeavesNone() {
@@ -45,8 +48,18 @@ void TestClearLeavesNone() {
   pings.Add(3, true);
   pings.Add(5, true);
   pings.Clear();
-  Expect(!pings.Answer(3));
-  Expect(!pings.Answer(5));
+  Expect(pings.Answer(3) == kNone);
+  Expect(pings.Answer(5) == kNone);
+}
+
+void TestAnOrphanedPingIsAnsweredInOrderAsAnOrphan() {
+  SettlePings pings;
+  pings.Add(3, true);
+  pings.Orphan();
+  pings.Add(5, true);
+  Expect(pings.Answer(5) == kNone);
+  Expect(pings.Answer(3) == kOrphan);
+  Expect(pings.Answer(5) == kSettle);
 }
 
 }  // namespace
@@ -57,5 +70,6 @@ int main() {
   TestOnlyATakenPingIsAnswered();
   TestALaterSerialDoesNotAnswerTheOldest();
   TestClearLeavesNone();
+  TestAnOrphanedPingIsAnsweredInOrderAsAnOrphan();
   return check_status();
 }

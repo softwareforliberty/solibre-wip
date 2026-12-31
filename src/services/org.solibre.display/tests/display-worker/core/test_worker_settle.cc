@@ -93,8 +93,45 @@ void TestWhenTheAppIsGoneNoPingIsSentAndNoneIsHeld() {
 
   Settle(rig);
   rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
   Expect(rig.output.Count("app ") == 0);
   Expect(rig.output.Count("core settled") == 0);
+}
+
+void TestA17thSettlePingIsDroppedAndNeverAnswered() {
+  Rig rig;
+  rig.output.SetAppRoom(0);
+  for (int i = 0; i < 17; ++i) {
+    Settle(rig);
+  }
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app ping") == 16);
+
+  // The dropped one's serial was never sent, so its pong is a mistake.
+  Expect(!rig.worker.OnApp(app::Pong{16}).has_value());
+  for (std::uint32_t serial = 0; serial < 16; ++serial) {
+    PongSettles(rig, serial, static_cast<int>(serial) + 1);
+  }
+
+  // A settle after the drop is answered as usual.
+  Settle(rig);
+  PongSettles(rig, 17, 17);
+}
+
+void TestAPingHeldWhenTheCoreRestartsSendsNoSettled() {
+  Rig rig;
+  Settle(rig);
+  Expect(rig.output.Count("app ping 0") == 1);
+
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  solibre::display::testing::Handshake(rig.worker, false);
+  PongSettles(rig, 0, 0);
+
+  // The new core's own settle is answered.
+  Settle(rig);
+  PongSettles(rig, 1, 1);
 }
 
 }  // namespace
@@ -106,5 +143,7 @@ int main() {
   TestAPongOfNeitherKindIsAProblem();
   TestAStoppedAppsHeldPingsAreAnsweredInTurnOnceItAnswers();
   TestWhenTheAppIsGoneNoPingIsSentAndNoneIsHeld();
+  TestA17thSettlePingIsDroppedAndNeverAnswered();
+  TestAPingHeldWhenTheCoreRestartsSendsNoSettled();
   return check_status();
 }
