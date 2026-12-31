@@ -66,15 +66,35 @@ the Text page, so `smoke::demo_page` clicked nothing and slept nothing before
 the stop. The click in the field and the keys are handled only after the
 SIGCONT, with the app's own caret at 4 in every run (`press caret 4 -> 6`),
 yet the stopped window's screen showed the caret at the end in four. So the
-caret at the end is drawn by the worker: its focused-field drawing puts the
-caret at the end of the text until the app's `set-field-text` moves it
-(likely, from reading `window_scene.cc` about lines 1180 to 1210 and
-`scene_tree.cc` about lines 1269 to 1272; no log shows it). A stop that lands
-before that update leaves the picture. R13's settle covers it: the pong
-travels behind the app's earlier messages on its connection, so the worker
-has the caret update before it sends `settled`. The cause is the worker's, not
-the page click's ordering the requirement first guessed; the spec was changed
-(change log, 2026-12-31).
+caret at the end is drawn by the worker, not the page click's ordering the
+requirement first guessed.
+
+**Cause, confirmed (diagnosis on `spike/steadier-caret`, 2026-12-31).** The
+first reading of this section, that a stop landing before the app's
+`set-field-text` leaves the end caret and that R13's settle covers it, was
+wrong: with the settle in (b62d4949) 2 of 6 valid runs still showed the end
+caret. The worker's log of 8 boots (5 end carets) showed the cause in
+`WindowScene::ShownField`: a text set since the last frame moved the drawn
+caret to the end, and the props' caret was put back only when it differed from
+the caret the last frame took. In `demo typing` (`Hello`, Left, Left, `X`),
+the second Left (caret 3) and the `X` (`HelXlo`, caret 4) sometimes commit
+between the same two frames; the frame before took caret 4, so the props'
+caret 4 equalled the last one, nothing put it back, and the drawing kept
+caret 6. The picture is decided during the typing, which is why the settle
+before the stop changed nothing; the stopped demo's field click then focused
+the field and drew the stale caret. `FieldState`'s constructor had the same
+fault (it drew at the text's end and recorded the props' caret as seen). The
+fix is R22 (the spec's change log, 2026-12-31).
+
+| Evidence | Before the fix | After |
+| --- | --- | --- |
+| Unit test `TestATextWithTheCaretTheFrameShowedKeepsThatCaret`, 5 runs | RED 5/5 | GREEN 5/5 |
+| Boots, `scale2:demo frozen`, valid ones | 3 end carets in 9 | 0 in 16 |
+
+The lines "textset n35 len 6 props caret 4 state caret 4" with no `select` after
+it were in all 5 failing boots, and `select n35 caret 4` followed it in the 3
+passing ones (logs in `.vibes/debug-steadier-caret/samples/`, which is not in
+git).
 
 Log lines, run 12 (fails) and run 5 (passes), the demo's stderr in the guest's
 kernel log (kernel time in microseconds) and the guest's uptime at each stop:
@@ -91,3 +111,66 @@ run 5:  STOP 62.65, CONT 69.86, STOP 72.30, CONT 79.15
 `frozen-typed.png` is the passing outcome (the app's caret at 4), so R15 keeps
 it. The runs' logs and the failing images were kept in
 `.vibes/steadier-speed-checks/r12/`, which is not in git.
+
+## The other stops of an app (R14)
+
+Judged on 2026-12-31 for the race R14 names, a message the app is sent just
+before the stop whose effect a later check reads, and again for R12's
+confirmed cause (a field's caret after a text set), which none of them reach:
+none of the four draws a text field.
+
+| Step | Verdict | Reason |
+| --- | --- | --- |
+| `step_editor_hung_typing` | not racy | The editor is sent nothing before the stop; the key goes to the stopped app, and the preceding step ends with a record or screen wait. The editor's text area has no `FieldState`, so R22's fault isn't there. |
+| `step_sheet_hung` | not racy | The key (`4`, Enter) goes to the stopped app, after the pid read; the grid has no field drawing. |
+| `step_settings_hung` | not racy | The click on the switch goes to the stopped app; the previous step ends with a screen compare. |
+| `step_theme_to_stopped_app` | not racy | The stopped test client is sent nothing; the click is on the switch, and its screen compares follow. |
+
+`step_hung_quit` stops through `smoke::demo_signal`, so it settles first (R13).
+
+## `frozen-typed.png` (R15)
+
+Kept as committed. It shows `HelX|lo`, the caret where the app has it, which
+is the outcome R22's fix gives; the end-caret picture (`HelXlo|`) was the
+race's outcome and is not the reference.
+
+## `step_demo_frozen`, 20 runs in a row (R16)
+
+On 2026-12-31 at 70d56388 (R22's fix in the image, `make build` first),
+`SMOKE_UNTIL='scale2:demo frozen' scripts/on-audit/boot-smoke-test-qemu.sh`,
+one boot each, looped from the host (`.vibes/steadier-speed-checks/r16/`, not
+in git): 21 boots, 20 valid, all 20 passed `demo frozen` with the caret at 4,
+none with the end caret. One boot (the 9th) failed earlier at `demo
+animates`, the known separate flake
+(`.vibes/ideas/smoke-demo-animates-flake.md`); it was rerun and not counted.
+Before the fix at b62d4949: 2 of 6 valid runs showed the end caret (4 of 26
+before the settle).
+
+The whole smoke test, twice, at the same commit: the scale-2 boot passed
+(273 s), the direct boot passed, and the scale-1 UEFI boot failed from
+`device helper killed` on (11 rows fail after it), both times, in 3 s. The
+traced run shows the step's own check `[[ "$(smoke::wfield Two 1)" !=
+"${two_worker}" ]]` failing: `smoke::await_state Two ok` returns at once after
+`kill -9` of Two's worker because the record still says `ok`, so Two's worker
+pid is the old one. The audit of a461e987 passed this step in 5 s
+(`.vibes/status-bar-timer-cancel/audit-final.log:316`). Not caused by R22's
+caret change, which that step doesn't reach; whether the branch's earlier
+core or record changes make the record update later was not found. Left to
+the main agent.
+
+By hand, `smoke::settle` against a stopped demo (the STOP sent before the
+settle in a temporary edit, reverted): the step fails after 5 s with
+`step_demo_frozen: Toolkit Demo did not settle within 5 s before its stop`.
+
+## Q1: timed programs' wall times and wait lines
+
+Before: `.vibes/status-bar-timer-cancel/audit-final.log` (the audit of
+a461e987, lines 13237 to 13407 and 13796 to 13802).
+
+| Program | Before: wall time | Before: wait line | Before: figures | After: wall time, wait line, figures |
+| --- | --- | --- | --- | --- |
+| `text area speed` | 13 s, run twice (6 s each) | none; failed at "an engine load of 2.54/10" | ASCII rope build 180.97 ms, then 94.84 ms on the retry (limit 100); prose first frame (native IsText) 25.47 ms, 26.06 ms | (the after audit) |
+| `text app speed` | in the same audit | none | prose first frame after SetText 165.86 ms (limit 100, OVER); short lines 148.37 ms (OVER) | (the after audit) |
+| `sheet speed` | 7 s | none | passed | (the after audit) |
+
+The after audit is the main agent's, once the batches are done.
