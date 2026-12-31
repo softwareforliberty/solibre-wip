@@ -409,11 +409,15 @@ void TestAnItemsLengthIsUpTo32768Units() {
   Expect(scene::kMaxLengthUnits == 32768);
 }
 
-// Covers: canvas-slider R11, R19: a box that reports its pointer is never under
-// a button.
+// Covers: canvas-slider R11, R19: a box that reports its pointer, or takes the
+// focus, is never under a button.
 void TestAPointerBoxUnderAButtonIsRefused() {
-  Expect(Fails(scene::CheckPointerBox(true), Rule::kControlUnderButton));
-  Expect(Passes(scene::CheckPointerBox(false)));
+  Expect(
+      Fails(scene::CheckPointerBox(true, 1, false), Rule::kControlUnderButton));
+  Expect(
+      Fails(scene::CheckPointerBox(true, 0, true), Rule::kControlUnderButton));
+  Expect(Passes(scene::CheckPointerBox(true, 0, false)));
+  Expect(Passes(scene::CheckPointerBox(false, 1, true)));
 }
 
 // Covers: canvas-slider R26: pixels are left out only where the surface holds

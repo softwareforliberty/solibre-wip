@@ -93,9 +93,9 @@ list of controls; its logic is no example for new state.
 - **Job:** limits and tree rules the toolkit and worker share.
   **Depends on:** nothing new.
 - **Interface:** `kMaxLengthUnits` (32,768); the role `slider`;
-  `CheckPointerBox(bool under_button)`, which breaks `kControlUnderButton`. The
-  worker calls it at `set-box`; the toolkit when a subtree joins, looking at
-  every ancestor, and in `Button::Place`'s own deep check (R11, R19).
+  `CheckPointerBox(under_button, pointer_buttons, focusable)`, which breaks
+  `kControlUnderButton`. The worker calls it at `set-box`; the toolkit when a
+  subtree joins, looking at every ancestor (R11, R19).
   `KeepsPixels(held, next)`, over two pixel sizes, `held` being none for a
   surface without pixels: whether a `set-surface` may leave its pixels out.
   The worker refuses one that may not, and `PushSurface` asks it before leaving
@@ -214,8 +214,9 @@ list of controls; its logic is no example for new state.
 
 - **Job here:** the new properties, their messages and the slider's looks.
   **Depends on:** scene rules, protocol.
-- **Interface:** `edit::SetPointer`, `SetFocusable`, `SetTakesRing`,
-  `SetScrollsBoth`, `SetKeepsCenter` and `SetGrowShare`. `PushSurface` sends pixels
+- **Interface:** a box's presses, focus and ring are its look's properties,
+  given when it is made; `edit::SetScrollsBoth`, `SetKeepsCenter` and
+  `SetGrowShare`. `PushSurface` sends pixels
   only to a worker that hasn't these ones: a new node, a replay, or new pixels
   (R26).
 - **Entry points:** as today.
@@ -431,3 +432,4 @@ as the worker's and toolkit's do today.
 | 2026-12-31 | Protocol | Says how this branch rebases onto `steadier-speed-checks`, keeping version 13 | The branch takes 13 before 12 is in master |
 | 2026-12-31 | Traceability | R25's row lets the scaling loop be made faster, drawing the same pixels | It called the renderer unchanged, while Q2 may need the loop faster |
 | 2026-12-31 | Worker input | A new core channel ends the box press and forgets the held buttons | R9: the release never arrives after a core restart |
+| 2026-12-31 | Scene rules; Toolkit node state | `CheckPointerBox` decides from the buttons and the focus, for both sides; the three edits only tests used are gone, and `Button::Place` is named no more | rebuild-1: the toolkit and worker barred different boxes from a button; `Button::Place` needs no check of its own |

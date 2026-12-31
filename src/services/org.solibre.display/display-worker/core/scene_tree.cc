@@ -1165,12 +1165,10 @@ std::expected<void, std::string> SceneTrees::Handle(
       !stop) {
     return Broke(stop.error());
   }
-  // Only a box that takes presses or the focus is barred from a button.
-  if (m.pointer_buttons != 0 || m.focusable) {
-    if (const auto placed = scene::CheckPointerBox(IsUnderButton(tree, m.node));
-        !placed) {
-      return Broke(placed.error());
-    }
+  if (const auto placed = scene::CheckPointerBox(
+          IsUnderButton(tree, m.node), m.pointer_buttons, m.focusable);
+      !placed) {
+    return Broke(placed.error());
   }
   return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
     return BoxProps{.container = std::move(container),

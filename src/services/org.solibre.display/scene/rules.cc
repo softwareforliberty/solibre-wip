@@ -229,8 +229,10 @@ Check CheckChild(Kind parent, Kind child, std::size_t parent_children) {
                  Rule::kScrollHoldsOne);
 }
 
-Check CheckPointerBox(bool under_button) {
-  return Require(!under_button, Rule::kControlUnderButton);
+Check CheckPointerBox(bool under_button, std::uint8_t pointer_buttons,
+                      bool focusable) {
+  return Require(!under_button || (pointer_buttons == 0 && !focusable),
+                 Rule::kControlUnderButton);
 }
 
 bool KeepsPixels(std::optional<PixelSize> held, PixelSize next) {

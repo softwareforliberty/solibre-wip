@@ -267,26 +267,6 @@ Result SetReportSize(NodeState &node, bool report) {
   return node.Edit([&](Properties &record) { record.report_size = report; });
 }
 
-Result SetPointer(NodeState &node, std::uint8_t buttons, app::KeepDrags keep) {
-  if (const auto box =
-          Mapped(scene::CheckPointerBox(buttons != 0 && node.InButton()));
-      !box) {
-    return box;
-  }
-  return node.Edit([&](Properties &record) {
-    record.pointer_buttons = buttons;
-    record.keep_drags = keep;
-  });
-}
-
-Result SetFocusable(NodeState &node, bool focusable) {
-  return node.Edit([&](Properties &record) { record.focusable = focusable; });
-}
-
-Result SetTakesRing(NodeState &node, bool takes) {
-  return node.Edit([&](Properties &record) { record.takes_ring = takes; });
-}
-
 Result SetScrollsBoth(NodeState &node, bool both) {
   return node.Edit([&](Properties &record) {
     record.axes = both ? app::ScrollAxes::kBoth : app::ScrollAxes::kVertical;

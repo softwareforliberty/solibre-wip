@@ -91,6 +91,22 @@ template <typename Type>
   return std::make_unique<NodeState>(kind, Properties{}, events);
 }
 
+/// Makes a box one that takes presses of `buttons`, as a widget's look does.
+[[nodiscard]] inline std::expected<void, Error> TakePresses(
+    NodeState &box, std::uint8_t buttons = 1,
+    app::KeepDrags keep = app::KeepDrags::kNewest) {
+  return box.Edit([&](Properties &record) {
+    record.pointer_buttons = buttons;
+    record.keep_drags = keep;
+  });
+}
+
+/// Makes a box a control, one that takes the focus, or not.
+[[nodiscard]] inline std::expected<void, Error> TakeFocus(
+    NodeState &box, bool focusable = true) {
+  return box.Edit([&](Properties &record) { record.focusable = focusable; });
+}
+
 /// The spec of the core tests' window: titled `Title`, 400 by 300 units, at
 /// least 200 by 100, and resizable.
 [[nodiscard]] inline detail::WindowSpec TitledSpec() {

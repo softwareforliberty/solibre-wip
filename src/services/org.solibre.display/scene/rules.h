@@ -164,10 +164,12 @@ enum class WindowKind : std::uint8_t {
 /// editor.
 [[nodiscard]] Check CheckChild(Kind parent, Kind child,
                                std::size_t parent_children);
-/// A box that reports its pointer events: it takes presses of its own, as a
-/// control does, so it is never under a button. The caller finds whether any
-/// ancestor is one.
-[[nodiscard]] Check CheckPointerBox(bool under_button);
+/// A box that reports its pointer events, or takes the focus, takes presses of
+/// its own, as a control does, so it is never under a button. The caller finds
+/// whether any ancestor is one.
+[[nodiscard]] Check CheckPointerBox(bool under_button,
+                                    std::uint8_t pointer_buttons,
+                                    bool focusable);
 /// Whether a node of this kind is a control: one that takes focus, which
 /// `focus-field` may name and a button holds none of.
 [[nodiscard]] bool IsControl(Kind kind);

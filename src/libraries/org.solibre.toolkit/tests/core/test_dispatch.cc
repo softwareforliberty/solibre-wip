@@ -66,6 +66,7 @@ using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
+using solibre::toolkit::testing::TakeFocus;
 // jscpd:ignore-end
 using scene::Kind;
 
@@ -990,7 +991,7 @@ void TestAKeyBreaksTheRunsUnlessItIsAModifierOrTheRepeatOfATakenKey() {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct KeyBoxFixture : TextFixture {
   KeyBoxFixture() : TextFixture(Kind::kBox) {
-    Expect(edit::SetFocusable(*node, true).has_value());
+    Expect(TakeFocus(*node).has_value());
     stacks.SetStack(1, &stack);
     events.takes_box_keys = true;
   }
@@ -1038,7 +1039,7 @@ void TestABoxThatIsDisabledOrTakesNoFocusIsGivenNoKey() {
   disabled.dispatch.Handle(KeyPress(65, "a", disabled.Focus(), 1));
   Expect(disabled.events.box_keys.empty());
   KeyBoxFixture plain;
-  Expect(edit::SetFocusable(*plain.node, false).has_value());
+  Expect(TakeFocus(*plain.node, false).has_value());
   plain.dispatch.Handle(KeyPress(65, "a", plain.Focus(), 1));
   plain.dispatch.Handle(KeyPress(66, "b", -1, 2));
   Expect(plain.events.box_keys.empty());
@@ -1060,7 +1061,7 @@ void TestABoxsKeyHandlerMayDestroyTheWindow() {
     FakeNodeEvents events;
     std::unique_ptr<NodeState> box = MakeNode(Kind::kBox, &events);
     Expect(window->Root().Adopt(*box).has_value());
-    Expect(edit::SetFocusable(*box, true).has_value());
+    Expect(TakeFocus(*box).has_value());
     events.takes_box_keys = takes;
     events.during_box_key = [&] {
       windows.erase(1);

@@ -17,7 +17,6 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
-#include "core/edits.h"
 #include "core/events.h"
 #include "core/looks.h"
 #include "core/node_state.h"
@@ -64,9 +63,9 @@ using solibre::toolkit::detail::BoxLook;
 using solibre::toolkit::detail::Kind;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::PointerInput;
+using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::WidgetNode;
 using solibre::toolkit::detail::WindowModel;
-using solibre::toolkit::detail::edit::SetPointer;
 using solibre::toolkit::testing::EditField;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::SubmitField;
@@ -401,10 +400,8 @@ void TestAControlInAButtonsContentIsRefusedAndTheTextStays() {
 // A widget of one box that takes presses, as a pointer area and a slider are.
 class Pressable final : public Widget {
  public:
-  Pressable()
-      : Widget(std::make_unique<WidgetNode>(Kind::kBox, BoxLook(Axis::kRow))) {
+  Pressable() : Widget(std::make_unique<WidgetNode>(Kind::kBox, Look())) {
     NameClass("Pressable");
-    Expect(SetPointer(Node().State(), 1, app::KeepDrags::kNewest).has_value());
   }
   Pressable(const Pressable &) = delete;
   Pressable &operator=(const Pressable &) = delete;
@@ -413,6 +410,13 @@ class Pressable final : public Widget {
   ~Pressable() override { LeaveParent(); }
 
   [[nodiscard]] WidgetNode &Events() { return Node(); }
+
+ private:
+  static Properties Look() {
+    Properties look = BoxLook(Axis::kRow);
+    look.pointer_buttons = 1;
+    return look;
+  }
 };
 
 // Covers: canvas-slider R9: a window tells the toolkit of a pressed box that

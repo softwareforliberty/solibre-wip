@@ -74,6 +74,7 @@ using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::MakeNode;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::TakePresses;
 using solibre::toolkit::testing::TitledSpec;
 using solibre::toolkit::testing::WorkerHello;
 using std::chrono::milliseconds;
@@ -1240,7 +1241,7 @@ struct PressedBox {
       loop.core.BoxLeft(window.model.Id(), node);
     };
     Expect(window.model.Root().Adopt(*box).has_value());
-    Expect(edit::SetPointer(*box, 1, app::KeepDrags::kNewest).has_value());
+    Expect(TakePresses(*box).has_value());
     (void)loop.Connect();
     (void)loop.core.Turn(
         Messages(app::BoxPointer{.window = window.model.Id(),

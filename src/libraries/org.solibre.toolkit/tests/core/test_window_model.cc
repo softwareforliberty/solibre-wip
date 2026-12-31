@@ -54,6 +54,8 @@ using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
+using solibre::toolkit::testing::TakeFocus;
+using solibre::toolkit::testing::TakePresses;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::testing::SeedArea;
 // jscpd:ignore-end
@@ -185,7 +187,7 @@ void TestABoxThatTakesPressesIsSetSo() {
   const Node box = Add(window.model.Root(), Kind::kBox);
   (void)window.Send();
 
-  Expect(edit::SetPointer(*box, 5, app::KeepDrags::kEvery).has_value());
+  Expect(TakePresses(*box, 5, app::KeepDrags::kEvery).has_value());
   const auto set = OnlySent<app::SetBox>(window);
   Expect(set.pointer_buttons == 5);
   Expect(set.keep_drags == app::KeepDrags::kEvery);
@@ -198,8 +200,9 @@ void TestABoxMadeAControlIsSetSo() {
   const Node ringed = Add(*box, Kind::kBox);
   (void)window.Send();
 
-  Expect(edit::SetFocusable(*box, true).has_value());
-  Expect(edit::SetTakesRing(*ringed, true).has_value());
+  Expect(TakeFocus(*box).has_value());
+  Expect(ringed->Edit([](Properties &record) { record.takes_ring = true; })
+             .has_value());
   const auto out = window.Send();
   Expect(out.size() == 2);
   if (out.size() != 2) {
@@ -228,9 +231,10 @@ void TestAReplayCarriesTheBoxesAndScrollViewsSettings() {
   Window window;
   const Node box = Add(window.model.Root(), Kind::kBox);
   const Node scroll = Add(window.model.Root(), Kind::kScroll);
-  Expect(edit::SetPointer(*box, 1, app::KeepDrags::kEvery).has_value());
-  Expect(edit::SetFocusable(*box, true).has_value());
-  Expect(edit::SetTakesRing(*box, true).has_value());
+  Expect(TakePresses(*box, 1, app::KeepDrags::kEvery).has_value());
+  Expect(TakeFocus(*box).has_value());
+  Expect(box->Edit([](Properties &record) { record.takes_ring = true; })
+             .has_value());
   Expect(edit::SetScrollsBoth(*scroll, true).has_value());
   Expect(edit::SetKeepsCenter(*scroll, true).has_value());
   (void)window.Send();
@@ -1032,7 +1036,7 @@ void TestAControlUnderAButtonIsRefused() {
 // A box that takes presses of the left button.
 Node PointerBox() {
   Node box = MakeNode(Kind::kBox);
-  Expect(edit::SetPointer(*box, 1, app::KeepDrags::kNewest).has_value());
+  Expect(TakePresses(*box).has_value());
   return box;
 }
 
@@ -1055,16 +1059,13 @@ void TestABoxThatTakesPressesIsRefusedUnderAButtonHoweverDeep() {
   Expect(plain->Children().empty());
 }
 
-// Covers: canvas-slider R11
-void TestABoxUnderAButtonIsMadeToTakeNoPresses() {
+// Covers: canvas-slider R11: a box that only takes the focus is a control, so
+// it is under no button either, as the worker rules.
+void TestABoxThatTakesTheFocusIsRefusedUnderAButton() {
   const Node button = MakeNode(Kind::kButton);
-  const Node holder = Add(*button, Kind::kBox);
-  const Node box = Add(*holder, Kind::kBox);
-  Expect(Refused(edit::SetPointer(*box, 1, app::KeepDrags::kNewest),
-                 Error::kControlUnderButton));
-  Expect(box->Props().pointer_buttons == 0);
-  // Taking none breaks no rule.
-  Expect(edit::SetPointer(*box, 0, app::KeepDrags::kNewest).has_value());
+  const Node box = MakeNode(Kind::kBox);
+  Expect(TakeFocus(*box).has_value());
+  Expect(Refused(button->Adopt(*box), Error::kControlUnderButton));
 }
 
 void TestAScrollHoldsOneChild() {
@@ -2120,7 +2121,7 @@ void TestAFieldOrAreaLeavingTheWindowIsToldToItsEvents() {
 void TestABoxThatTakesPressesLeavingIsToldToTheWindowsEvents() {
   Window window;
   Node box = Add(window.model.Root(), Kind::kBox);
-  Expect(edit::SetPointer(*box, 1, app::KeepDrags::kNewest).has_value());
+  Expect(TakePresses(*box).has_value());
   const std::uint32_t box_id = box->Id();
   window.Send();
   window.model.Root().Release(*box);
@@ -2319,7 +2320,7 @@ int main() {
   TestAChildUnderAParentThatHoldsNothingIsRefused();
   TestAControlUnderAButtonIsRefused();
   TestABoxThatTakesPressesIsRefusedUnderAButtonHoweverDeep();
-  TestABoxUnderAButtonIsMadeToTakeNoPresses();
+  TestABoxThatTakesTheFocusIsRefusedUnderAButton();
   TestAScrollHoldsOneChild();
   TestAListRowMustBeBelowTheRowsAndNotHeld();
   TestARowCountBelowAHeldRowIsRefused();
