@@ -213,7 +213,7 @@ list of controls; its logic is no example for new state.
 - **Job here:** the new properties, their messages and the slider's looks.
   **Depends on:** scene rules, protocol.
 - **Interface:** `edit::SetPointer`, `SetFocusable`, `SetTakesRing`,
-  `SetAxes`, `SetKeepsCenter` and `SetGrowShare`. `PushSurface` sends pixels
+  `SetScrollsBoth`, `SetKeepsCenter` and `SetGrowShare`. `PushSurface` sends pixels
   only to a worker that hasn't these ones: a new node, a replay, or new pixels
   (R26).
 - **Entry points:** as today.

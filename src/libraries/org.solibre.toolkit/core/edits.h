@@ -82,11 +82,10 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result SetFocusable(NodeState &node, bool focusable);
 /// Sets whether a box draws the focus ring of the control it is in.
 [[nodiscard]] Result SetTakesRing(NodeState &node, bool takes);
-/// Sets which ways a scroll view scrolls, and whether a change of its
-/// content's size keeps the point at its center there (canvas-slider R20,
-/// R23).
-[[nodiscard]] Result SetAxes(NodeState &node,
-                             display::protocol::app::ScrollAxes axes);
+/// Sets whether a scroll view scrolls across as well as down, and whether a
+/// change of its content's size keeps the point at its center there
+/// (canvas-slider R20, R23).
+[[nodiscard]] Result SetScrollsBoth(NodeState &node, bool both);
 [[nodiscard]] Result SetKeepsCenter(NodeState &node, bool keeps);
 /// Sets the control inside a box that is the box's one Tab stop, or none
 /// (toolkit-showcase R4). `kOutOfRange` for a node that is not under the box.

@@ -216,7 +216,7 @@ void TestAScrollViewsAxesAndCenterKeepingAreSetSo() {
   const Node scroll = Add(window.model.Root(), Kind::kScroll);
   (void)window.Send();
 
-  Expect(edit::SetAxes(*scroll, app::ScrollAxes::kBoth).has_value());
+  Expect(edit::SetScrollsBoth(*scroll, true).has_value());
   Expect(edit::SetKeepsCenter(*scroll, true).has_value());
   const auto set = OnlySent<app::SetScroll>(window);
   Expect(set.axes == app::ScrollAxes::kBoth);
@@ -231,7 +231,7 @@ void TestAReplayCarriesTheBoxesAndScrollViewsSettings() {
   Expect(edit::SetPointer(*box, 1, app::KeepDrags::kEvery).has_value());
   Expect(edit::SetFocusable(*box, true).has_value());
   Expect(edit::SetTakesRing(*box, true).has_value());
-  Expect(edit::SetAxes(*scroll, app::ScrollAxes::kBoth).has_value());
+  Expect(edit::SetScrollsBoth(*scroll, true).has_value());
   Expect(edit::SetKeepsCenter(*scroll, true).has_value());
   (void)window.Send();
 

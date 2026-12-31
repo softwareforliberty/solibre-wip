@@ -287,8 +287,10 @@ Result SetTakesRing(NodeState &node, bool takes) {
   return node.Edit([&](Properties &record) { record.takes_ring = takes; });
 }
 
-Result SetAxes(NodeState &node, app::ScrollAxes axes) {
-  return node.Edit([&](Properties &record) { record.axes = axes; });
+Result SetScrollsBoth(NodeState &node, bool both) {
+  return node.Edit([&](Properties &record) {
+    record.axes = both ? app::ScrollAxes::kBoth : app::ScrollAxes::kVertical;
+  });
 }
 
 Result SetKeepsCenter(NodeState &node, bool keeps) {

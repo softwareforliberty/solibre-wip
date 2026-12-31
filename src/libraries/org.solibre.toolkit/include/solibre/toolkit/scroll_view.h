@@ -5,6 +5,7 @@
 // jscpd:ignore-start (each header names the toolkit headers it uses, as the
 // include check asks)
 #include <concepts>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -17,8 +18,18 @@
 
 namespace solibre::toolkit {
 
+/// The ways a scroll view scrolls.
+enum class ScrollAxes : std::uint8_t {
+  /// Down alone, with the content as wide as the view.
+  kVertical,
+  /// Across as well as down.
+  kBoth,
+};
+
 /// A widget that shows part of one larger widget, which the user scrolls.
-/// The content is laid out as wide as the view and as high as it needs.
+/// The content is laid out as wide as the view and as high as it needs, or,
+/// in a two-way view, at its own width and height, and at least as large as
+/// the view.
 class SOLIBRE_TOOLKIT_EXPORT ScrollView final : public Widget {
  public:
   /// A scroll view with no content.
@@ -48,6 +59,14 @@ class SOLIBRE_TOOLKIT_EXPORT ScrollView final : public Widget {
   /// R12); the last request of a turn wins. `Error::kOutOfRange` for a widget
   /// that is not inside the view.
   [[nodiscard]] std::expected<void, Error> ScrollTo(const Widget &target);
+
+  /// Sets which ways the view scrolls, `kVertical` to begin with. A view set
+  /// back to `kVertical` returns to its content's left edge.
+  [[nodiscard]] std::expected<void, Error> SetAxes(ScrollAxes axes);
+
+  /// Sets whether a change of the content's size, as when the app zooms, keeps
+  /// the point at the view's center there, which it does not to begin with.
+  [[nodiscard]] std::expected<void, Error> SetKeepsCenter(bool keeps);
 
  private:
   [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error> Place(

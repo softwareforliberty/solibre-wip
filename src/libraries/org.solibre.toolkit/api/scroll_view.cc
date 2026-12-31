@@ -8,6 +8,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/widget.h>
 
+#include "core/edits.h"
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
@@ -25,6 +26,15 @@ ScrollView::~ScrollView() { LeaveParent(); }
 
 std::expected<void, Error> ScrollView::ScrollTo(const Widget &target) {
   return Node().State().ScrollToNode(detail::Parts::Node(target).State());
+}
+
+std::expected<void, Error> ScrollView::SetAxes(ScrollAxes axes) {
+  return detail::edit::SetScrollsBoth(Node().State(),
+                                      axes == ScrollAxes::kBoth);
+}
+
+std::expected<void, Error> ScrollView::SetKeepsCenter(bool keeps) {
+  return detail::edit::SetKeepsCenter(Node().State(), keeps);
 }
 
 std::expected<std::reference_wrapper<Widget>, Error> ScrollView::Place(
