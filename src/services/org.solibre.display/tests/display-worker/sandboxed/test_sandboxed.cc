@@ -177,7 +177,7 @@ void WithWorker(const ScratchTree &tree, Body body) {
   }
   app.mine.Reset();
   core.mine.Reset();
-  SendTo(app.peer.Get(), app::Hello{.min_version = 12, .max_version = 12});
+  SendTo(app.peer.Get(), app::Hello{.min_version = 13, .max_version = 13});
   SendTo(app.peer.Get(), app::Join{3});
   body(app, core, child);
 }

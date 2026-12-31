@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=12 max-size=16384 {
+interface "app" version=13 max-size=16384 {
   side "app"
   side "worker"
 
@@ -33,6 +33,25 @@ interface "app" version=12 max-size=16384 {
     value "press" 0
     value "drag" 1
     value "release" 2
+  }
+  enum "box-pointer-kind" {
+    value "press" 0
+    value "drag" 1
+    value "release" 2
+    value "cancel" 3
+  }
+  enum "box-button" {
+    value "left" 0
+    value "right" 1
+    value "middle" 2
+  }
+  enum "keep-drags" {
+    value "newest" 0
+    value "every" 1
+  }
+  enum "scroll-axes" {
+    value "vertical" 0
+    value "both" 1
   }
   enum "theme-variant" {
     value "light" 0
@@ -166,15 +185,15 @@ interface "app" version=12 max-size=16384 {
     field "opacity" "u8" default=255
     field "offset-x" "string" max=16
     field "offset-y" "string" max=16
-    field "x" "i32" min=0 max=8192
-    field "y" "i32" min=0 max=8192
-    field "width" "i32" min=-1 max=8192 default=-1
-    field "height" "i32" min=-1 max=8192 default=-1
-    field "min-width" "i32" min=0 max=8192
-    field "min-height" "i32" min=0 max=8192
-    field "max-width" "i32" min=-1 max=8192 default=-1
-    field "max-height" "i32" min=-1 max=8192 default=-1
-    field "grow" "u16" max=1000
+    field "x" "i32" min=0 max=32768
+    field "y" "i32" min=0 max=32768
+    field "width" "i32" min=-1 max=32768 default=-1
+    field "height" "i32" min=-1 max=32768 default=-1
+    field "min-width" "i32" min=0 max=32768
+    field "min-height" "i32" min=0 max=32768
+    field "max-width" "i32" min=-1 max=32768 default=-1
+    field "max-height" "i32" min=-1 max=32768 default=-1
+    field "grow" "u16" max=65535
     field "shrink" "u16" max=1000 default=1
     field "align-self" "enum" of="align-self"
     // The node's own enabled setting (toolkit-polish R1), whether it shows
@@ -258,6 +277,14 @@ interface "app" version=12 max-size=16384 {
     // (toolkit-showcase R4, R21).
     field "focus-stop" "i32" min=-1 max=2147483647 default=-1
     field "report-size" "bool"
+    // The buttons whose presses on the box are reported (left 1, right 2,
+    // middle 4; 0 takes none), which of its drags are kept while the app
+    // can't take messages, whether it is a control, and whether it draws the
+    // focus ring of the control it is in.
+    field "pointer-buttons" "u8" max=7
+    field "keep-drags" "enum" of="keep-drags"
+    field "focusable" "bool"
+    field "takes-ring" "bool"
   }
   message "set-text" id=7 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -277,7 +304,8 @@ interface "app" version=12 max-size=16384 {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
     field "item" "struct" of="item"
-    field "pixels" "memfd" max=17301504
+    // Absent (no descriptor, 0 bytes) keeps the pixels the surface holds.
+    field "pixels" "memfd" max=17301504 optional=#true
     field "pixel-width" "u32" min=1 max=2048
     field "pixel-height" "u32" min=1 max=2048
     field "stride" "u32" min=4 max=8448
@@ -338,6 +366,10 @@ interface "app" version=12 max-size=16384 {
     field "node" "u32" min=0 max=2147483647
     field "item" "struct" of="item"
     field "container" "struct" of="container"
+    // Which ways it scrolls, and whether a change of its content's size keeps
+    // the point at the view's center there.
+    field "axes" "enum" of="scroll-axes"
+    field "keep-center" "bool"
   }
   message "set-list" id=18 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -839,5 +871,21 @@ interface "app" version=12 max-size=16384 {
   message "focused-menu-items-end" id=103 from="worker" {
     field "target" "u32" max=7
     field "list" "u32" max=2147483647
+  }
+  // A press, a drag, a release or a cancel on a box that takes the button: the
+  // place from the box's top left and the box's size as shown, in 1/256 units,
+  // the modifier keys held (1 Super, 2 Shift, 4 Alt, 8 Ctrl) and the event's
+  // time in milliseconds. The place is held within 1,048,576 units either way.
+  message "box-pointer" id=104 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "kind" "enum" of="box-pointer-kind"
+    field "button" "enum" of="box-button"
+    field "x" "i32" min=-268435456 max=268435456
+    field "y" "i32" min=-268435456 max=268435456
+    field "width" "i32" min=0 max=268435456
+    field "height" "i32" min=0 max=268435456
+    field "modifiers" "u8" max=15
+    field "time" "u64" max=9223372036854775807
   }
 }

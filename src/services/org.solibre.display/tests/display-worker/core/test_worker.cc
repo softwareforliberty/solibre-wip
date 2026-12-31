@@ -115,7 +115,7 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
   const auto problem =
-      rig.worker.OnCore(worker::Hello{.min_version = 12, .max_version = 12});
+      rig.worker.OnCore(worker::Hello{.min_version = 13, .max_version = 13});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -333,7 +333,7 @@ void CloseWindowOneAfterTheAppEnded(Rig &rig) {
 void ReconnectUntilTheHandshake(Rig &rig) {
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{.min_version = 12, .max_version = 12})
+  Expect(rig.worker.OnCore(worker::Hello{.min_version = 13, .max_version = 13})
              .has_value());
   rig.output.ForgetLog();
 }

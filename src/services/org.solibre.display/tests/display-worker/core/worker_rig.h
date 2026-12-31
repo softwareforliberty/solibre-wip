@@ -41,7 +41,7 @@ inline void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
   if (hello) {
     solibre::testing::Expect(worker
                                  .OnCore(protocol::worker::Hello{
-                                     .min_version = 12, .max_version = 12})
+                                     .min_version = 13, .max_version = 13})
                                  .has_value());
   }
   if (first) {
@@ -78,7 +78,7 @@ inline void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 /// The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 inline void Join(Worker &worker, std::uint32_t session = 3) {
   solibre::testing::Expect(
-      worker.OnApp(protocol::app::Hello{.min_version = 12, .max_version = 12})
+      worker.OnApp(protocol::app::Hello{.min_version = 13, .max_version = 13})
           .has_value());
   solibre::testing::Expect(
       worker.OnApp(protocol::app::Join{session}).has_value());

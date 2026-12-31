@@ -88,7 +88,7 @@ inline void SendBytes(int fd, const std::vector<std::uint8_t> &bytes) {
 inline void SendHandshake(int fd, bool first, std::uint32_t scale = 256,
                           std::uint32_t session = 3) {
   namespace worker = protocol::worker;
-  SendTo(fd, worker::Hello{.min_version = 12, .max_version = 12});
+  SendTo(fd, worker::Hello{.min_version = 13, .max_version = 13});
   if (first) {
     SendTo(fd,
            worker::Start{.session = session, .desktop = false, .bundle = ""});

@@ -117,13 +117,13 @@ void TestAValueOutsideItsRangeIsRefusedAndNothingChanges() {
   Expect(box.SetGrow(2).has_value());
 
   Expect(Is(box.SetPosition(-1, 0), Error::kOutOfRange));
-  Expect(Is(box.SetPosition(0, 8193), Error::kOutOfRange));
-  Expect(Is(box.SetWidth(Length::Units(8193)), Error::kOutOfRange));
+  Expect(Is(box.SetPosition(0, 32769), Error::kOutOfRange));
+  Expect(Is(box.SetWidth(Length::Units(32769)), Error::kOutOfRange));
   Expect(Is(box.SetHeight(Length::Units(-2)), Error::kOutOfRange));
   Expect(Is(box.SetWidth(Length::Units(-1)), Error::kOutOfRange));
   Expect(
       Is(box.SetMinSize(Size{.width = -1, .height = 0}), Error::kOutOfRange));
-  Expect(Is(box.SetMaxSize(Length::Units(9000), Length::Auto()),
+  Expect(Is(box.SetMaxSize(Length::Units(32769), Length::Auto()),
             Error::kOutOfRange));
   Expect(Is(box.SetGrow(1001), Error::kOutOfRange));
   Expect(Is(box.SetShrink(-1), Error::kOutOfRange));

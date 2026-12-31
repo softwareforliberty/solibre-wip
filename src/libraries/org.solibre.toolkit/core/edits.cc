@@ -105,10 +105,9 @@ Result SetMaxSize(NodeState &node, const Length &width, const Length &height) {
 }
 
 Result SetGrow(NodeState &node, int grow) {
-  return With(node, Checked(app::kItemGrow, grow),
-              [](Properties &record, int v) {
-                record.item.grow = static_cast<std::uint16_t>(v);
-              });
+  return With(node, Checked(kGrowBounds, grow), [](Properties &record, int v) {
+    record.item.grow = static_cast<std::uint16_t>(v);
+  });
 }
 
 Result SetShrink(NodeState &node, int shrink) {

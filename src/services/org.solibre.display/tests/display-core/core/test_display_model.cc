@@ -628,7 +628,7 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
-  rig.model.OnWorker(id, worker::Hello{.min_version = 13, .max_version = 14},
+  rig.model.OnWorker(id, worker::Hello{.min_version = 14, .max_version = 15},
                      0);
   CHECK(
       rig.output.printed ==
@@ -692,7 +692,7 @@ WorkerId ConnectDesktop(Rig &rig) {
   const WorkerId id = rig.output.starts.at(0).second;
   rig.model.OnProcessReply(StartsDesktop{}, OkReply(800), 0);
   rig.model.OnProcessReply(StartsWorker{id}, OkReply(801), 0);
-  rig.model.OnWorker(id, worker::Hello{.min_version = 12, .max_version = 12},
+  rig.model.OnWorker(id, worker::Hello{.min_version = 13, .max_version = 13},
                      0);
   rig.Settle(id);
   return id;
@@ -2682,7 +2682,7 @@ Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
   rig.model.OnProcessReply(purpose, OkReply(pid), 0);
   rig.model.OnProcessReply(StartsWorker{id},
                            OkReply(static_cast<std::uint32_t>(100 + id)), 0);
-  rig.model.OnWorker(id, worker::Hello{.min_version = 12, .max_version = 12},
+  rig.model.OnWorker(id, worker::Hello{.min_version = 13, .max_version = 13},
                      0);
   rig.Settle(id);
   return {.worker = id, .app = connection};

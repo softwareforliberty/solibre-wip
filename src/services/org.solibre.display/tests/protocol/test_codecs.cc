@@ -239,8 +239,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 12 && worker::kMaxVersion == 12);
-  EXPECT(app::kMinVersion == 12 && app::kMaxVersion == 12);
+  EXPECT(worker::kMinVersion == 13 && worker::kMaxVersion == 13);
+  EXPECT(app::kMinVersion == 13 && app::kMaxVersion == 13);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -440,7 +440,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 12;
+  static constexpr int kVersion = 13;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -492,7 +492,8 @@ struct Worker {
                                           .button = Button::kLeft,
                                           .x = -256,
                                           .y = 512,
-                                          .time = 0x1122334455667788ULL}));
+                                          .time = 0x1122334455667788ULL,
+                                          .modifiers = 5}));
     all.push_back(Make(0, worker::Key{.window = 2,
                                       .keysym = 0x1000041,
                                       .text = "\xC3\xA9",
@@ -508,7 +509,8 @@ struct Worker {
                                .source = worker::ScrollSource::kFinger,
                                .dx = -2147483647 - 1,
                                .dy = 2147483647,
-                               .stop = true}));
+                               .stop = true,
+                               .modifiers = 2}));
     all.push_back(Make(0, worker::Focus{.window = 2, .focused = true}));
     all.push_back(
         Make(0, worker::Resize{.window = 2, .width = 4096, .height = 64}));
@@ -723,6 +725,16 @@ void TestWorkerIdLimits() {
   EXPECT(Allowed<Worker>(worker::Scroll{kIdMax, scroll.source, 0, 120, false}));
   EXPECT(!Allowed<Worker>(
       worker::Scroll{kIdMax + 1, scroll.source, 0, 120, false}));
+  // Covers: canvas-slider R6, R22: a pointer and a scroll carry the four
+  // modifier keys and no other bit.
+  EXPECT(Allowed<Worker>(
+      With(pointer, [](worker::Pointer &sent) { sent.modifiers = 15; })));
+  EXPECT(!Allowed<Worker>(
+      With(pointer, [](worker::Pointer &sent) { sent.modifiers = 16; })));
+  EXPECT(Allowed<Worker>(
+      With(scroll, [](worker::Scroll &sent) { sent.modifiers = 15; })));
+  EXPECT(!Allowed<Worker>(
+      With(scroll, [](worker::Scroll &sent) { sent.modifiers = 16; })));
   EXPECT(!Allowed<Worker>(worker::Close{0}));
   EXPECT(!Allowed<Worker>(worker::Close{kIdMax + 1}));
   EXPECT(!Allowed<Worker>(worker::Release{0}));
@@ -1004,7 +1016,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 12;
+  static constexpr int kVersion = 13;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -1498,6 +1510,10 @@ struct App {
                          box.hidden = true;
                          box.focus_stop = 7;
                          box.report_size = true;
+                         box.pointer_buttons = 7;
+                         box.keep_drags = app::KeepDrags::kEvery;
+                         box.focusable = true;
+                         box.takes_ring = true;
                        })));
     all.push_back(Make(1, app::Key{.window = 2,
                                    .keysym = 0x1000061,
@@ -1513,6 +1529,16 @@ struct App {
                                          .y = 8192,
                                          .beside = 2147483647,
                                          .count = 2}));
+    all.push_back(Make(1, app::BoxPointer{.window = 2,
+                                          .node = 7,
+                                          .kind = app::BoxPointerKind::kDrag,
+                                          .button = app::BoxButton::kRight,
+                                          .x = -256,
+                                          .y = 512,
+                                          .width = 5120,
+                                          .height = 2560,
+                                          .modifiers = 2,
+                                          .time = 99}));
     return all;
   }
 };
@@ -2059,6 +2085,18 @@ void TestAppItemLimits() {
   item.max_height = 8192;
   item.grow = 1000;
   item.shrink = 1000;
+  EXPECT(item_allowed(item));
+  // Covers: canvas-slider R24: a place and a size go to 32,768, and a grow
+  // factor to the whole of its field, for a slider's knob (R15).
+  item.x = 32768;
+  item.y = 32768;
+  item.width = 32768;
+  item.height = 32768;
+  item.min_width = 32768;
+  item.min_height = 32768;
+  item.max_width = 32768;
+  item.max_height = 32768;
+  item.grow = 65535;
   item.role = Text(32);
   item.label = Text(256);
   item.offset_x = Text(16);
@@ -2078,14 +2116,17 @@ void TestAppItemLimits() {
     return item_allowed(broken);
   };
   EXPECT(!without([](app::Item &i) { i.x = -1; }));
-  EXPECT(!without([](app::Item &i) { i.y = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.x = 32769; }));
+  EXPECT(!without([](app::Item &i) { i.y = 32769; }));
   EXPECT(!without([](app::Item &i) { i.width = -2; }));
-  EXPECT(!without([](app::Item &i) { i.height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.width = 32769; }));
+  EXPECT(!without([](app::Item &i) { i.height = 32769; }));
   EXPECT(!without([](app::Item &i) { i.min_width = -1; }));
-  EXPECT(!without([](app::Item &i) { i.min_height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.min_width = 32769; }));
+  EXPECT(!without([](app::Item &i) { i.min_height = 32769; }));
   EXPECT(!without([](app::Item &i) { i.max_width = -2; }));
-  EXPECT(!without([](app::Item &i) { i.max_height = 8193; }));
-  EXPECT(!without([](app::Item &i) { i.grow = 1001; }));
+  EXPECT(!without([](app::Item &i) { i.max_width = 32769; }));
+  EXPECT(!without([](app::Item &i) { i.max_height = 32769; }));
   EXPECT(!without([](app::Item &i) { i.shrink = 1001; }));
   EXPECT(!without([](app::Item &i) { i.role = Text(33); }));
   EXPECT(!without([](app::Item &i) { i.label = Text(257); }));
@@ -2132,6 +2173,28 @@ void TestAppBoxLimits() {
   box.container.border_edges = 15;
   box.container.radius_corners = 16;
   EXPECT(!Allowed<App>(box));
+}
+
+// Covers: canvas-slider R4, R17, R20, R23: a box takes no button and is no
+// control until it says, and a view scrolls down alone and keeps no center.
+void TestAppPointerAndAxesFields() {
+  app::SetBox box = ValidBox();
+  EXPECT(box.pointer_buttons == 0 && !box.focusable && !box.takes_ring);
+  EXPECT(box.keep_drags == app::KeepDrags::kNewest);
+  box.pointer_buttons = 7;
+  box.keep_drags = app::KeepDrags::kEvery;
+  box.focusable = true;
+  box.takes_ring = true;
+  EXPECT(Allowed<App>(box));
+  box.pointer_buttons = 8;
+  EXPECT(!Allowed<App>(box));
+
+  app::SetScroll scroll;
+  scroll.window = 1;
+  EXPECT(scroll.axes == app::ScrollAxes::kVertical && !scroll.keep_center);
+  scroll.axes = app::ScrollAxes::kBoth;
+  scroll.keep_center = true;
+  EXPECT(Allowed<App>(scroll));
 }
 
 // Covers: toolkit-polish R15: a text names no control, or one.
@@ -2320,6 +2383,43 @@ void TestAppSurfaceLimits() {
   surface = ValidSurface(&fds);
   surface.pixels.fd = -1;
   EXPECT(!Allowed<App>(surface));
+  // Covers: canvas-slider R26: no pixels at all, which keeps those held.
+  surface.pixels.bytes = 0;
+  EXPECT(Allowed<App>(surface));
+}
+
+// Covers: canvas-slider R6, R7: a box's pointer message at its limits and one
+// past each, the place held within 1,048,576 units in 1/256ths.
+void TestBoxPointerLimits() {
+  constexpr std::int32_t kFar = 268435456;
+  const std::uint64_t most = 9223372036854775807ULL;
+  const app::BoxPointer at_most{.window = 2147483647,
+                                .node = 2147483647,
+                                .kind = app::BoxPointerKind::kCancel,
+                                .button = app::BoxButton::kMiddle,
+                                .x = kFar,
+                                .y = -kFar,
+                                .width = kFar,
+                                .height = 0,
+                                .modifiers = 15,
+                                .time = most};
+  EXPECT(Allowed<App>(at_most));
+  const auto without = [&](const auto &change) {
+    return Allowed<App>(With(at_most, change));
+  };
+  EXPECT(!without([](app::BoxPointer &p) { p.window = 0; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.window = 2147483648U; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.node = 2147483648U; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.x = kFar + 1; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.x = -kFar - 1; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.y = kFar + 1; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.y = -kFar - 1; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.width = -1; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.width = kFar + 1; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.height = -1; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.height = kFar + 1; }));
+  EXPECT(!without([](app::BoxPointer &p) { p.modifiers = 16; }));
+  EXPECT(!without([&](app::BoxPointer &p) { p.time = most + 1; }));
 }
 
 // Text is UTF-8 of no more than U+10FFFF, with no NUL, no overlong form and no
@@ -2547,11 +2647,13 @@ int main() {
   TestAppNodeAddLimits();
   TestAppItemLimits();
   TestAppBoxLimits();
+  TestAppPointerAndAxesFields();
   TestAppLabelForLimits();
   TestAppKindLimits();
   TestAppMotionLimits();
   TestAppWorkerMessageLimits();
   TestAppSurfaceLimits();
+  TestBoxPointerLimits();
   CheckText<Devices>([](const std::string &text) {
     return Encode(devices::Open{.flags = 0, .path = text});
   });

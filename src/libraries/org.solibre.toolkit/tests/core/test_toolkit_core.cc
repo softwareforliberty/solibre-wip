@@ -309,7 +309,7 @@ void TestTheWorkersThemeAndFontsMakeTheLayoutAtTheEnvironmentsScale() {
 void TestAHelloNoVersionAgreesWithEndsTheLoop() {
   Loop loop;
   const auto status = loop.core.Turn(
-      Messages(app::Hello{.min_version = 13, .max_version = 13}));
+      Messages(app::Hello{.min_version = 14, .max_version = 14}));
 
   Expect(status == 1);
   Expect(loop.core.Failure() ==

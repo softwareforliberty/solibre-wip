@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=12 max-size=8192 {
+interface "worker" version=13 max-size=8192 {
   side "core"
   side "worker"
 
@@ -106,6 +106,8 @@ interface "worker" version=12 max-size=8192 {
     field "x" "i32"
     field "y" "i32"
     field "time" "u64"
+    // The modifier keys held: 1 Super, 2 Shift, 4 Alt, 8 Ctrl.
+    field "modifiers" "u8" max=15
   }
   message "key" id=6 from="core" {
     field "window" "u32" min=1 max=2147483647
@@ -120,6 +122,8 @@ interface "worker" version=12 max-size=8192 {
     field "dx" "i32"
     field "dy" "i32"
     field "stop" "bool"
+    // The modifier keys held, as in `pointer`.
+    field "modifiers" "u8" max=15
   }
   message "focus" id=7 from="core" {
     field "window" "u32" min=1 max=2147483647

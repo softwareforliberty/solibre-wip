@@ -34,7 +34,7 @@ std::string Says(AppSession &session, const FromApp &message) {
   return *step == AppSession::Step::kScene ? "scene" : "consumed";
 }
 
-FromApp Hello(std::uint16_t low = 12, std::uint16_t high = 12) {
+FromApp Hello(std::uint16_t low = 13, std::uint16_t high = 13) {
   return app::Hello{.min_version = low, .max_version = high};
 }
 FromApp Join(std::uint32_t session = kSession) { return app::Join{session}; }
@@ -64,17 +64,17 @@ void TestEveryPacketIsDecodedOnceTheAppHasJoined() {
 void TestAHelloAgreesTheVersionAndTheJoinAfterItJoins() {
   AppSession session(kSession);
   Expect(!session.Joined());
-  Expect(Says(session, Hello(1, 12)) == "consumed");
+  Expect(Says(session, Hello(1, 13)) == "consumed");
   Expect(!session.Joined());
   Expect(Says(session, Join()) == "consumed");
   Expect(session.Joined());
-  // The highest version both speak: the interface's is 12.
-  Expect(session.Version() == 12);
+  // The highest version both speak: the interface's is 13.
+  Expect(session.Version() == 13);
 }
 
 void TestAHelloWithNoCommonVersionIsAProblem() {
   AppSession session(kSession);
-  Expect(Says(session, Hello(13, 14)) == "no common version");
+  Expect(Says(session, Hello(14, 15)) == "no common version");
   Expect(!session.Joined());
 }
 
@@ -112,10 +112,10 @@ void TestAJoinForAnotherSessionBeforeAnyHelloIsSkippedToo() {
 
 void TestTheVersionIsTheOneOfTheHelloJustBeforeTheJoin() {
   AppSession session(kSession);
-  Expect(Says(session, Hello(12, 12)) == "consumed");
-  Expect(Says(session, Hello(1, 12)) == "consumed");
+  Expect(Says(session, Hello(13, 13)) == "consumed");
+  Expect(Says(session, Hello(1, 13)) == "consumed");
   Expect(Says(session, Join()) == "consumed");
-  Expect(session.Version() == 12);
+  Expect(session.Version() == 13);
 }
 
 void TestAMessageForTheSceneIsPassedOnAfterTheJoin() {

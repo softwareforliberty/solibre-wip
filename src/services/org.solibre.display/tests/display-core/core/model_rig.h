@@ -281,7 +281,7 @@ class Rig {
     const WorkerId id = output.starts.back().second;
     model.OnProcessReply(StartsWorker{id},
                          OkReply(static_cast<std::uint32_t>(100 + id)), 0);
-    model.OnWorker(id, worker::Hello{.min_version = 12, .max_version = 12}, 0);
+    model.OnWorker(id, worker::Hello{.min_version = 13, .max_version = 13}, 0);
     if (settle) {
       Settle(id);
     }
@@ -405,7 +405,7 @@ class Rig {
     const WorkerId next = output.starts.back().second;
     model.OnProcessReply(StartsWorker{next},
                          OkReply(static_cast<std::uint32_t>(100 + next)), now);
-    model.OnWorker(next, worker::Hello{.min_version = 12, .max_version = 12},
+    model.OnWorker(next, worker::Hello{.min_version = 13, .max_version = 13},
                    now);
     Settle(next, now);
     return next;

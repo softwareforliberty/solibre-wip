@@ -55,6 +55,11 @@ inline constexpr display::protocol::app::Bounds kOpacityBounds{
     .max = std::numeric_limits<
         decltype(display::protocol::app::Item::opacity)>::max()};
 
+/// A grow factor's range for an app, 0 to 1,000. The interface takes the
+/// whole of its field, which a slider's own parts use.
+inline constexpr display::protocol::app::Bounds kGrowBounds{.min = 0,
+                                                            .max = 1000};
+
 /// `value` itself, or `Error::kOutOfRange` when it is outside the `bounds` of
 /// the field of the interface it is for, which the caller names, so that each
 /// field is kept to its own range.

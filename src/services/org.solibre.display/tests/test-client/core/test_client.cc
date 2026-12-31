@@ -67,7 +67,7 @@ Client Fresh() { return {"Notes", kSwatchFd}; }
 // message's needs.
 Client Notes() {
   Client client = Fresh();
-  Expect(!client.Handle(app::Hello{.min_version = 12, .max_version = 12})
+  Expect(!client.Handle(app::Hello{.min_version = 13, .max_version = 13})
               .exit.has_value());
   return client;
 }
@@ -429,7 +429,7 @@ void TestACloseOfAnotherWindowIsIgnored() {
 void TestAHelloOfACommonVersionIsAnsweredWithNothing() {
   Client client = Notes();
   const ClientStep step =
-      client.Handle(app::Hello{.min_version = 12, .max_version = 12});
+      client.Handle(app::Hello{.min_version = 13, .max_version = 13});
   Expect(step.send.empty());
   Expect(!step.exit.has_value());
 }
@@ -437,7 +437,7 @@ void TestAHelloOfACommonVersionIsAnsweredWithNothing() {
 void TestAHelloWithNoCommonVersionEndsItWithAProblem() {
   Client client = Notes();
   const ClientStep step =
-      client.Handle(app::Hello{.min_version = 13, .max_version = 14});
+      client.Handle(app::Hello{.min_version = 14, .max_version = 15});
   Expect(step.exit == std::optional<int>(1));
   Expect(step.problem == "no common version");
 }
@@ -454,17 +454,17 @@ void TestTheFirstMessageMustBeAHelloOfACommonVersion() {
   }
   Client none = Fresh();
   const ClientStep step =
-      none.Handle(app::Hello{.min_version = 13, .max_version = 14});
+      none.Handle(app::Hello{.min_version = 14, .max_version = 15});
   Expect(step.exit == std::optional<int>(1));
   Expect(step.problem == "no common version");
   Client good = Fresh();
-  Expect(!good.Handle(app::Hello{.min_version = 12, .max_version = 12})
+  Expect(!good.Handle(app::Hello{.min_version = 13, .max_version = 13})
               .exit.has_value());
 }
 
 void TestOnlyTheFirstMessageHasToBeAHello() {
   Client client = Fresh();
-  Expect(!client.Handle(app::Hello{.min_version = 12, .max_version = 12})
+  Expect(!client.Handle(app::Hello{.min_version = 13, .max_version = 13})
               .exit.has_value());
   Expect(!client.Handle(app::Focus{.window = 1, .focused = true})
               .exit.has_value());
