@@ -538,6 +538,11 @@ login.
 The built-in user's folder, `/users/user/`, shown in Files as `Home`.
 _Avoid:_ home directory
 
+**Computer:**
+The root folder `/`, shown as the first place of Files' sidebar and the
+first button of its path bar outside the home folder.
+_Avoid:_ `Root` or `File System` as the place's name
+
 **Trash:**
 Where Files moves what the user throws away, each with a record of where
 it came from, so it can be put back until the Trash is emptied; shown as
@@ -545,9 +550,9 @@ the sidebar's `Trash` place.
 _Avoid:_ recycle bin, wastebasket, deleted items
 
 **Pinned folder:**
-A folder the user added to Files' sidebar, below its seven places, kept
-by the pinned-places service and shown in Files' sidebar and the Save
-and Open windows.
+A folder the user added to Files' sidebar, below its places, kept
+by the pinned-places service and shown in Files' sidebar, the Save and
+Open windows showing those below the home folder.
 _Avoid:_ favourite, bookmark, shortcut (a shortcut is a key combination)
 
 **Pinned-places service:**
