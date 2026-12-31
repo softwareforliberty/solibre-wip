@@ -1372,6 +1372,20 @@ void TestALeftPressOnTheThumbDragsItWhereverThePointerGoes() {
   Expect(Kinds(Move(interaction, frame, 104, 30)) == (Bars{BarKind::kOver}));
 }
 
+// Covers: canvas-slider R9: a core that restarts loses the release, so a
+// thumb's drag ends.
+void TestForgottenPressesEndAThumbsDrag() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  (void)Move(interaction, frame, 104, 30);
+  (void)Press(interaction, frame, 104, 30);
+
+  const Effects forgotten = interaction.ForgetPresses(frame);
+
+  Expect(Kinds(forgotten) == (Bars{BarKind::kDragEnd}));
+  Expect(Kinds(Move(interaction, frame, 104, 40)).empty());
+}
+
 void TestALeftPressInTheTrackAboveOrBelowTheThumbBeginsAPageAndFollowsThePointer() {
   const ResolvedFrame frame = BarFrame();
   Interaction interaction(1);
@@ -2246,20 +2260,45 @@ void TestAPressWithShiftSaysSo() {
   Expect(OnlyAreaEdit(effects).modifiers == 2);
 }
 
+// A left press on the area, held.
+void PressTheArea(Interaction &interaction, const ResolvedFrame &frame) {
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 120, 90), frame);
+}
+
+// `ended` released the area's drag, and motion drags it no more.
+void ExpectTheDragOver(Interaction &interaction, const ResolvedFrame &frame,
+                       const Effects &ended) {
+  const AreaEdit release = OnlyAreaEdit(ended);
+  Expect(release.kind == AreaEdit::Kind::kRelease && release.node == kArea);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 60, 95), frame)
+             .area_edits.empty());
+}
+
 void TestMotionWithTheAreaPressedDragsAndTheReleaseEndsIt() {
   Fixture fixture;
   const ResolvedFrame frame = WithAreas(fixture.Frame());
   Interaction interaction(1);
-  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 120, 90), frame);
+  PressTheArea(interaction, frame);
   const AreaEdit drag = OnlyAreaEdit(
       interaction.OnPointer(At(worker::PointerKind::kMotion, 50, 95), frame));
   Expect(drag.kind == AreaEdit::Kind::kDrag && drag.node == kArea);
   Expect(drag.x == 50 && drag.y == 95);
-  const AreaEdit release = OnlyAreaEdit(
-      interaction.OnPointer(At(worker::PointerKind::kRelease, 50, 95), frame));
-  Expect(release.kind == AreaEdit::Kind::kRelease && release.node == kArea);
-  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 60, 95), frame)
-             .area_edits.empty());
+  const Effects released =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 50, 95), frame);
+  ExpectTheDragOver(interaction, frame, released);
+}
+
+// Covers: canvas-slider R9: a core that restarts loses the release, so a text
+// area's drag is released.
+void TestForgottenPressesReleaseATextAreasDrag() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  PressTheArea(interaction, frame);
+
+  const Effects forgotten = interaction.ForgetPresses(frame);
+
+  ExpectTheDragOver(interaction, frame, forgotten);
 }
 
 void TestADisabledTextAreaTakesNoPressAndNoFocus() {
@@ -2829,6 +2868,20 @@ void TestTheDragStartsFromTheWidthAtTheGrab() {
          (Moves{{.node = kDivider, .width = 80}}));
 }
 
+// Covers: canvas-slider R9: a core that restarts loses the release, so a held
+// divider is let go.
+void TestForgottenPressesLetGoOfADivider() {
+  Fixture fixture(true);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)DragFrom(interaction, frame, 52, {});
+
+  (void)interaction.ForgetPresses(frame);
+
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 90, 50), frame)
+             .dividers.empty());
+}
+
 // Covers: toolkit-showcase R9: the pointer within 3 units of an enabled
 // divider shows the left-right cursor, and a disabled one shows the arrow.
 void TestTheCursorOverADividerIsAcross() {
@@ -3267,6 +3320,7 @@ int main() {
   TestCrossingFromOneBarToTheOtherLeavesOneAndEntersTheOther();
   TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds();
   TestALeftPressOnTheThumbDragsItWhereverThePointerGoes();
+  TestForgottenPressesEndAThumbsDrag();
   TestALeftPressInTheTrackAboveOrBelowTheThumbBeginsAPageAndFollowsThePointer();
   TestAPressOfAnotherButtonInTheBandDoesNothing();
   TestAPressThatBeganOutsideTheBandKeepsThePointerUntilItsRelease();
@@ -3347,6 +3401,7 @@ int main() {
   TestAPressOnAnEnabledTextAreaFocusesItAndGivesAPressEdit();
   TestAPressWithShiftSaysSo();
   TestMotionWithTheAreaPressedDragsAndTheReleaseEndsIt();
+  TestForgottenPressesReleaseATextAreasDrag();
   TestADisabledTextAreaTakesNoPressAndNoFocus();
   TestAPressOnTheAreasScrollBarIsTheBarsAndNotTheAreas();
   TestTheAreaIsHoveredButNotOverItsScrollBar();
@@ -3380,6 +3435,7 @@ int main() {
   TestAHugeMoveIsHeldBeforeItIsRounded();
   TestTheReleaseEndsTheDragAndADisabledDividerIsNotGrabbed();
   TestTheDragStartsFromTheWidthAtTheGrab();
+  TestForgottenPressesLetGoOfADivider();
   TestTheCursorOverADividerIsAcross();
   TestTheFirstFocusIsTheGrid();
   TestAFocusedGridsKeysGoToItsEditorAndAreTaken();

@@ -772,12 +772,20 @@ const ResolvedNode *Interaction::PressBoxAt(const ResolvedFrame &frame,
   return node != nullptr && IsPressBox(*node) ? node : nullptr;
 }
 
-Effects Interaction::ForgetPresses() {
-  Effects effects;
+Effects Interaction::ForgetPresses(const ResolvedFrame &frame) {
+  // A bar's drag or page ends where it is, so no place is given.
+  Effects effects = bar_press_ ? ReleaseBar(*bar_press_, 0, 0) : Effects{};
   if (const auto cancel = box_.End()) {
     effects.box_pointers.push_back(*cancel);
     effects.redraw = true;
   }
+  if (pressed_) {
+    EndAreaPress(FindEnabled(frame, *pressed_), effects);
+    pressed_.reset();
+    effects.redraw = true;
+  }
+  grab_.reset();
+  pressed_over_ = false;
   held_ = 0;
   outside_ = false;
   return effects;

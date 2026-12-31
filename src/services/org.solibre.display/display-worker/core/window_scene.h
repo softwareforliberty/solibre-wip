@@ -139,9 +139,11 @@ class WindowScene {
   /// `TakeCursor` gives it again if it is not the arrow.
   void ForgetCursor();
 
-  /// The releases due are lost, as after a new core channel: a box press ends
-  /// with a `cancel`, which `TakeBoxPointers` gives.
-  void ForgetPresses();
+  /// The releases due are lost, as after a new core channel: every press ends
+  /// and clicks nothing. A box press ends with a `cancel`, which
+  /// `TakeBoxPointers` gives, and a text area's with a release, which
+  /// `TakeTextPointers` gives.
+  void ForgetPresses(std::int64_t now, const Styling &styling);
 
   /// The buttons that asked for it (`hover-events`) which the pointer left or
   /// came onto since the last call, in that order (desktop R26).

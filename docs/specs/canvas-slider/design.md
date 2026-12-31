@@ -125,7 +125,8 @@ list of controls; its logic is no example for new state.
   - `Retain`, run on each commit, ends it with `cancel` when the box was
     disabled, hidden or removed.
   - A new core channel loses the releases due, so showing a window again ends
-    its press with `cancel` and counts no button held (`ForgetPresses`).
+    its box press with `cancel`, ends a press on a bar, divider, button or
+    text with no click, and counts no button held (`ForgetPresses`).
   - `focus.cc` and `frame.cc`'s `IsControl` count a `focusable` box as a
     control. The ring goes round the child with `takes-ring` (R17).
   - `WindowScene::TakeBoxPointers()` gives the messages to `Worker`.
@@ -436,3 +437,4 @@ as the worker's and toolkit's do today.
 | 2026-12-31 | Scene rules; Toolkit node state | `CheckPointerBox` decides from the buttons and the focus, for both sides; the three edits only tests used are gone, and `Button::Place` is named no more | rebuild-1: the toolkit and worker barred different boxes from a button; `Button::Place` needs no check of its own |
 | 2026-12-31 | Scene rules | `kMaxLengthUnits` is gone | rebuild-1 architecture-reviewer 5: only a test read it; the schema's bounds are the limit |
 | 2026-12-31 | Errors | Names the press on a reused node id, which the new box hears | rebuild-1 bug-reviewer 6: telling it apart needs a protocol change, left for later |
+| 2026-12-31 | Worker input | A new core channel ends every press, not the box press alone | rebuild-2 bug-reviewer 1 |

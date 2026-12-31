@@ -714,11 +714,8 @@ void WindowScene::ForgetCursor() {
   cursor_ = protocol::worker::CursorShape::kArrow;
 }
 
-void WindowScene::ForgetPresses() {
-  const Effects effects = interaction_.ForgetPresses();
-  box_pointers_.insert(box_pointers_.end(), effects.box_pointers.begin(),
-                       effects.box_pointers.end());
-  stale_ = stale_ || effects.redraw;
+void WindowScene::ForgetPresses(std::int64_t now, const Styling &styling) {
+  ApplyEdits(interaction_.ForgetPresses(shown_), now, styling);
 }
 
 std::vector<NodeId> WindowScene::TakeFlips() {

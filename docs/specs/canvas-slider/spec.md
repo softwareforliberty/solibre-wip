@@ -107,7 +107,9 @@ glossary's.
   `kCancel`. `kCancel`, at the last place given, comes when the press ends
   without a release: the area is disabled, hidden or taken out of its window,
   its window closes, its worker is replaced, or the display's core restarts,
-  which loses the release. An area that is destroyed calls nothing more.
+  which loses the release. After a core restart, a press on a scroll bar, a
+  divider, a button or text ends too, and clicks nothing. An area that is
+  destroyed calls nothing more.
 - **R10:** While the app's connection can't take messages, the worker keeps
   an area's events in order, with up to 1,024 `kDrag`s for the connection,
   counted apart from R3's 1,024 inputs; a further one replaces the newest kept
@@ -483,3 +485,4 @@ None.
 | 2026-12-31 | R5, R8, R11 | Says that a press begins only when no other button is held, and that a linked label takes its own presses | rebuild-1 spec-reviewer 2: the code, and tests of it, already do both |
 | 2026-12-31 | R33 | Names toolkit-demo's Thumb definition | rebuild-1 project-docs-reviewer 3 |
 | 2026-12-31 | R8 | Excepts a core restart or a new worker from the wait for every button to be up | rebuild-2 spec-reviewer 1: no release arrives for a button held through one |
+| 2026-12-31 | R9 | A core restart also ends a press on a scroll bar, a divider, a button or text | rebuild-2 bug-reviewer 1: its release is lost too, so a thumb went on being dragged with no button down |

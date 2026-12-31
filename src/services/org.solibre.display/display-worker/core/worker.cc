@@ -1444,7 +1444,8 @@ bool Worker::ReshowWindow(WindowId id, Shown &shown, bool rescale) {
   }
   shown.scene.ForgetCursor();
   SendCursor(id, shown.scene);
-  shown.scene.ForgetPresses();
+  shown.scene.ForgetPresses(output_->Now(), Styled());
+  SendTextPointers(shown.scene);
   SendBoxPointers(shown.scene);
   if (rescale && !MakeBuffers(id, shown)) {
     return true;
