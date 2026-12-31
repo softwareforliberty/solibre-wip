@@ -1177,7 +1177,7 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
   if (props == nullptr) {
     return std::nullopt;
   }
-  // The focused field has a drawing to show its caret, at the end of its text.
+  // The focused field has a drawing to show its caret, where its props have it.
   const bool focused = interaction_.Focused() == id;
   if (focused) {
     DrawingOf(id, *props);
@@ -1188,13 +1188,14 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
   }
   FieldState &state = found->second;
   FieldDrawing &drawing = state.drawing;
-  if (std::exchange(state.set_by_app, false)) {
-    drawing.TextSet(props->text.size());
-  }
   // The toolkit moves a field's caret and selection by `set-field-text`: they
-  // are the drawing's from the props, whenever they differ from those the
-  // props last had (file-tracking R39).
-  if (props->caret != state.caret || props->anchor != state.anchor) {
+  // are the drawing's from the props, whenever the text was set since the last
+  // frame or they differ from those the props last had, since two sets between
+  // frames can leave the same caret as the last frame took (file-tracking R39,
+  // steadier-speed-checks R22).
+  const bool text_set = std::exchange(state.set_by_app, false);
+  if (text_set || props->caret != state.caret ||
+      props->anchor != state.anchor) {
     drawing.Select(props->caret, props->anchor);
     state.caret = props->caret;
     state.anchor = props->anchor;

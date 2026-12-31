@@ -358,7 +358,7 @@ class WindowScene {
   [[nodiscard]] const FieldDrawing *FocusedDrawing() const;
 
   /// The drawing of field `id` with text `props`, made when it has none: its
-  /// caret at the end of the text.
+  /// caret and selection the props'.
   FieldDrawing &DrawingOf(NodeId id, const FieldProps &props);
 
   /// A key or pointer event at `now`, and the focus it may have moved: the
@@ -510,13 +510,15 @@ class WindowScene {
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   // A plain record that the scene alone reads.
   struct FieldState {
-    /// A drawing of the field `props`, the caret at the end of its text; the
-    /// selection the props have is the one seen.
+    /// A drawing of the field `props`, its caret and selection the props'
+    /// (which are the ones seen).
     explicit FieldState(const FieldProps &props)
         : drawing(props.text.size()),
           text(props.text),
           caret(props.caret),
-          anchor(props.anchor) {}
+          anchor(props.anchor) {
+      drawing.Select(caret, anchor);
+    }
     FieldDrawing drawing;
     std::string text;
     bool set_by_app = false;

@@ -23,7 +23,8 @@ vibes runs and the user, who read its results.
 - Repeated single-sample figures in the three timed programs (R5 to R8).
 - The shared headroom factor and the figure lines (R9, R10).
 - The earlier specs' `Now:` lines and `docs/README.md`'s Specs list (R11).
-- The smoke test's frozen-demo race: diagnosis, then the fix (R12 to R16).
+- The smoke test's frozen-demo end caret: diagnosis, the worker's fix and the
+  smoke flow's waits (R12 to R16, R22).
 - The settle round trip and the input count in display-core,
   display-worker, the worker protocol and the window record, for R13
   (R19 to R21).
@@ -186,19 +187,20 @@ caret at the end, "HelXlo|", and the same code passed earlier that day.
   the runs, the count of each outcome, the cause named and the log lines
   that show it. Logging added to the demo for this is not committed. The
   cause the 30 runs found (2026-12-31, measurements.md): the demo handled
-  the same messages in both outcomes and no click before its stop (the
-  Text page was already shown, so `smoke::demo_page` did nothing), and the
-  caret at the end came from the worker, which draws a focused field's
-  caret at the end of its text until the app's `set-field-text` reaches it
-  (likely, from reading `window_scene.cc` about lines 1180 to 1210 and
-  `scene_tree.cc` about lines 1269 to 1272, not confirmed by a log): a stop
-  that lands first leaves the end-caret picture. R13's settle covers it:
-  the pong travels on the app's connection behind the app's earlier
-  messages, so the worker has the caret update before it sends `settled`.
-  Acceptance: both outcomes reproduced and the cause named. The cause
-  named is not the click-and-sleep ordering the first draft of this
+  the same messages in both outcomes and no click before its stop. The
+  diagnosis on `spike/steadier-caret` then proved the cause: it is the
+  worker's, in `WindowScene::ShownField`. A text set since the last frame
+  moved the drawn caret to the end, and the props' caret was put back only
+  when it differed from the caret the last frame took, so `demo typing`'s
+  Left, Left and `X` (the last two landing between the same two frames)
+  left the caret at the end of `HelXlo` while the app's was at 4; the
+  stopped demo's field click then focused the field and drew that caret.
+  The settle before the stop doesn't change that, since the caret was
+  decided during the typing. Acceptance: both outcomes reproduced, the cause
+  named, and R22's tests, which fail before the fix and pass after it. The
+  cause named is neither the click-and-sleep ordering the first draft of this
   requirement guessed (research/qmp-input-ordering.md still holds for R13's
-  input wait).
+  input wait) nor a race at the SIGSTOP.
 - **R13:** Before each SIGSTOP the smoke flow sends to the demo (the three
   in `step_demo_frozen` and the one in `step_hung_quit`,
   `desktop-rows.sh`), the flow waits until the demo has handled every
@@ -224,7 +226,9 @@ caret at the end, "HelXlo|", and the same code passed earlier that day.
   before the first settle and still unread by display-core when it was
   handled would count toward the rise; each step before a stop ends with a
   screen compare or a record wait after its last input, and R16's runs are
-  the check.
+  the check. The settle stays before each stop (the user, 2026-12-31), as the
+  message-ordering guarantee R14 and the stops need; it isn't what clears the
+  end caret, which R22 does.
 - **R14:** The other stops of an app in the smoke flow
   (`step_editor_hung_typing`, `step_sheet_hung`, `step_settings_hung` in
   `desktop-rows.sh`, and `step_theme_to_stopped_app` in `window-steps.sh`)
@@ -240,7 +244,16 @@ caret at the end, "HelXlo|", and the same code passed earlier that day.
 - **R16:** After R13 to R15, `step_demo_frozen` passes 20 runs in a row at
   scale 2, recorded in `measurements.md`, and the audit's smoke test
   passes. If any run shows the caret-at-end outcome, the run stops and
-  reports: the work then turns to the worker's caret.
+  reports. R22's worker fix is part of the code these runs test.
+- **R22:** The worker draws the caret and selection the app put in the
+  field's props (ADR 0039, file-tracking R39): whenever the field's text was
+  set since the last frame, whether or not they differ from those the last
+  frame took, and on the field's first drawing, which starts at the props'
+  caret and selection and not at the end of the text. A `set-field` that
+  changes the text still puts the caret at the end, since the scene tree sets
+  the props' caret there. Acceptance: `TestATextWithTheCaretTheFrameShowedKeepsThatCaret`
+  and `TestAFieldSetBeforeItsFocusShowsTheToolkitsCaret` in
+  `test_window_scene`, red before the fix.
 
 ### Settle
 
@@ -466,3 +479,5 @@ None.
 | 2026-12-30 | R17 | The fake time the test starts at is 9950, not 9900. | Building R17: at 9900 the start has 100 ms left, so one fake pause of 100 ms comes before the give-up and `Sleeps()` is 1; at 9950 (as `TestALinkThatStartsLate...` has it) the first failed try gives up with no pause. |
 | 2026-12-31 | R12 | The cause is the worker's end-of-text caret before the app's `set-field-text` arrives, not a click before the stop; R13's settle still covers it. | steadier-speed-checks batch 9, R12 diagnosis (30 runs, 4 caret-at-end): the demo handled the same messages in both outcomes and no click before its stop. |
 | 2026-12-31 | R16 | 20 runs in a row, not 10, and a caret-at-end run stops the work. | User 2026-12-31 (Q6): the fix's cause is likely, not confirmed. |
+| 2026-12-31 | R12, R13 | The cause is `ShownField`'s caret, set while typing, not a race at the stop; the settle stays before each stop but doesn't clear the end caret. | spike/steadier-caret diagnosis: worker log of 8 boots (5 end carets) and a unit test red 5/5, green after the fix; the settle at b62d4949 left 2 end carets in 6 valid runs. |
+| 2026-12-31 | R22 | New: the worker takes the app's caret and selection whenever the text was set since the last frame and on a field's first drawing. | The same diagnosis; ADR 0039 makes the caret the app's. |

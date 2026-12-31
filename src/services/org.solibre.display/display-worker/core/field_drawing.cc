@@ -28,8 +28,6 @@ void FieldDrawing::Select(std::size_t caret, std::size_t anchor) {
   anchor_ = anchor;
 }
 
-void FieldDrawing::TextSet(std::size_t end) { Select(end, end); }
-
 void FieldDrawing::Settle(const TextLayout &layout) {
   for (std::size_t *byte : {&caret_, &anchor_}) {
     *byte = BoundaryAtOrBefore(layout, *byte);

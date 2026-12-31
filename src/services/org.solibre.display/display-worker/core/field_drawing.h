@@ -25,10 +25,6 @@ class FieldDrawing {
   /// The caret and the selection's other end, as the app gave them.
   void Select(std::size_t caret, std::size_t anchor);
 
-  /// The app set the text, which ends at byte `end`: the caret goes there and
-  /// nothing is selected.
-  void TextSet(std::size_t end);
-
   /// The text changed under the drawing: caret and anchor stay where they
   /// were when the layout has a boundary there, else go to the nearest one
   /// before.

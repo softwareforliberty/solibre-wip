@@ -191,7 +191,12 @@ handles SIGTERM alone and is shared with config and pinned-places.
 
 ### Scene worker core (`<DS>/display-worker/core/`)
 
-- **Job:** R19 worker.
+- **Job:** R19 worker, and R22.
+  - R22, `window_scene.{h,cc}`, `field_drawing.{h,cc}`: `ShownField`
+    takes the props' caret and anchor (`drawing.Select`) whenever the text
+    was set since the last frame or they differ from the last frame's, and
+    `FieldState`'s constructor starts the drawing at the props' caret and
+    anchor. `FieldDrawing::TextSet`, which moved the caret to the end, goes.
   - `ping.h`: `PingWatch` gains `std::uint32_t TakeSerial()`, the next
     serial of its one sequence, for a ping that isn't the watch's, and
     `bool Awaits(std::uint32_t serial) const`. Its header comment says it
@@ -365,6 +370,7 @@ None new.
 | R19 | Settle request, Display core, Scene worker core, Worker protocol |
 | R20 | Display core, Smoke flow, Specs and docs |
 | R21 | Worker protocol, Specs and docs |
+| R22 | Scene worker core |
 | Q1 | Audit timed checks, Timed programs |
 | Q2 | every component |
 | Q3 | Worker protocol |
@@ -387,3 +393,4 @@ The task adds no rule. The existing ones cover it:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | Scene worker core | R22: `ShownField` and `FieldState` take the props' caret; `TextSet` goes. | spike/steadier-caret diagnosis of the end caret. |

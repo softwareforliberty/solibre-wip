@@ -2064,6 +2064,37 @@ void TestTheCaretIsAtTheEndOfTheTextAndFollowsTheToolkit() {
   Expect(Resolved(rig, 6).selection.empty());
 }
 
+// Covers: steadier-speed-checks R22, file-tracking R39: a text the toolkit
+// sends whose caret is the one the last frame showed keeps that caret: Left,
+// then X, between two frames, leave the caret after the X, not at the text's
+// end.
+void TestATextWithTheCaretTheFrameShowedKeepsThatCaret() {
+  Rig rig;
+  FocusedField(rig);
+  ToolkitSets(rig, "hello", 4, 4);
+  Expect(Resolved(rig, 6).caret.x == 50);
+  Expect(
+      rig.Trees()
+          .Apply(app::SetFieldText{
+              .window = 1, .node = 6, .text = "hello", .caret = 3, .anchor = 3})
+          .has_value());
+  ToolkitSets(rig, "helXlo", 4, 4);
+  Expect(Resolved(rig, 6).caret.x == 50);
+}
+
+// Covers: steadier-speed-checks R22, file-tracking R39: a field the toolkit
+// set before it was ever focused shows the toolkit's caret once focused.
+void TestAFieldSetBeforeItsFocusShowsTheToolkitsCaret() {
+  Rig rig;
+  rig.Field(6, 10, 10, "hello", 100);
+  rig.Commit();
+  (void)rig.Frame();
+  ToolkitSets(rig, "hello", 2, 2);
+  rig.Scene().OnFocus(true, kNow);
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).caret.x == 30);
+}
+
 // Covers: file-tracking R39: a selection the toolkit sends is the frame's, and
 // the text it sends replaces the field's.
 void TestASelectionTheToolkitSendsIsShown() {
@@ -2930,6 +2961,8 @@ int main() {
   TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime();
   TestTypingInTheFocusedFieldIsNotTakenAndChangesNothing();
   TestTheCaretIsAtTheEndOfTheTextAndFollowsTheToolkit();
+  TestATextWithTheCaretTheFrameShowedKeepsThatCaret();
+  TestAFieldSetBeforeItsFocusShowsTheToolkitsCaret();
   TestASelectionTheToolkitSendsIsShown();
   TestAPressAndADragOnAFieldAreTextPointersAndMoveNoCaret();
   TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain();

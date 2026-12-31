@@ -68,14 +68,6 @@ void TestTheCaretAndSelectionAreThoseTheAppGave() {
   Expect(!drawing.Selection().has_value());
 }
 
-void TestATextTheAppSetPutsTheCaretAtItsEndWithNothingSelected() {
-  FieldDrawing drawing(5);
-  drawing.Select(1, 3);
-  drawing.TextSet(7);
-  Expect(drawing.Caret() == 7);
-  Expect(!drawing.Selection().has_value());
-}
-
 void TestSettleKeepsACaretOnABoundaryAndClampsOneThatIsNot() {
   Rig rig;
   FieldDrawing drawing(3);
@@ -135,7 +127,6 @@ void TestTheCaretBlinksAsAnAreasDoes() {
 
 int main() {
   TestTheCaretAndSelectionAreThoseTheAppGave();
-  TestATextTheAppSetPutsTheCaretAtItsEndWithNothingSelected();
   TestSettleKeepsACaretOnABoundaryAndClampsOneThatIsNot();
   TestTheScrollMovesTheLeastThatKeepsTheCaretInsideTheBox();
   TestTheScrollNeverLeavesAGapWhenTheTextShrinksOrFits();
