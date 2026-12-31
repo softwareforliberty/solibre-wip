@@ -54,12 +54,16 @@ smoke test by hand. Their checks still catch the faults they are for.
   before its input check`. `smoke::await_input` gains an ending argument, as
   `smoke::settle` has, defaulting to today's `before its stop`, so the other
   callers' lines stay as they are.
-- **R2:** The step then takes screendumps 250 ms apart until two in a row are
-  an outside-box match, leaving out the `controls-progress` box. Those two
-  become the step's first and second dumps, and it takes a third 250 ms after
-  the second. When no two dumps in a row match within `DEMO_SECONDS` (5 s) of
-  the second settle, the step fails with `<step>: the screen did not settle
-  outside the progress box within <DEMO_SECONDS> s (scroll indicator, R40)`.
+- **R2:** The step then takes screendumps 250 ms apart until three in a row
+  are each an outside-box match with the next, leaving out the
+  `controls-progress` box. Those three become the step's first, second and
+  third dumps. The scroll indicator stands still for its 800 ms hold before
+  it fades, so two matching dumps do not show it gone; three do. When no
+  three dumps in a row match within `DEMO_SECONDS` (5 s) of the second
+  settle, the step fails with `<step>: the screen did not settle outside the
+  progress box within <DEMO_SECONDS> s (scroll indicator, R40)`. A compare
+  that fails (not a mismatch) ends the step at once with the comparer's own
+  failure line, not that one.
 - **R3:** The step's checks are as before. The three dumps must not all match
   in the `controls-progress` box, and all three must be an outside-box match
   leaving out only `controls-progress`.
@@ -149,3 +153,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | R2 | The step waits for three dumps in a row that match outside the box, not two, and a failed compare ends it at once | review round 1 (the indicator holds still 800 ms before it fades) |

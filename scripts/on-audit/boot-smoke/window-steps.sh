@@ -360,6 +360,21 @@ smoke::settle() {
 }
 
 #######################################
+# Settle the window's app and print its input count from the record's line,
+# for `smoke::await_input` to count from.
+# Arguments:
+#   The title, and what comes next, for the failure line: `input` or `stop`.
+# Outputs:
+#   The input count.
+#######################################
+smoke::noted_input() {
+  local line noted
+  line="$(smoke::settle "$@")" || return 1
+  read -r _ _ _ _ _ _ _ _ noted _ <<<"${line}"
+  printf '%s\n' "${noted}"
+}
+
+#######################################
 # Wait until the record shows the window's input count risen by the counted
 # events the flow sent since the settle that noted it (R13, R20). The failure
 # line goes to stderr.
