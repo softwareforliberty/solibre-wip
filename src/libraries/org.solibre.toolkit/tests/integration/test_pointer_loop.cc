@@ -382,6 +382,29 @@ bool UnfilledAhead(Rig &rig, const Slider &slider) {
          ThemeColor(rig, ColourRole::kSliderTrack);
 }
 
+// Whether the knob is drawn at the value `old_value` and the track at
+// `new_value`, both shares of the way along `slider`, as before the app
+// answers.
+bool KnobWaits(Rig &rig, const Slider &slider, double old_value,
+               double new_value) {
+  return ColorAlong(rig, slider, old_value) ==
+             ThemeColor(rig, ColourRole::kSliderKnob) &&
+         ColorAlong(rig, slider, new_value) ==
+             ThemeColor(rig, ColourRole::kSliderTrack);
+}
+
+// Whether the knob has gone from `old_value` to `new_value`, leaving neither
+// itself nor bare track at its old place. The fill there has the color of the
+// slider's state, hovered or pressed.
+bool KnobMoved(Rig &rig, const Slider &slider, double old_value,
+               double new_value) {
+  const std::uint32_t left = ColorAlong(rig, slider, old_value);
+  return ColorAlong(rig, slider, new_value) ==
+             ThemeColor(rig, ColourRole::kSliderKnob) &&
+         left != ThemeColor(rig, ColourRole::kSliderKnob) &&
+         left != ThemeColor(rig, ColourRole::kSliderTrack);
+}
+
 // The values a slider's handler hears.
 using Values = std::vector<double>;
 
@@ -402,12 +425,15 @@ void TestAPressAndDragOfASliderReachTheAppAndTheValueDrawnWaitsForIt() {
     SendAlong(rig, worker_if::PointerKind::kMotion, slider, 0.9);
     // Between the old value and the new ones, the track is still unfilled.
     Expect(UnfilledAhead(rig, slider) && heard.empty());
+    Expect(KnobWaits(rig, slider, 0.5, 0.9));
   });
   rig.Loop().Then([&] {
     Expect(heard == Values{70, 90});
     Expect(!UnfilledAhead(rig, slider));
-    SendAlong(rig, worker_if::PointerKind::kRelease, slider, 0.9);
+    Expect(KnobMoved(rig, slider, 0.5, 0.9));
+    SendAlong(rig, worker_if::PointerKind::kRelease, slider, 0.3);
   });
+  rig.Loop().Then([&] { Expect(heard == Values{70, 90, 30}); });
 
   rig.RunWithNothingRejected();
 }
@@ -429,11 +455,13 @@ void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
   rig.Loop().Then([&] {
     PressKey(rig, kWindow, kRightKey);
     Expect(UnfilledAhead(rig, slider) && heard.empty());
+    Expect(KnobWaits(rig, slider, 0.5, 0.75));
   });
   rig.Loop().Then([&] {
     Expect(heard == Values{75});
     Expect(ColorAlong(rig, slider, 0.63) ==
            ThemeColor(rig, ColourRole::kSliderFill));
+    Expect(KnobMoved(rig, slider, 0.5, 0.75));
   });
 
   rig.RunWithNothingRejected();
@@ -453,6 +481,7 @@ void TestABusyAppHearsAPressTheNewestDragAndTheRelease() {
     SendAlong(rig, worker_if::PointerKind::kMotion, slider, 0.6);
     SendAlong(rig, worker_if::PointerKind::kRelease, slider, 0.9);
     Expect(UnfilledAhead(rig, slider));
+    Expect(KnobWaits(rig, slider, 0.5, 0.9));
   });
   rig.Loop().Then([&] {
     Expect(heard.empty());
@@ -462,6 +491,7 @@ void TestABusyAppHearsAPressTheNewestDragAndTheRelease() {
   rig.Loop().Then([&] {
     Expect(heard == Values{20, 60, 90});
     Expect(slider.Value() > 89 && slider.Value() < 91);
+    Expect(KnobMoved(rig, slider, 0.5, 0.9));
   });
 
   rig.RunWithNothingRejected();

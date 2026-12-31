@@ -671,6 +671,7 @@ void TestAListThatHoldsEveryRowItWantsAsksForNone() {
 
 constexpr std::uint32_t kTab = 0xff09;
 constexpr std::uint32_t kSpace = 0x20;
+constexpr std::uint32_t kRightArrow = 0xff53;
 constexpr std::uint32_t kReturn = 0xff0d;
 
 bool Key(Rig &rig, std::uint32_t keysym, bool pressed = true,
@@ -721,20 +722,30 @@ void TestABoxsPressesAndKeysChangeNothingUntilTheAppDoes() {
   const solibre::display::ResolvedNode slider = Resolved(rig, 2);
   const solibre::display::ResolvedNode knob = Resolved(rig, 3);
   const solibre::display::ResolvedNode area = Resolved(rig, 4);
+  const auto as_it_was = [&] {
+    (void)rig.Frame();
+    return Resolved(rig, 2).box == slider.box &&
+           Resolved(rig, 3).box == knob.box &&
+           Resolved(rig, 4).box == area.box &&
+           Resolved(rig, 2).fill == slider.fill;
+  };
   for (const int y : {15, 45}) {
     Pointer(rig, Kind::kPress, 30, y);
+    Expect(as_it_was());
     Pointer(rig, Kind::kMotion, 45, y);
+    Expect(as_it_was());
     Pointer(rig, Kind::kRelease, 45, y);
+    Expect(as_it_was());
     const auto sent = rig.Scene().TakeBoxPointers();
     Expect(sent.size() == 3);
     Expect(sent.size() == 3 && sent.at(1).x == 35 * 256);
   }
-  Expect(!Key(rig, kSpace));
+  rig.Scene().RequestFocus(2);
   (void)rig.Frame();
-  Expect(Resolved(rig, 2).box == slider.box);
-  Expect(Resolved(rig, 3).box == knob.box);
-  Expect(Resolved(rig, 4).box == area.box);
-  Expect(Resolved(rig, 2).fill == slider.fill);
+  // The key is not taken, so it goes on to the app with the slider's focus.
+  Expect(!Key(rig, kRightArrow));
+  Expect(rig.Scene().FocusedControl() == 2);
+  Expect(as_it_was());
   Expect(rig.Trees().Apply(Placed<app::SetBox>(3, 25, 5, 10, 10)).has_value());
   rig.Commit();
   (void)rig.Frame();
