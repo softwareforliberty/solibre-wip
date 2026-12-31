@@ -1227,7 +1227,9 @@ void TestTheAppIsToldTheTurnEndsAfterThePostsAndBeforeTheFlush() {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct PressedBox {
   Loop loop;
-  Win window{loop.core};
+  // Owned apart, so that a test can destroy the window.
+  std::unique_ptr<Win> owned = std::make_unique<Win>(loop.core);
+  Win &window = *owned;
   FakeNodeEvents events;
   std::unique_ptr<NodeState> box = MakeNode(Kind::kBox, &events);
 
@@ -1313,6 +1315,22 @@ void TestAPressInAWindowThatClosesEnds() {
   Expect(destroyed.Cancelled());
 }
 
+// Covers: canvas-slider R9: the cancel's handler may destroy the box and its
+// window.
+void TestACancelsHandlerMayDestroyTheBoxAndItsWindow() {
+  PressedBox pressed;
+  pressed.events.during_pointer = [&pressed] {
+    pressed.loop.core.Unregister(pressed.window.model.Id());
+    pressed.owned.reset();
+    pressed.box.reset();
+  };
+  pressed.In([&pressed] {
+    Expect(edit::SetEnabled(*pressed.box, false).has_value());
+  });
+  Expect(pressed.Cancelled());
+  Expect(pressed.loop.core.WindowCount() == 0);
+}
+
 // Covers: canvas-slider R9: the worker replaced. What the handler changes goes
 // in the replay the new worker is sent.
 void TestAPressEndsWhenTheWorkerIsReplaced() {
@@ -1335,6 +1353,7 @@ int main() {
   TestAPressOnADestroyedBoxEndsUnheard();
   TestAPressInAWindowThatClosesEnds();
   TestAPressEndsWhenTheWorkerIsReplaced();
+  TestACancelsHandlerMayDestroyTheBoxAndItsWindow();
   TestWindowsAreCountedByKindAndTheirPixelsAreSummed();
   TestTheFirstSessionIsAnsweredWithHelloAndJoin();
   TestAVariantReachesTheAppInOrderWithTheEnvironments();
