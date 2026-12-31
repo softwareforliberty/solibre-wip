@@ -277,6 +277,11 @@ glossary's.
     that is less (toolkit-showcase R33), that keeps its center, holding a
     pointer area over a white picture of 320 × 200 pixels made of four image
     pieces of 160 × 100;
+  - a border 1 unit wide in `field.border` that frames the view, just outside
+    it, so it takes no place from the view or the pointer area: a press on
+    the border reaches neither, and a place is still counted from the area's
+    top left. Where the page is narrower than the bordered view, the view is
+    2 units narrower than the page allows;
   - a select of `100%`, `200%`, `400%` and `800%`, at `100%`, that zooms it;
   - a caption `Pointer: none`, then `Pointer: <button> at <x>, <y>` for each
     event: the button as `left`, `right` or `middle`, and the picture pixel
@@ -385,8 +390,8 @@ master is at version 12 with highest id 103.
 
 **Worker interface (`worker.kdl`):** version 13, for R6's and R22's
 modifiers: `pointer` and `scroll` gain a field, and there is no new message.
-Version 12 and ids 54 and 55 are reserved by `steadier-speed-checks`, which
-isn't merged.
+Version 12 and ids 54 and 55 are `steadier-speed-checks`', which was merged
+into master first.
 
 Both are checked again before the first change to a schema.
 
@@ -491,3 +496,4 @@ None.
 | 2026-12-31 | R12 | `SetStep` refuses the smallest double above 0 | rebuild-2 bug-reviewer 2: its half is 0, so the value became NaN |
 | 2026-12-31 | R9 | A core restart also ends a press of a button by Space or Enter | rebuild-3 bug-reviewer 1: its release is lost too, so the button stayed pressed |
 | 2026-12-31 | R33 | Names scene-workers' R33, and says R9 changes toolkit-demo's R74 and R75 too | rebuild-3 project-docs-reviewer 1 |
+| 2026-12-31 | R28 | A gray `field.border` border, 1 unit wide, frames the demo's drawing area, outside the pointer area | The user asked for it: the white picture had no edge to show where to draw |

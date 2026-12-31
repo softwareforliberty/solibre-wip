@@ -101,8 +101,7 @@ bool IsAt(const FakePlatform &seen, std::uint32_t piece, int x, int y,
 }
 
 // Covers: canvas-slider R28: the picture is four pieces of 160 x 100 in a
-// pointer area, in a view 200 high and at most 320 wide that scrolls both
-// ways and keeps its center.
+// pointer area, in a view 200 high that scrolls both ways and keeps its center.
 void TestThePictureIsFourPiecesInATwoWayView() {
   const Nodes nodes = NodesOfTheSection();
   Section section;
@@ -117,8 +116,7 @@ void TestThePictureIsFourPiecesInATwoWayView() {
   Expect(box.width == 320 && box.height == 200);
   const auto view = LastFor<app::SetScroll>(seen, nodes.view);
   Expect(view.axes == app::ScrollAxes::kBoth && view.keep_center);
-  Expect(view.item.height == 200 && view.item.max_width == 320 &&
-         view.item.shrink == 0);
+  Expect(view.item.height == 200 && view.item.shrink == 0);
 }
 
 // The worker's event of `button` on the area at (`x`, `y`) units from its top

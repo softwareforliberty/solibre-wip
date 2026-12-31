@@ -46,6 +46,7 @@ using toolkit::Label;
 using toolkit::Length;
 
 constexpr int kViewHeight = 200;
+constexpr int kBorderWidth = 1;
 // Each zoom's title and its units per picture pixel.
 constexpr std::array<std::pair<const char *, int>, 4> kZooms{
     {{"100%", 1}, {"200%", 2}, {"400%", 4}, {"800%", 8}}};
@@ -160,10 +161,36 @@ Result<void> AddZoom(const PageHost &host, Column &section,
   return select->get().SetAlignSelf(toolkit::AlignSelf::kStart);
 }
 
+// Adds to `section` the border that frames the view, which lies outside it, so
+// the area's places need no offset.
+Result<std::reference_wrapper<Column>> AddFrame(Column &section) {
+  const auto frame = AddTo(section, std::make_unique<Column>());
+  if (!frame) {
+    return frame;
+  }
+  const int framed = Picture::kWidth + (2 * kBorderWidth);
+  // The view has no width of its own, so it takes the column's.
+  if (const auto set =
+          All({frame->get().SetAlign(toolkit::Align::kStretch),
+               frame->get().SetPadding(toolkit::Metric::Units(kBorderWidth)),
+               frame->get().SetBorder("field.border", kBorderWidth),
+               frame->get().SetMaxSize(Length::Units(framed), Length::Auto()),
+               frame->get().SetShrink(0)});
+      !set) {
+    return std::unexpected(set.error());
+  }
+  return frame;
+}
+
 }  // namespace
 
 Result<void> AddPointerArea(const PageHost &host, Column &section) {
-  const auto view = AddTo(section, std::make_unique<toolkit::ScrollView>());
+  const auto frame = AddFrame(section);
+  if (!frame) {
+    return std::unexpected(frame.error());
+  }
+  const auto view =
+      AddTo(frame->get(), std::make_unique<toolkit::ScrollView>());
   const auto shown = std::make_shared<Shown>();
   const auto zoom = AddZoom(host, section, shown);
   const auto caption =
@@ -191,12 +218,10 @@ Result<void> AddPointerArea(const PageHost &host, Column &section) {
   if (const auto added = AddPieces(host, *shown); !added) {
     return added;
   }
-  return All(
-      {view->get().SetAxes(toolkit::ScrollAxes::kBoth),
-       view->get().SetKeepsCenter(true),
-       view->get().SetHeight(Length::Units(kViewHeight)),
-       view->get().SetMaxSize(Length::Units(Picture::kWidth), Length::Auto()),
-       view->get().SetShrink(0)});
+  return All({view->get().SetAxes(toolkit::ScrollAxes::kBoth),
+              view->get().SetKeepsCenter(true),
+              view->get().SetHeight(Length::Units(kViewHeight)),
+              view->get().SetShrink(0)});
 }
 
 }  // namespace solibre::demo

@@ -69,23 +69,10 @@ list of controls; its logic is no example for new state.
     to 65,535; the public `SetGrow` keeps 1,000.
 - **Interface, `worker.kdl` version 13:** `pointer` and `scroll` gain
   `modifiers` (`u8`, the bits `key` uses). No new message.
-- **Merging with `steadier-speed-checks`,** which reserved version 12 and ids
-  54 and 55. This branch goes from 11 straight to 13, before 12 is in master.
-  Protogen needs neither versions nor ids to be contiguous. Both schemas are
-  checked again before the first change.
-  - **It lands first,** as the speed checks need. This branch rebases onto it:
-    - In `worker.kdl`, keep both sides: master's new messages with their ids,
-      and this task's `modifiers` fields. The version stays 13, or becomes one
-      above master's if master's is 13 or more. Never take master's 12: it
-      names a protocol without `modifiers`.
-    - In `app.kdl`, if master moved past version 12 or took id 104, this takes
-      the next free version or id.
-    - Keep both sides' cases in the codec and session tests, and make every
-      version named in a test, `gui.md` and the display's `docs/reference.md`
-      the one the schema ends with. Take master's fuzz seeds, then run
-      `make update-fuzz-seeds`; never merge them by hand.
-  - **This lands first:** ids 54 and 55 stay unused in master, and that branch
-    keeps them and becomes version 14.
+- **Merged with `steadier-speed-checks`,** which was in master first, with
+  version 12 and ids 54 and 55. This branch is rebased on it and goes to
+  version 13: `worker.kdl` holds both its messages and this task's
+  `modifiers` fields, and `box-pointer` keeps `app.kdl`'s id 104.
 - **Entry points:** the generated `protocol/app.h` and `protocol/worker.h`.
 
 ### Scene rules (`<D>/scene/`)
@@ -249,6 +236,9 @@ list of controls; its logic is no example for new state.
 - **Interface:** `core/pages.cc` gains the two sections; `core/picture.*`, new
   and pure, holds the 320 × 200 picture: `Line(from, to)` gives the pieces it
   changed, and `PixelAt(x, y, zoom)` the picture pixel.
+- **The border:** `pages/pointer_section.cc` puts the view in a column with a
+  padding of 1 unit and a border of 1, so the border lies outside the view and
+  the area's places need no offset.
 - **Entry points:** as today; `picture.h` for its tests.
 
 ## Boundary types
@@ -312,9 +302,9 @@ box's id, so `BoxPresses` uses its weak reference instead.
 ## Dependencies
 
 No new ones. The timed checks and the smoke rows use helpers of
-`steadier-speed-checks`, so they are built once it is in master and this
-branch is rebased on it. Its helpers are reused, never copied. One that
-doesn't fit is changed there, not doubled here.
+`steadier-speed-checks`, which this branch is rebased on. Its helpers are
+reused, never copied. One that doesn't fit is changed there, not doubled
+here.
 
 ## Testing
 
