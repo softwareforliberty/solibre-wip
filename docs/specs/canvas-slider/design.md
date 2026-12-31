@@ -153,10 +153,11 @@ list of controls; its logic is no example for new state.
     replaces `band`, `thumb`, `band_x` and `thumb_x`, for grids too, whose look
     stays. `Interaction::ThumbHovered` names the axis. So one axis's scroll or
     hover never shows or lights the other's bar (R21).
-  - `Scroller::KeepCenter(old_content, new_content)` ends any glide, ease or
-    thumb drag and sets R23's offset. `UpdateScrollers` calls it when a commit
-    changed the content's size, before `ScrollTo` requests are applied, so the
-    first frame has it and `ScrollTo` wins. A window resize doesn't call it.
+  - `Scroller::KeepCenter(node_height, content_height)` takes the new extent,
+    as `SetExtent` does, ends any glide, ease, thumb drag or held page and
+    sets R23's offset. `UpdateScrollers` calls it when a commit changed the
+    content's size, before `ScrollTo` requests are applied, so the first frame
+    has it and `ScrollTo` wins. A window resize alone doesn't call it.
   - `ScrollTarget` gives a Shift+wheel notch to the innermost two-way view or
     grid that can move across (R22), from the event's own modifiers.
 - **Entry points:** `scroller.h`, `window_scene.h`.

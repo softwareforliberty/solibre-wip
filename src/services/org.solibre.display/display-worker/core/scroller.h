@@ -99,6 +99,14 @@ class Scroller {
   /// scroll is where it is going.
   [[nodiscard]] bool CanMove(std::int32_t dy, std::int64_t now) const;
 
+  /// The content's height as last set, 0 before it is.
+  [[nodiscard]] double Content() const { return content_; }
+
+  /// Takes a new extent as `SetExtent` does, keeping the point at the node's
+  /// middle at the same share of the content (R23). A glide, an ease, a thumb
+  /// drag or a held page under way ends.
+  void KeepCenter(double node_height, double content_height, std::int64_t now);
+
   /// A scroll event of `source` at `now`. A wheel's `dy` is in 120ths of a
   /// notch and eases to a target that a further notch adds to; a finger's and
   /// a continuous source's `dy` are in points (1/256 unit) and move the offset

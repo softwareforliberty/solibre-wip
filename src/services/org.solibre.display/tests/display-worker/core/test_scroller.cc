@@ -795,6 +795,62 @@ void TestAThumbDraggedToTheEndOfAShortTrackReachesTheContentsEnd() {
   Expect(Near(scroller.Offset(Ms(20)), 300));
 }
 
+// Covers: canvas-slider R23: the point at the view's center stays at the same
+// share of the content, there and back, and the view's new size counts.
+void TestKeepingTheCenterHoldsItsShareOfTheContent() {
+  Scroller scroller = Over(300, 600);
+  Finger(scroller, 150, 10);
+  scroller.KeepCenter(300, 1200, Ms(20));
+  Expect(Near(scroller.Offset(Ms(20)), 450));
+  scroller.KeepCenter(300, 600, Ms(30));
+  Expect(Near(scroller.Offset(Ms(30)), 150));
+  scroller.KeepCenter(100, 1200, Ms(40));
+  Expect(Near(scroller.Offset(Ms(40)), 550));
+}
+
+// Covers: canvas-slider R23: the offset is held within the content, and a
+// scroller that had no content yet stays at its start.
+void TestKeepingTheCenterHoldsTheOffsetInTheContent() {
+  Scroller scroller = Over(100, 400);
+  Finger(scroller, 300, 10);
+  scroller.KeepCenter(100, 100, Ms(20));
+  Expect(Near(scroller.Offset(Ms(20)), 0));
+  Scroller fresh;
+  fresh.KeepCenter(100, 400, Ms(0));
+  Expect(Near(fresh.Offset(Ms(0)), 0));
+}
+
+// Covers: canvas-slider R23: a glide and an eased scroll under way end where
+// they are.
+void TestKeepingTheCenterEndsAGlideAndAnEase() {
+  Scroller gliding = Flicked(4000);
+  gliding.KeepCenter(100, 8000, Ms(150));
+  Expect(Near(gliding.Offset(Ms(600)), gliding.Offset(Ms(150))));
+  Scroller easing = Over(100, 4000);
+  easing.OnScroll(Source::kWheel, 1200, false, 0);
+  easing.KeepCenter(100, 8000, Ms(40));
+  Expect(Near(easing.Offset(Ms(600)), easing.Offset(Ms(40))));
+}
+
+// Covers: canvas-slider R23: a thumb drag under way ends, so the pointer's
+// further moves leave the content, and the bar fades; a held page ends too.
+void TestKeepingTheCenterEndsAThumbDragAndAHeldPage() {
+  Scroller dragged = Over(100, 400);
+  dragged.BeginDrag(5, 0);
+  dragged.KeepCenter(100, 800, Ms(10));
+  const double held = dragged.Offset(Ms(10));
+  dragged.DragTo(60, Ms(20));
+  Expect(!dragged.Dragging() && Near(dragged.Offset(Ms(20)), held));
+  Expect(dragged.BarOpacity(Ms(5000)) == 0);
+  Scroller paged = Over(100, 4000);
+  paged.BeginPage(90, 0);
+  paged.KeepCenter(100, 8000, Ms(400));
+  const double at = paged.Offset(Ms(400));
+  paged.OnTime(Ms(500));
+  Expect(Near(paged.Offset(Ms(5000)), at));
+  Expect(paged.BarOpacity(Ms(5000)) == 0);
+}
+
 // ----- The range changing.
 
 void TestShrinkingTheContentHoldsTheOffsetInTheNewRange() {
@@ -889,6 +945,10 @@ int main() {
   TestTheThumbGoesNoFurtherThanItsRoomAndComesBackWhereThePointerIs();
   TestAThumbWithNoRoomLeavesTheOffsetAtZero();
   TestAThumbDraggedToTheEndOfAShortTrackReachesTheContentsEnd();
+  TestKeepingTheCenterHoldsItsShareOfTheContent();
+  TestKeepingTheCenterHoldsTheOffsetInTheContent();
+  TestKeepingTheCenterEndsAGlideAndAnEase();
+  TestKeepingTheCenterEndsAThumbDragAndAHeldPage();
   TestAPressOnTheThumbStopsAnEaseAndAGlideAndAMoveIsAtOnce();
   TestEndingTheDragEndsIt();
   TestTheBarShowsWhileThePointerIsOverItOrAPressHoldsAndFor800MsAfter();

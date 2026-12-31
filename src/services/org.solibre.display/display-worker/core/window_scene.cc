@@ -150,6 +150,33 @@ double RevealOn(Scroller *scroller, double from, double length,
   return scroller->Offset(now);
 }
 
+bool KeepsCenter(const Tree &tree, NodeId id) {
+  const Node *node = tree.Find(id);
+  const auto *props =
+      node == nullptr ? nullptr : std::get_if<ScrollProps>(&node->props);
+  return props != nullptr && props->keep_center;
+}
+
+// Whether the content has another size than the scroller had before it: one
+// new scroller had none.
+bool Resized(const Scroller *scroller, std::optional<double> content) {
+  return scroller != nullptr && content && scroller->Content() != 0 &&
+         scroller->Content() != *content;
+}
+
+bool Overflows(std::optional<double> content, double node) {
+  return content && *content > node;
+}
+
+void Extend(Scroller &scroller, double node, double content, bool keep,
+            std::int64_t now) {
+  if (keep) {
+    scroller.KeepCenter(node, content, now);
+  } else {
+    scroller.SetExtent(node, content, now);
+  }
+}
+
 }  // namespace
 
 template <typename Self, typename Visit>
@@ -753,11 +780,13 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
           theme, scene::Quantity{.name = "motion.scroll", .number = 0}),
       .fade_ms = ResolveDuration(
           theme, scene::Quantity{.name = "motion.fade", .number = 0})};
-  VisitScrollers(*this, [&timing](Scroller &scroller) {
-    scroller.SetTiming(timing);
-    // A two-way view's scroller has one set again below.
-    scroller.SetCorner(0);
-  });
+  VisitScrollers(*this,
+                 [&timing](Scroller &scroller) { scroller.SetTiming(timing); });
+  const ViewUpdate update{
+      .bar = ResolveSpacing(
+          theme, scene::Quantity{.name = "scroll.bar.width", .number = 0}),
+      .committed = std::exchange(committed_, false),
+      .now = now};
   for (auto &[id, scroller] : scrollers_) {
     const std::optional<RectF> box = layout_.Box(id);
     if (!box) {
@@ -774,14 +803,10 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
         LayoutOf(state, *area, geometry, styling);
         UpdateAreaExtent(id, state, *area, geometry, box->height, now);
       }
-    } else if (const std::optional<double> content =
-                   layout_.ContentHeight(id)) {
-      scroller.SetExtent(box->height, *content, now);
+    } else {
+      UpdateViewExtents(id, scroller, *box, update);
     }
   }
-  UpdateAcrossExtents(
-      now, ResolveSpacing(theme, scene::Quantity{.name = "scroll.bar.width",
-                                                 .number = 0}));
   for (auto &[id, state] : grids_) {
     if (const std::optional<RectF> box = layout_.Box(id)) {
       state.view.SetBox(box->width, box->height, now);
@@ -789,20 +814,23 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
   }
 }
 
-void WindowScene::UpdateAcrossExtents(std::int64_t now, double bar) {
-  for (auto &[id, scroller] : across_) {
-    const std::optional<RectF> box = layout_.Box(id);
-    const std::optional<double> content = layout_.ContentWidth(id);
-    if (!box || !content) {
-      continue;
-    }
-    scroller.SetExtent(box->width, *content, now);
-    // With both bars each track stops short of the other (R21).
-    const std::optional<double> height = layout_.ContentHeight(id);
-    scroller.SetCorner(height && *height > box->height ? bar : 0);
-    if (const auto down = scrollers_.find(id); down != scrollers_.end()) {
-      down->second.SetCorner(*content > box->width ? bar : 0);
-    }
+void WindowScene::UpdateViewExtents(NodeId id, Scroller &down, const RectF &box,
+                                    const ViewUpdate &update) {
+  const auto found = across_.find(id);
+  Scroller *const across = found == across_.end() ? nullptr : &found->second;
+  const std::optional<double> height = layout_.ContentHeight(id);
+  const std::optional<double> width = layout_.ContentWidth(id);
+  // Either axis's new content size keeps the center on both (R23).
+  const bool keep = update.committed && KeepsCenter(*tree_, id) &&
+                    (Resized(&down, height) || Resized(across, width));
+  if (height) {
+    Extend(down, box.height, *height, keep, update.now);
+  }
+  // With both bars each track stops short of the other (R21).
+  down.SetCorner(Overflows(width, box.width) ? update.bar : 0);
+  if (across != nullptr && width) {
+    Extend(*across, box.width, *width, keep, update.now);
+    across->SetCorner(Overflows(height, box.height) ? update.bar : 0);
   }
 }
 
@@ -1153,6 +1181,7 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
                            std::int64_t now, const Styling &styling) {
   tree_ = &tree;
   stale_ = true;
+  committed_ = true;
   Apply(interaction_.Retain(
             [&tree](NodeId id) { return StateOf(tree, id); },
             [&](NodeId id) { return ButtonsHeldOn(tree, changed, id); }),

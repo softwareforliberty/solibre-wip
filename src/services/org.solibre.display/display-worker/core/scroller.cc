@@ -146,6 +146,28 @@ void Scroller::SetExtent(double node_height, double content_height,
   }
 }
 
+void Scroller::KeepCenter(double node_height, double content_height,
+                          std::int64_t now) {
+  if (content_ == 0) {
+    SetExtent(node_height, content_height, now);
+    return;
+  }
+  Settle(now);
+  dragging_ = false;
+  paging_ = false;
+  if (bar_held_) {
+    ReleaseBar(now);
+  }
+  const double was = offset_;
+  const double share = (was + node_ / 2) / content_;
+  node_ = node_height;
+  content_ = content_height;
+  offset_ = Clamped(share * content_ - node_ / 2, MaxOffset());
+  if (offset_ != was) {
+    activity_end_ = now;
+  }
+}
+
 // How fast the glide in progress moves at `now`, in units a millisecond.
 double Scroller::GlideSpeed(const Glide &glide, std::int64_t now) {
   return SpeedAfter(glide.speed,

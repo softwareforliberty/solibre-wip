@@ -905,6 +905,156 @@ void ScrollBothBy(Rig &rig, ScrollSourceKind source, int dx, int dy,
       {.window = 1, .source = source, .dx = dx, .dy = dy, .stop = stop}, now);
 }
 
+// A two-way view `width` by `height` over a box of 800 by 600, keeping its
+// center where `keep` is set, shown and scrolled to (200, 150) by a finger.
+void ShowAZoomView(Rig &rig, int width, int height, bool keep = true) {
+  AddTwoWay(rig, 1, 0, 800, 600);
+  auto view = Placed<app::SetScroll>(1, 0, 0, width, height);
+  view.axes = app::ScrollAxes::kBoth;
+  view.keep_center = keep;
+  Expect(rig.Trees().Apply(view).has_value());
+  CommitAndHover(rig);
+  ScrollBothBy(rig, ScrollSourceKind::kFinger, 200 * 256, 150 * 256);
+  (void)rig.Frame();
+}
+
+void ResizeContent(Rig &rig, int width, int height) {
+  auto box = Placed<app::SetBox>(2, 0, 0, width, height);
+  Expect(rig.Trees().Apply(box).has_value());
+}
+
+// Whether the view shows its content from (`x`, `y`).
+bool ShowsFrom(Rig &rig, double x, double y) {
+  return Near(Resolved(rig, 2).box.x, -x) && Near(Resolved(rig, 2).box.y, -y);
+}
+
+// Commits and shows what the app made.
+void CommitAndShow(Rig &rig) {
+  rig.Commit();
+  (void)rig.Frame(kNow + kMs);
+}
+
+// Covers: canvas-slider R23: a commit that zooms the content keeps the view's
+// center, in the first frame with the new size, there and back.
+void TestAViewThatKeepsItsCenterKeepsItThroughAZoomAndBack() {
+  Rig rig;
+  ShowAZoomView(rig, 400, 300);
+  ResizeContent(rig, 1600, 1200);
+  CommitAndShow(rig);
+  Expect(ShowsFrom(rig, 600, 450));
+  ResizeContent(rig, 800, 600);
+  CommitAndShow(rig);
+  Expect(ShowsFrom(rig, 200, 150));
+}
+
+// Covers: canvas-slider R23: by default the offset stays as it is.
+void TestAViewThatDoesNotKeepItsCenterKeepsItsOffsetThroughAZoom() {
+  Rig rig;
+  ShowAZoomView(rig, 400, 300, false);
+  ResizeContent(rig, 1600, 1200);
+  CommitAndShow(rig);
+  Expect(ShowsFrom(rig, 200, 150));
+}
+
+// Covers: canvas-slider R23: a content smaller than the view fills it, and its
+// middle stays in the middle.
+void TestAContentSmallerThanTheViewKeepsItsMiddle() {
+  Rig rig;
+  ShowAZoomView(rig, 400, 300);
+  ResizeContent(rig, 100, 100);
+  CommitAndShow(rig);
+  Expect(ShowsFrom(rig, 0, 0));
+  ResizeContent(rig, 1600, 1200);
+  CommitAndShow(rig);
+  Expect(ShowsFrom(rig, 600, 450));
+}
+
+// Covers: canvas-slider R23: when the commit also resizes the view, the point
+// at the old view's center goes to the new view's center.
+void TestAViewResizedWithItsContentMovesTheCenterToItsNewCenter() {
+  Rig rig;
+  ShowAZoomView(rig, 400, 300);
+  ResizeContent(rig, 1600, 1200);
+  auto view = Placed<app::SetScroll>(1, 0, 0, 200, 100);
+  view.axes = app::ScrollAxes::kBoth;
+  view.keep_center = true;
+  Expect(rig.Trees().Apply(view).has_value());
+  CommitAndShow(rig);
+  Expect(ShowsFrom(rig, 700, 550));
+}
+
+// Covers: canvas-slider R23: a `ScrollTo` in the same turn wins.
+void TestAScrollToWithTheZoomWinsOverTheCenter() {
+  Rig rig;
+  ShowAZoomView(rig, 400, 300);
+  ResizeContent(rig, 1600, 1200);
+  rig.Commit();
+  rig.Scene().ScrollToNode(1, 2);
+  (void)rig.Frame(kNow + kMs);
+  Expect(ShowsFrom(rig, 0, 0));
+}
+
+// Covers: canvas-slider R23: a view that scrolls only down keeps its center
+// too.
+void TestAVerticalViewKeepsItsCenter() {
+  Rig rig;
+  AddTwoWay(rig, 1, 0, 100, 600, app::ScrollAxes::kVertical);
+  auto view = Placed<app::SetScroll>(1, 0, 0, 100, 60);
+  view.keep_center = true;
+  Expect(rig.Trees().Apply(view).has_value());
+  CommitAndHover(rig);
+  ScrollBothBy(rig, ScrollSourceKind::kFinger, 0, 270 * 256);
+  (void)rig.Frame();
+  ResizeContent(rig, 100, 1200);
+  CommitAndShow(rig);
+  Expect(Near(Resolved(rig, 2).box.y, -570));
+}
+
+// A view that fills the window of 100 by 80, over a box of 400 by 300, keeping
+// its center, scrolled to (100, 60).
+void ShowAWindowFillingView(Rig &rig) {
+  app::SetBox root;
+  root.window = 1;
+  root.node = 0;
+  root.direction = app::Direction::kColumn;
+  root.align = app::Align::kStretch;
+  Expect(rig.Trees().Apply(root).has_value());
+  Expect(rig.Trees().Apply(Added(1, app::NodeKind::kScroll, 0)).has_value());
+  app::SetScroll view;
+  view.window = 1;
+  view.node = 1;
+  view.item.grow = 1;
+  view.item.shrink = 1;
+  view.axes = app::ScrollAxes::kBoth;
+  view.keep_center = true;
+  Expect(rig.Trees().Apply(view).has_value());
+  AddBoxNode(rig, 2, 1, 0, 0, 400, 300);
+  CommitAndHover(rig);
+  ScrollBothBy(rig, ScrollSourceKind::kFinger, 100 * 256, 60 * 256);
+  (void)rig.Frame();
+}
+
+// Covers: canvas-slider R23: a window's resize alone leaves the offset.
+void TestAWindowResizeAloneLeavesAKeptViewsOffset() {
+  Rig rig;
+  ShowAWindowFillingView(rig);
+  rig.Scene().Resize(SizeD{.width = 200, .height = 160});
+  (void)rig.Frame(kNow + kMs);
+  Expect(ShowsFrom(rig, 100, 60));
+}
+
+// Covers: canvas-slider R23: a commit and a window resize that both come
+// before one frame keep the center from the last frame's sizes.
+void TestACommitAndAResizeBeforeOneFrameKeepTheCenter() {
+  Rig rig;
+  ShowAWindowFillingView(rig);
+  ResizeContent(rig, 800, 600);
+  rig.Commit();
+  rig.Scene().Resize(SizeD{.width = 200, .height = 160});
+  (void)rig.Frame(kNow + kMs);
+  Expect(ShowsFrom(rig, 200, 120));
+}
+
 // A scroll of `dx` and `dy` with Shift held.
 void ShiftScroll(Rig &rig, int dx, int dy,
                  ScrollSourceKind source = ScrollSourceKind::kWheel) {
@@ -3268,6 +3418,14 @@ int main() {
   TestAViewThatCannotMoveAcrossPassesTheWheelOutside();
   TestAViewSetBackToVerticalReturnsToOffsetZeroAcross();
   TestShiftTurnsAWheelOnATwoWayViewAcross();
+  TestAViewThatKeepsItsCenterKeepsItThroughAZoomAndBack();
+  TestAViewThatDoesNotKeepItsCenterKeepsItsOffsetThroughAZoom();
+  TestAContentSmallerThanTheViewKeepsItsMiddle();
+  TestAViewResizedWithItsContentMovesTheCenterToItsNewCenter();
+  TestAScrollToWithTheZoomWinsOverTheCenter();
+  TestAVerticalViewKeepsItsCenter();
+  TestAWindowResizeAloneLeavesAKeptViewsOffset();
+  TestACommitAndAResizeBeforeOneFrameKeepTheCenter();
   TestShiftWheelGoesToTheInnermostTwoWayView();
   TestShiftWheelNeverScrollsDownUnderATwoWayView();
   TestShiftWheelWithNoTwoWayViewScrollsDown();

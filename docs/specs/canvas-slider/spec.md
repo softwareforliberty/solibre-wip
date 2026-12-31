@@ -228,7 +228,13 @@ glossary's.
   at a share *s* of the old content is at the same share of the new. The
   offset is then held within the content. The app isn't told the offset.
   - The first frame with the new size already has the new offset.
-  - A glide, an eased scroll or a thumb drag under way ends there.
+  - A glide, an eased scroll, a thumb drag or a page held in the track under
+    way ends there.
+  - A commit that also resizes the view moves the point at the old view's
+    center to the new view's center.
+  - A commit and a window resize that both come before one frame are treated
+    the same way, from the last frame's sizes to the new frame's. A window
+    resize alone changes nothing.
   - A `ScrollTo` in the same turn wins.
   - The default is off: the offset stays as it is, as today.
 
@@ -468,3 +474,4 @@ None.
 | 2026-12-31 | R33 | Names five more toolkit-demo statements: the Control and Focusable definitions, the `box` row, Tree rules and the Limits row on kept input | design-1 project-docs-reviewer 1, spec-3 spec-reviewer 1 |
 | 2026-12-31 | Q1, Q2 | Judged by the fastest of five runs after a warm-up, with the headroom, quiet wait and retry of `steadier-speed-checks`; the 16.7 ms targets stay | The user decided that speed tests must not flake |
 | 2026-12-31 | R21 | An indicator stops short of the corner square, as a bar does | The spec gave the corner for bars alone; the thumb must not jump when the bar takes over |
+| 2026-12-31 | R23 | Keeping the center also ends a held page, follows a view resized in the same commit, and counts a window resize that comes with a commit | The spec left these cases open |

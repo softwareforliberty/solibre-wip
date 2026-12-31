@@ -252,9 +252,17 @@ class WindowScene {
   /// Gives each scroller the extent the layout just gave its node and the
   /// theme's durations.
   void UpdateScrollers(std::int64_t now, const Styling &styling);
-  /// The same for the scroller across of each two-way view, and both of its
-  /// tracks stop short of the other's `bar`.
-  void UpdateAcrossExtents(std::int64_t now, double bar);
+  /// What the views' scrollers take from one frame: the scroll bar's width,
+  /// whether a commit came since the last, and the time.
+  struct ViewUpdate {
+    double bar = 0;
+    bool committed = false;
+    std::int64_t now = 0;
+  };
+  /// The extents of one view's scrollers, `down` and, of a two-way view, the
+  /// one across.
+  void UpdateViewExtents(NodeId id, Scroller &down, const RectF &box,
+                         const ViewUpdate &update);
 
   /// Whether any scroller moves or fades at `now`.
   [[nodiscard]] bool ScrollersAnimating(std::int64_t now) const;
@@ -344,6 +352,9 @@ class WindowScene {
   SizeD size_;
   Variant variant_ = Variant::kLight;
   bool stale_ = true;
+  /// Whether a commit came since the last frame: only that keeps a view's
+  /// center, not a window's resize (R23).
+  bool committed_ = false;
   /// Whether the last frame had something moving.
   bool animating_ = false;
   /// The field that had the focus, and whether its window had keyboard focus,
