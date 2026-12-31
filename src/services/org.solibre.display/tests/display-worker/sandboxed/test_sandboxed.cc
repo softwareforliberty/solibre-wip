@@ -20,15 +20,12 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
-#include <chrono>
 #include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <expected>
-#include <fstream>
 #include <optional>
-#include <print>
 #include <span>
 #include <string>
 #include <utility>
@@ -588,31 +585,14 @@ void SendPixels(int app, app::SetSurfaceOut surface, std::uint8_t shade) {
   SendWaiting(app, surface);
 }
 
-// Commits what was sent, sees the frame and releases its buffer, and prints
-// how long the frame took from the commit.
+// Commits what was sent, sees the frame and releases its buffer.
 void CommitAndShow(int app, int core, const std::string &what) {
-  const auto begin = std::chrono::steady_clock::now();
   SendWaiting(app, app::Commit{});
   const auto frame = AwaitFrame(core);
-  const std::chrono::duration<double, std::milli> taken =
-      std::chrono::steady_clock::now() - begin;
   Expect(frame.has_value(), "no frame after " + what);
   if (frame) {
-    std::println("pieces: {}: {:.1f} ms from commit to frame", what,
-                 taken.count());
     SendTo(core, worker::Release{frame->buffer});
   }
-}
-
-// The most memory the process has held, as the kernel counts it.
-std::string PeakMemory(::pid_t process) {
-  std::ifstream status("/proc/" + std::to_string(process) + "/status");
-  for (std::string line; std::getline(status, line);) {
-    if (line.starts_with("VmHWM:")) {
-      return line;
-    }
-  }
-  return {};
 }
 
 // Covers: canvas-slider R26: 256 surfaces of 64 MiB in all, with a descriptor
@@ -641,7 +621,6 @@ void TestASandboxedWorkerTakes256PiecesInOneCommit(const ScratchTree &tree) {
     }
     SendPixels(to_app, Piece(0, 8), 200);
     CommitAndShow(to_app, to_core, "one piece's pixels");
-    std::println("pieces: the worker's {}", PeakMemory(child));
     EndTheWorker(app, to_core, child);
   });
 }
