@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R27, R35, R51, R52, R56, R57, desktop R26, R67;
-// files-app R37, R42, R43, R44
+// files-app R37, R42, R43, R44; canvas-slider R11, R19
 //
 // The label, the button and the text field through the public API: each one's
 // default look, role and label, each setter, the click that reaches
@@ -17,6 +17,10 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "core/edits.h"
+#include "core/looks.h"
+#include "core/node_state.h"
+#include "core/widget_node.h"
 #include "edit_field.h"
 #include "harness.h"
 #include "in_turns.h"
@@ -29,6 +33,7 @@
 #include "solibre/toolkit/switch.h"
 #include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
+#include "solibre/toolkit/widget.h"
 #include "solibre/toolkit/window.h"
 
 // The numbers are ids, serials and the interface's ranges, and each test names
@@ -49,8 +54,14 @@ using solibre::toolkit::Overflow;
 using solibre::toolkit::Switch;
 using solibre::toolkit::TextAlign;
 using solibre::toolkit::TextField;
+using solibre::toolkit::Widget;
 using solibre::toolkit::Window;
 using solibre::toolkit::Wrap;
+using solibre::toolkit::detail::Axis;
+using solibre::toolkit::detail::BoxLook;
+using solibre::toolkit::detail::Kind;
+using solibre::toolkit::detail::WidgetNode;
+using solibre::toolkit::detail::edit::SetPointer;
 using solibre::toolkit::testing::EditField;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::SubmitField;
@@ -382,6 +393,36 @@ void TestAControlInAButtonsContentIsRefusedAndTheTextStays() {
   Expect(harness.Platform().Count<app::NodeRemove>() == 0);
 }
 
+// A widget of one box that takes presses, as a pointer area and a slider are.
+class Pressable final : public Widget {
+ public:
+  Pressable()
+      : Widget(std::make_unique<WidgetNode>(Kind::kBox, BoxLook(Axis::kRow))) {
+    NameClass("Pressable");
+    Expect(SetPointer(Node().State(), 1, app::KeepDrags::kNewest).has_value());
+  }
+  Pressable(const Pressable &) = delete;
+  Pressable &operator=(const Pressable &) = delete;
+  Pressable(Pressable &&) = delete;
+  Pressable &operator=(Pressable &&) = delete;
+  ~Pressable() override { LeaveParent(); }
+};
+
+// Covers: canvas-slider R11, R19
+void TestABoxThatTakesPressesIsRefusedInAButtonsContent() {
+  Harness harness;
+  Button &button = ContentOf<Button>(harness, std::string("Tile"));
+
+  auto row = std::make_unique<Box>();
+  auto inner = std::make_unique<Box>();
+  Expect(inner->Add(std::make_unique<Pressable>()).has_value());
+  Expect(row->Add(std::move(inner)).has_value());
+  Expect(Is(button.SetContent(std::move(row)), Error::kControlUnderButton));
+
+  Expect(harness.Run() == 1);
+  Expect(SentOf<app::NodeAdd>(harness.Platform()).size() == 2);
+}
+
 void TestAFieldHasTheFieldLookTheRoleAndItsPlaceholderAsItsLabel() {
   Harness harness;
   TextField &field = ContentOf<TextField>(harness);
@@ -625,6 +666,7 @@ int main() {
   TestAButtonsFillRadiusAndPaddingAreSent();
   TestAButtonsContentReplacesItsTextAndSetTextReplacesTheContent();
   TestAControlInAButtonsContentIsRefusedAndTheTextStays();
+  TestABoxThatTakesPressesIsRefusedInAButtonsContent();
   TestAFieldHasTheFieldLookTheRoleAndItsPlaceholderAsItsLabel();
   TestAFieldsSettersSendTheValuesOfTheInterface();
   TestATextPastTheMaximumLengthAndAMaximumBelowTheTextAreRefused();

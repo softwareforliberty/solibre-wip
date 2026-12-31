@@ -110,6 +110,10 @@ Result SetGrow(NodeState &node, int grow) {
   });
 }
 
+Result SetGrowShare(NodeState &node, std::uint16_t grow) {
+  return node.Edit([&](Properties &record) { record.item.grow = grow; });
+}
+
 Result SetShrink(NodeState &node, int shrink) {
   return With(node, Checked(app::kItemShrink, shrink),
               [](Properties &record, int v) {
@@ -261,6 +265,34 @@ Result SetHidden(NodeState &node, bool hidden) {
 
 Result SetReportSize(NodeState &node, bool report) {
   return node.Edit([&](Properties &record) { record.report_size = report; });
+}
+
+Result SetPointer(NodeState &node, std::uint8_t buttons, app::KeepDrags keep) {
+  if (const auto box =
+          Mapped(scene::CheckPointerBox(buttons != 0 && node.InButton()));
+      !box) {
+    return box;
+  }
+  return node.Edit([&](Properties &record) {
+    record.pointer_buttons = buttons;
+    record.keep_drags = keep;
+  });
+}
+
+Result SetFocusable(NodeState &node, bool focusable) {
+  return node.Edit([&](Properties &record) { record.focusable = focusable; });
+}
+
+Result SetTakesRing(NodeState &node, bool takes) {
+  return node.Edit([&](Properties &record) { record.takes_ring = takes; });
+}
+
+Result SetAxes(NodeState &node, app::ScrollAxes axes) {
+  return node.Edit([&](Properties &record) { record.axes = axes; });
+}
+
+Result SetKeepsCenter(NodeState &node, bool keeps) {
+  return node.Edit([&](Properties &record) { record.keep_center = keeps; });
 }
 
 namespace {

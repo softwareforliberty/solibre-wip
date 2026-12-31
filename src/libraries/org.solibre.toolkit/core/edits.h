@@ -35,6 +35,9 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result SetMaxSize(NodeState &node, const Length &width,
                                 const Length &height);
 [[nodiscard]] Result SetGrow(NodeState &node, int grow);
+/// Sets the grow factor a widget divides its own room by, up to the wire's
+/// 65,535; the app's `SetGrow` keeps to 1,000 (canvas-slider R15).
+[[nodiscard]] Result SetGrowShare(NodeState &node, std::uint16_t grow);
 [[nodiscard]] Result SetShrink(NodeState &node, int shrink);
 [[nodiscard]] Result SetAlignSelf(NodeState &node, AlignSelf align);
 [[nodiscard]] Result SetOpacity(NodeState &node, int opacity);
@@ -70,6 +73,21 @@ using Result = std::expected<void, Error>;
 /// Sets whether the worker reports a box's size as `box-sized`
 /// (toolkit-showcase R21).
 [[nodiscard]] Result SetReportSize(NodeState &node, bool report);
+/// Sets the buttons whose presses on a box the worker reports, a bit each for
+/// left (1), right (2) and middle (4), 0 taking none, and which of its drags it
+/// keeps while the app can't take messages (canvas-slider R5, R10).
+[[nodiscard]] Result SetPointer(NodeState &node, std::uint8_t buttons,
+                                display::protocol::app::KeepDrags keep);
+/// Sets whether a box is a control, one that takes focus (canvas-slider R17).
+[[nodiscard]] Result SetFocusable(NodeState &node, bool focusable);
+/// Sets whether a box draws the focus ring of the control it is in.
+[[nodiscard]] Result SetTakesRing(NodeState &node, bool takes);
+/// Sets which ways a scroll view scrolls, and whether a change of its
+/// content's size keeps the point at its center there (canvas-slider R20,
+/// R23).
+[[nodiscard]] Result SetAxes(NodeState &node,
+                             display::protocol::app::ScrollAxes axes);
+[[nodiscard]] Result SetKeepsCenter(NodeState &node, bool keeps);
 /// Sets the control inside a box that is the box's one Tab stop, or none
 /// (toolkit-showcase R4). `kOutOfRange` for a node that is not under the box.
 [[nodiscard]] Result SetFocusStop(NodeState &node, const NodeState *stop);

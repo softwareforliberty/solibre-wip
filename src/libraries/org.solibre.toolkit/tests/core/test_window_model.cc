@@ -169,6 +169,91 @@ void TestOnlyAChangedNodeIsSetAgain() {
   Expect(other->Props().gap.empty());
 }
 
+// What the turn's end sends, when that is one message of the type, or else a
+// default one, which a test's checks then fail on.
+template <typename Message>
+Message OnlySent(Window &window) {
+  const auto out = window.Send();
+  const bool only = out.size() == 1 && Is<Message>(out.at(0));
+  Expect(only);
+  return only ? As<Message>(out.at(0)) : Message{};
+}
+
+// Covers: canvas-slider R5, R10
+void TestABoxThatTakesPressesIsSetSo() {
+  Window window;
+  const Node box = Add(window.model.Root(), Kind::kBox);
+  (void)window.Send();
+
+  Expect(edit::SetPointer(*box, 5, app::KeepDrags::kEvery).has_value());
+  const auto set = OnlySent<app::SetBox>(window);
+  Expect(set.pointer_buttons == 5);
+  Expect(set.keep_drags == app::KeepDrags::kEvery);
+}
+
+// Covers: canvas-slider R17
+void TestABoxMadeAControlIsSetSo() {
+  Window window;
+  const Node box = Add(window.model.Root(), Kind::kBox);
+  const Node ringed = Add(*box, Kind::kBox);
+  (void)window.Send();
+
+  Expect(edit::SetFocusable(*box, true).has_value());
+  Expect(edit::SetTakesRing(*ringed, true).has_value());
+  const auto out = window.Send();
+  Expect(out.size() == 2);
+  if (out.size() != 2) {
+    return;
+  }
+  Expect(As<app::SetBox>(out.at(0)).focusable);
+  Expect(!As<app::SetBox>(out.at(0)).takes_ring);
+  Expect(As<app::SetBox>(out.at(1)).takes_ring);
+}
+
+// Covers: canvas-slider R20, R23
+void TestAScrollViewsAxesAndCenterKeepingAreSetSo() {
+  Window window;
+  const Node scroll = Add(window.model.Root(), Kind::kScroll);
+  (void)window.Send();
+
+  Expect(edit::SetAxes(*scroll, app::ScrollAxes::kBoth).has_value());
+  Expect(edit::SetKeepsCenter(*scroll, true).has_value());
+  const auto set = OnlySent<app::SetScroll>(window);
+  Expect(set.axes == app::ScrollAxes::kBoth);
+  Expect(set.keep_center);
+}
+
+// Covers: canvas-slider R5, R17, R20, R23
+void TestAReplayCarriesTheBoxesAndScrollViewsSettings() {
+  Window window;
+  const Node box = Add(window.model.Root(), Kind::kBox);
+  const Node scroll = Add(window.model.Root(), Kind::kScroll);
+  Expect(edit::SetPointer(*box, 1, app::KeepDrags::kEvery).has_value());
+  Expect(edit::SetFocusable(*box, true).has_value());
+  Expect(edit::SetTakesRing(*box, true).has_value());
+  Expect(edit::SetAxes(*scroll, app::ScrollAxes::kBoth).has_value());
+  Expect(edit::SetKeepsCenter(*scroll, true).has_value());
+  (void)window.Send();
+
+  bool box_set = false;
+  bool scroll_set = false;
+  for (const auto &message : window.model.Replay()) {
+    if (Is<app::SetBox>(message) &&
+        As<app::SetBox>(message).node == box->Id()) {
+      const auto &set = As<app::SetBox>(message);
+      box_set = set.pointer_buttons == 1 &&
+                set.keep_drags == app::KeepDrags::kEvery && set.focusable &&
+                set.takes_ring;
+    }
+    if (Is<app::SetScroll>(message)) {
+      const auto &set = As<app::SetScroll>(message);
+      scroll_set = set.axes == app::ScrollAxes::kBoth && set.keep_center;
+    }
+  }
+  Expect(box_set);
+  Expect(scroll_set);
+}
+
 void TestEachKindIsSetWithItsOwnMessage() {
   Window window;
   (void)window.Send();
@@ -942,6 +1027,44 @@ void TestAControlUnderAButtonIsRefused() {
   Expect(Refused(button->Adopt(*list), Error::kControlUnderButton));
   Expect(Refused(button->Adopt(*other), Error::kControlUnderButton));
   Expect(button->Adopt(*text).has_value());
+}
+
+// A box that takes presses of the left button.
+Node PointerBox() {
+  Node box = MakeNode(Kind::kBox);
+  Expect(edit::SetPointer(*box, 1, app::KeepDrags::kNewest).has_value());
+  return box;
+}
+
+// Covers: canvas-slider R11, R19
+void TestABoxThatTakesPressesIsRefusedUnderAButtonHoweverDeep() {
+  const Node button = MakeNode(Kind::kButton);
+  const Node child = PointerBox();
+  Expect(Refused(button->Adopt(*child), Error::kControlUnderButton));
+
+  // In a subtree that joins a button.
+  const Node holder = MakeNode(Kind::kBox);
+  const Node inner = PointerBox();
+  Expect(holder->Adopt(*inner).has_value());
+  Expect(Refused(button->Adopt(*holder), Error::kControlUnderButton));
+
+  // In a box that is already under one.
+  const Node plain = Add(*button, Kind::kBox);
+  const Node late = PointerBox();
+  Expect(Refused(plain->Adopt(*late), Error::kControlUnderButton));
+  Expect(plain->Children().empty());
+}
+
+// Covers: canvas-slider R11
+void TestABoxUnderAButtonIsMadeToTakeNoPresses() {
+  const Node button = MakeNode(Kind::kButton);
+  const Node holder = Add(*button, Kind::kBox);
+  const Node box = Add(*holder, Kind::kBox);
+  Expect(Refused(edit::SetPointer(*box, 1, app::KeepDrags::kNewest),
+                 Error::kControlUnderButton));
+  Expect(box->Props().pointer_buttons == 0);
+  // Taking none breaks no rule.
+  Expect(edit::SetPointer(*box, 0, app::KeepDrags::kNewest).has_value());
 }
 
 void TestAScrollHoldsOneChild() {
@@ -2138,6 +2261,10 @@ int main() {
   TestANewNodeIsAddedThenSetWithTheNextId();
   TestAParentIsAnnouncedBeforeItsChildren();
   TestOnlyAChangedNodeIsSetAgain();
+  TestABoxThatTakesPressesIsSetSo();
+  TestABoxMadeAControlIsSetSo();
+  TestAScrollViewsAxesAndCenterKeepingAreSetSo();
+  TestAReplayCarriesTheBoxesAndScrollViewsSettings();
   TestEachKindIsSetWithItsOwnMessage();
   TestATextAreaIsAddedSetAndItsTextSentOnce();
   TestASetWhileOneIsOutstandingWaitsForTheAnswer();
@@ -2178,6 +2305,8 @@ int main() {
   TestATreeOutsideAWindowTakesChildrenAndEditsToo();
   TestAChildUnderAParentThatHoldsNothingIsRefused();
   TestAControlUnderAButtonIsRefused();
+  TestABoxThatTakesPressesIsRefusedUnderAButtonHoweverDeep();
+  TestABoxUnderAButtonIsMadeToTakeNoPresses();
   TestAScrollHoldsOneChild();
   TestAListRowMustBeBelowTheRowsAndNotHeld();
   TestARowCountBelowAHeldRowIsRefused();

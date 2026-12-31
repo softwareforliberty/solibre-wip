@@ -136,6 +136,21 @@ struct Properties {
   /// Whether the app has set the node's label itself, so that a change of the
   /// node's text no longer sets it.
   bool custom_label = false;
+  /// The buttons whose presses on a box the worker reports, a bit each, and
+  /// which of its drags it keeps while the app can't take messages
+  /// (canvas-slider R5, R10).
+  std::uint8_t pointer_buttons = 0;
+  display::protocol::app::KeepDrags keep_drags =
+      display::protocol::app::KeepDrags::kNewest;
+  /// Whether a box is a control, one that takes focus, and whether it draws
+  /// the focus ring of the control it is in (canvas-slider R17).
+  bool focusable = false;
+  bool takes_ring = false;
+  /// Which ways a scroll view scrolls, and whether it keeps the point at its
+  /// center when its content's size changes (canvas-slider R20, R23).
+  display::protocol::app::ScrollAxes axes =
+      display::protocol::app::ScrollAxes::kVertical;
+  bool keep_center = false;
   /// A surface's sealed pixels, kept for a replay (R54).
   std::shared_ptr<const SealedPixels> pixels;
   /// A surface's width in pixels.
@@ -227,6 +242,15 @@ class NodeState {
       }
     }
     return true;
+  }
+  /// Whether the node is a button, or is in one at any depth.
+  [[nodiscard]] bool InButton() const {
+    for (const NodeState *node = this; node != nullptr; node = node->Parent()) {
+      if (node->kind_ == display::scene::Kind::kButton) {
+        return true;
+      }
+    }
+    return false;
   }
   /// Whether the node, or a box it is in, is hidden (R70).
   [[nodiscard]] bool InHiddenBox() const {

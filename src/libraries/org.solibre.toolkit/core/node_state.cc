@@ -257,6 +257,16 @@ Result NodeState::CheckPlacement(const NodeState &child,
       !holds) {
     return holds;
   }
+  // A box that takes presses is under no button, however deep.
+  const bool presses_under_button =
+      InButton() &&
+      std::ranges::any_of(child.Subtree(), [](const NodeState *node) {
+        return node->props_.pointer_buttons != 0;
+      });
+  if (const auto box = Mapped(scene::CheckPointerBox(presses_under_button));
+      !box) {
+    return box;
+  }
   const bool before_is_child =
       placement.before != nullptr &&
       std::ranges::find(children_, placement.before) != children_.end();

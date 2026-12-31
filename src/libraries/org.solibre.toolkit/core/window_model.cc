@@ -855,6 +855,10 @@ void DescribeInput(std::uint32_t window, const NodeState &node,
       TakeFlex(set, p);
       set.hidden = p.hidden;
       set.report_size = p.report_size;
+      set.pointer_buttons = p.pointer_buttons;
+      set.keep_drags = p.keep_drags;
+      set.focusable = p.focusable;
+      set.takes_ring = p.takes_ring;
       set.focus_stop = p.focus_stop != nullptr
                            ? static_cast<std::int32_t>(p.focus_stop->Id())
                            : -1;
@@ -914,6 +918,8 @@ void WindowModel::DescribeKind(const NodeState &node,
     case scene::Kind::kScroll: {
       auto set = SetOf<app::SetScroll>(id_, node);
       set.container = p.container;
+      set.axes = p.axes;
+      set.keep_center = p.keep_center;
       out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }

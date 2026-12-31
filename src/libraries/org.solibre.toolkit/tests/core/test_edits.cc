@@ -28,6 +28,7 @@ using solibre::toolkit::detail::edit::ReplaceChild;
 using solibre::toolkit::detail::edit::SetAreaText;
 using solibre::toolkit::detail::edit::SetDivider;
 using solibre::toolkit::detail::edit::SetFocusStop;
+using solibre::toolkit::detail::edit::SetGrowShare;
 using solibre::toolkit::detail::edit::SetReportSize;
 using solibre::toolkit::testing::FakeTextMemory;
 
@@ -152,6 +153,13 @@ void TestABoxReportsItsSizeOnlyWhenAskedTo() {
   Expect(box.Props().report_size);
 }
 
+// Covers: canvas-slider R15
+void TestAWidgetsShareOfItsRoomGoesPastTheAppsLimit() {
+  NodeState box(Kind::kBox, Properties{}, nullptr);
+  Expect(SetGrowShare(box, 65535).has_value());
+  Expect(box.Props().item.grow == 65535);
+}
+
 // Covers: toolkit-showcase R4
 void TestABoxKeepsTheControlInsideItThatIsItsTabStop() {
   NodeState box(Kind::kBox, Properties{}, nullptr);
@@ -194,6 +202,7 @@ void TestTextSetInANodeThatIsNotATextAreaIsOutOfRange() {
 }  // namespace
 
 int main() {
+  TestAWidgetsShareOfItsRoomGoesPastTheAppsLimit();
   TestTextSetInANodeThatIsNotATextAreaIsOutOfRange();
   TestAChildWithNoPredecessorIsAdopted();
   TestAChildTakesThePlaceOfThePredecessorWhichLeaves();
