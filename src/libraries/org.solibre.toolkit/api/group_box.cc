@@ -9,9 +9,11 @@
 #include <string>
 #include <utility>
 
+#include <solibre/toolkit/box.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
@@ -27,6 +29,10 @@ namespace solibre::toolkit {
 
 namespace {
 
+// The space below the title, and inside the box's border.
+constexpr int kTitleGap = 8;
+constexpr int kBoxPadding = 12;
+
 // Whether `title` is a title, or there is none.
 bool TitleOk(const std::optional<std::string> &title) {
   return !title || detail::RowTitleOk(*title);
@@ -41,9 +47,21 @@ GroupBox::GroupBox()
       title_label_(std::make_unique<Label>("")),
       slot_(std::make_unique<detail::ContentSlot>()) {
   NameClass("GroupBox");
+  Ignore(detail::edit::SetGap(Node().State(), Metric::Units(kTitleGap)));
+  Ignore(detail::edit::SetAlign(Node().State(), Align::kStretch));
   Ignore(detail::Parts::Join(*this, *title_row_));
   Ignore(detail::Parts::Join(*title_row_, *title_label_));
-  Ignore(detail::Parts::Join(*this, slot_->Box()));
+  Ignore(title_label_->SetMaxLines(1));
+  Ignore(title_label_->SetOverflow(Overflow::kEllipsis));
+  Box &frame = slot_->Box();
+  // A column, so that the content takes the box's width.
+  Ignore(detail::Parts::Style(frame, detail::BoxLook(detail::Axis::kColumn)));
+  Ignore(frame.SetAlign(Align::kStretch));
+  Ignore(frame.SetGrow(1));
+  Ignore(frame.SetPadding(Metric::Units(kBoxPadding)));
+  Ignore(frame.SetBorder("card.border", 1));
+  Ignore(frame.SetRadius(Metric::Role("card.radius")));
+  Ignore(detail::Parts::Join(*this, frame));
 }
 
 GroupBox::~GroupBox() { LeaveParent(); }
