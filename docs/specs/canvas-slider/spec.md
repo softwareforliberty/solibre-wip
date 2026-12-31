@@ -79,8 +79,8 @@ glossary's.
   and is as large as its content unless given a size. It draws nothing of
   its own. Its accessibility role is `group`, as a box's.
 - **R5:** A press of the left, right or middle button on an enabled pointer
-  area, or on anything in it that isn't a control, calls `OnPointer` with
-  `kPress`. Each move while that button is held gives `kDrag`, and its
+  area, or on anything in it that isn't a control or a linked label, calls
+  `OnPointer` with `kPress` when no other button is held (R8). Each move while that button is held gives `kDrag`, and its
   release gives `kRelease`. Moves with no button held give nothing. With one
   area inside another, only the innermost under the press hears it; when that
   one is disabled, none does.
@@ -98,7 +98,9 @@ glossary's.
   button is released. Places outside the area are given as they are, so they
   can be negative or past its size, each axis held within ±1,048,576 units.
 - **R8:** One button at a time: while a press on an area holds, presses and
-  releases of other buttons give nothing.
+  releases of other buttons give nothing. A press on an area begins only when
+  no other button is held in its window, wherever that one was pressed, so
+  after a `kCancel` none begins until every button is up.
 - **R9:** Every `kPress` the app gets is followed by exactly one `kRelease` or
   `kCancel`. `kCancel`, at the last place given, comes when the press ends
   without a release: the area is disabled, hidden or taken out of its window,
@@ -112,8 +114,8 @@ glossary's.
   window that has closed are dropped.
 - **R11:** A pointer area takes no keyboard focus, and a press on it moves
   none. A press in a scroll bar's band goes to the bar (toolkit-demo R73). A
-  control inside an area takes its own presses, of any button, and the area
-  hears nothing of them. A disabled area reports nothing. An area under a
+  control inside an area takes its own presses, of any button, and so does a
+  linked label (toolkit-polish R17); the area hears nothing of them. A disabled area reports nothing. An area under a
   button is refused with `kControlUnderButton`.
 
 ### Slider
@@ -476,3 +478,4 @@ None.
 | 2026-12-31 | R21 | An indicator stops short of the corner square, as a bar does | The spec gave the corner for bars alone; the thumb must not jump when the bar takes over |
 | 2026-12-31 | R23 | Keeping the center also ends a held page, follows a view resized in the same commit, and counts a window resize that comes with a commit | The spec left these cases open |
 | 2026-12-31 | R9 | A press also ends in `kCancel` when the display's core restarts | rebuild-1 bug-reviewer 2: the release never arrives, so the press stayed open and the window took no further one |
+| 2026-12-31 | R5, R8, R11 | Says that a press begins only when no other button is held, and that a linked label takes its own presses | rebuild-1 spec-reviewer 2: the code, and tests of it, already do both |

@@ -174,6 +174,18 @@ class Fixture {
     Add(set);
   }
 
+  // A text under `parent` at (0, 25), 15 by 8, linked to `control`.
+  void SetLabelIn(std::uint32_t node, std::uint32_t parent,
+                  std::int32_t control) {
+    Add(Added(node, app::NodeKind::kText, parent));
+    added_.insert(node);
+    auto set = Placed<app::SetText>(node, 0, 25, 15, 8);
+    set.text = "Name";
+    set.label_for = control;
+    set.item.enabled = true;
+    Add(set);
+  }
+
   // A box under `parent` that reports the presses of `buttons`.
   void SetPointerBox(std::uint32_t node, std::uint32_t parent, int x, int y,
                      int w, int h, std::uint8_t buttons = 7,
@@ -1112,6 +1124,22 @@ void TestAControlInABoxTakesItsOwnPressesOfAnyButton() {
   (void)Release(interaction, frame, 85, 25, worker::Button::kRight);
   const Effects down = Press(interaction, frame, 85, 25);
   Expect(down.box_pointers.empty() && down.events.size() == 1);
+}
+
+// Covers: canvas-slider R5, R11: a linked label in a box takes its own presses
+// of any button, as a control does.
+void TestALinkedLabelInABoxTakesItsOwnPressesOfAnyButton() {
+  Fixture fixture;
+  SetAreas(fixture);
+  fixture.SetLabelIn(43, 40, 13);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  for (const worker::Button button :
+       {worker::Button::kLeft, worker::Button::kRight,
+        worker::Button::kMiddle}) {
+    Expect(Press(interaction, frame, 65, 28, button).box_pointers.empty());
+    Expect(Release(interaction, frame, 65, 28, button).box_pointers.empty());
+  }
 }
 
 // Covers: canvas-slider R8: while a press on a box holds, presses and
@@ -3193,6 +3221,7 @@ int main() {
   TestAControlInABoxTakesItsOwnPressesOfAnyButton();
   TestWhileABoxIsPressedOtherButtonsGiveNothing();
   TestAPressOnABoxWhileAnotherButtonIsHeldGivesNothing();
+  TestALinkedLabelInABoxTakesItsOwnPressesOfAnyButton();
   TestAPressInAScrollBarsBandIsNotABoxes();
   TestAPressThatLosesItsBoxIsCancelledOnce();
   TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne();
