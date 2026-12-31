@@ -1,3 +1,4 @@
+// `Slider`: the boxes that draw it, and the input its model reads.
 #include <solibre/toolkit/slider.h>
 
 #include <array>
@@ -74,23 +75,24 @@ Slider::Slider(const detail::SliderModel &model, Orientation orientation)
   join(*this, *track_line_);
   join(*this, *knob_line_);
   // A column runs from the top, where a vertical slider's maximum is.
-  const bool down = axis == detail::Axis::kColumn;
-  join(*track_line_, down ? *unfilled_ : *filled_);
-  join(*track_line_, down ? *filled_ : *unfilled_);
-  join(*knob_line_, down ? *space_above_ : *space_below_);
+  const bool vertical = axis == detail::Axis::kColumn;
+  join(*track_line_, vertical ? *unfilled_ : *filled_);
+  join(*track_line_, vertical ? *filled_ : *unfilled_);
+  join(*knob_line_, vertical ? *space_above_ : *space_below_);
   join(*knob_line_, *knob_);
-  join(*knob_line_, down ? *space_below_ : *space_above_);
+  join(*knob_line_, vertical ? *space_below_ : *space_above_);
   [[maybe_unused]] const auto shown = Show(*model_);
-  Node().OnPointer(
-      [this, down](const detail::PointerInput &input) { Point(input, down); });
-  Node().OnBoxKey([this](const Key &key) { return Press(key); });
+  Node().OnPointer([this, vertical](const detail::PointerInput &input) {
+    Point(input, vertical);
+  });
+  Node().OnBoxKey([this](const Key &key) { return TakeKey(key); });
 }
 
-void Slider::Point(const detail::PointerInput &input, bool down) {
-  const double place = down ? input.y : input.x;
-  const double length = down ? input.height : input.width;
+void Slider::Point(const detail::PointerInput &input, bool vertical) {
+  const double place = vertical ? input.y : input.x;
+  const double length = vertical ? input.height : input.width;
   const double off_center =
-      down ? input.x - (input.width / 2) : input.y - (input.height / 2);
+      vertical ? input.x - (input.width / 2) : input.y - (input.height / 2);
   bool changed = false;
   switch (input.kind) {
     case detail::BoxPointerKind::kPress:
@@ -111,7 +113,7 @@ void Slider::Point(const detail::PointerInput &input, bool down) {
   }
 }
 
-bool Slider::Press(const Key &key) {
+bool Slider::TakeKey(const Key &key) {
   if (!key.modifiers.IsNone()) {
     return false;
   }

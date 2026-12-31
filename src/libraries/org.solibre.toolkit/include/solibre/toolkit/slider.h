@@ -77,10 +77,10 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   // Takes `model` as the slider's, once its value is sent.
   [[nodiscard]] std::expected<void, Error> Keep(
       const detail::SliderModel &model);
-  // What the worker says of a press on the slider, `down` for a vertical one.
-  void Point(const detail::PointerInput &input, bool down);
+  // What the worker says of a press on the slider.
+  void Point(const detail::PointerInput &input, bool vertical);
   // A key pressed while the slider has the focus: whether it takes it.
-  [[nodiscard]] bool Press(const Key &key);
+  [[nodiscard]] bool TakeKey(const Key &key);
   // Sends a value the user changed, then tells the app, which may destroy the
   // slider.
   void Changed();

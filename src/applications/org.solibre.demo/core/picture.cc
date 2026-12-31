@@ -1,3 +1,4 @@
+// The pixels of the picture's pieces, and the strokes that draw on them.
 #include "picture.h"
 
 #include <bitset>
@@ -11,9 +12,10 @@
 
 namespace solibre::demo {
 
-Picture::Picture()
-    : pieces_(kPieces, std::vector<std::uint32_t>(
-                           std::size_t{kPieceWidth} * kPieceHeight, kWhite)) {}
+Picture::Picture() {
+  pieces_.fill(std::vector<std::uint32_t>(
+      std::size_t{kPieceWidth} * kPieceHeight, kWhite));
+}
 
 PicturePixel Picture::PixelAt(double x, double y, int zoom) {
   return {.x = static_cast<int>(std::floor(x / zoom)),
@@ -65,12 +67,12 @@ std::optional<std::size_t> Picture::Draw(PicturePixel pixel) {
       (y / kPieceHeight * std::size_t{kColumns}) + (x / kPieceWidth);
   const std::size_t at =
       (y % kPieceHeight * std::size_t{kPieceWidth}) + (x % kPieceWidth);
-  pieces_[piece][at] = kBlack;
+  pieces_.at(piece).at(at) = kBlack;
   return piece;
 }
 
 std::span<const std::uint32_t> Picture::Piece(std::size_t index) const {
-  return pieces_[index];
+  return pieces_.at(index);
 }
 
 }  // namespace solibre::demo

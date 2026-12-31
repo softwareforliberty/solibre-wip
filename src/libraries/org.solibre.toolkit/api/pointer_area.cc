@@ -1,3 +1,5 @@
+// `PointerArea`: a box that gives the app the presses, drags and releases on
+// it.
 #include <solibre/toolkit/pointer_area.h>
 
 #include <chrono>

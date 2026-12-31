@@ -60,9 +60,6 @@ inline constexpr std::uint32_t kBytesPerPixel = 4;
 /// A surface's side, in pixels.
 inline constexpr std::uint32_t kMaxSurfaceSide = 2048;
 
-/// An item's position, size, minimum or maximum in units, from 0, which the
-/// schema's item fields agree with.
-inline constexpr int kMaxLengthUnits = 32768;
 /// An offset in units: from the negative of this to this (Scene nodes).
 inline constexpr double kMaxOffsetUnits = 8192.0;
 /// An offset as a share of the parent's box: from the negative of this to this.

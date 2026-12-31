@@ -4,7 +4,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <optional>
+#include <ranges>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -312,22 +314,16 @@ void AppOutbox::KeepEveryDrag(const app::FromWorker &message,
   if (std::cmp_greater_equal(kept, kMaxKeptDrags)) {
     // R10: the newest kept of this press makes way, at the queue's end so
     // that nothing goes ahead of what came before it.
-    auto newest = queue_.end();
-    for (auto entry = queue_.end(); entry != queue_.begin();) {
-      --entry;
-      const app::BoxPointer *box = BoxPointerOf(entry->message);
-      if (box == nullptr || box->window != window) {
-        continue;
-      }
-      if (entry->kind == Entry::Kind::kEveryDrag) {
-        newest = entry;
-      }
-      break;
-    }
-    if (newest == queue_.end()) {
+    auto backwards = std::views::reverse(queue_);
+    const auto newest =
+        std::ranges::find_if(backwards, [window](const Entry &entry) {
+          const app::BoxPointer *box = BoxPointerOf(entry.message);
+          return box != nullptr && box->window == window;
+        });
+    if (newest == backwards.end() || newest->kind != Entry::Kind::kEveryDrag) {
       return;
     }
-    queue_.erase(newest);
+    queue_.erase(std::prev(newest.base()));
   }
   queue_.push_back(
       {.kind = Entry::Kind::kEveryDrag, .message = CopyOf(message)});

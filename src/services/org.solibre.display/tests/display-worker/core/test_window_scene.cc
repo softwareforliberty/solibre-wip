@@ -1255,7 +1255,7 @@ void TestThePointerOnOneBarOfATwoWayViewShowsOnlyThatBar() {
 }
 
 // Covers: canvas-slider R21: each thumb moves to its own hover color.
-void TestTheThumbAcrossHasItsOwnHoverColour() {
+void TestTheThumbAcrossHasItsOwnHoverColor() {
   using Kind = solibre::display::protocol::worker::PointerKind;
   using Role = solibre::display::ColourRole;
   Rig rig;
@@ -3442,7 +3442,7 @@ int main() {
   TestShiftWheelWithNoTwoWayViewScrollsDown();
   TestShiftLeavesAFingerAndAWheelAcrossAsTheyAre();
   TestThePointerOnOneBarOfATwoWayViewShowsOnlyThatBar();
-  TestTheThumbAcrossHasItsOwnHoverColour();
+  TestTheThumbAcrossHasItsOwnHoverColor();
   TestDraggingTheThumbAlongTheBottomScrollsAcross();
   TestAPressInTheCornerScrollsNothing();
   TestAScrollToANodeInATwoWayViewBringsItsCornerToTheViews();

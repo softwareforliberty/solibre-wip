@@ -15,6 +15,7 @@
 
 namespace solibre::display {
 
+/// The press a window holds on a box, from its button down to its button up.
 class BoxPress {
  public:
   explicit BoxPress(std::uint32_t window) : window_(window) {}

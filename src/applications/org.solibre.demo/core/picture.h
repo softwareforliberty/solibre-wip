@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DEMO_CORE_PICTURE_H_
 #define SOLIBRE_DEMO_CORE_PICTURE_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -52,7 +53,7 @@ class Picture {
   /// Draws `pixel` black and gives its piece, or nothing outside the picture.
   std::optional<std::size_t> Draw(PicturePixel pixel);
 
-  std::vector<std::vector<std::uint32_t>> pieces_;
+  std::array<std::vector<std::uint32_t>, kPieces> pieces_;
 };
 
 }  // namespace solibre::demo

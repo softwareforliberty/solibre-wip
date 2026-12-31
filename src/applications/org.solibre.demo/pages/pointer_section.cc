@@ -1,9 +1,11 @@
+// The Pointer area section: the picture, its zoom, and what its area hears.
 #include "pages/pointer_section.h"
 
 // jscpd:ignore-start (each file names the headers it uses)
 #include <array>
 #include <cstddef>
 #include <expected>
+#include <format>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -62,9 +64,9 @@ std::string_view ButtonName(toolkit::PointerButton button) {
 
 // What the caption says of a `button` at `place`.
 std::string Heard(toolkit::PointerButton button, PicturePixel place) {
-  std::string said(ButtonName(button));
-  said += " at " + std::to_string(place.x) + ", " + std::to_string(place.y);
-  return DemoState::Caption("Pointer", said);
+  return DemoState::Caption(
+      "Pointer",
+      std::format("{} at {}, {}", ButtonName(button), place.x, place.y));
 }
 
 // The picture and the widgets that show it, which the area's handler shares.

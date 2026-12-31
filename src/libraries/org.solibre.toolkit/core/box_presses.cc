@@ -78,7 +78,8 @@ void BoxPresses::Lose(std::uint32_t window, std::uint32_t node) {
 void BoxPresses::EndLost(const Find &find) {
   const auto lost = [&find](const auto &entry) {
     const auto &[window, press] = entry;
-    return press.lost ||
+    // A destroyed box's press is dropped too, so none outlives its window.
+    return press.lost || press.events.expired() ||
            Hearing(find(window, press.node)) != press.events.lock();
   };
   // Looked for anew each time: a cancel's handler may lose another press.
@@ -96,11 +97,11 @@ void BoxPresses::EndAll() {
 
 void BoxPresses::End(Presses::iterator press) {
   // Taken out first, as the handler may destroy the box or its window.
-  Press ended = press->second;
-  pressed_.erase(press);
-  if (const std::shared_ptr<NodeEvents> events = ended.events.lock()) {
-    ended.last.kind = app::BoxPointerKind::kCancel;
-    events->Pointer(ended.last);
+  const auto ended = pressed_.extract(press);
+  Press &was = ended.mapped();
+  if (const std::shared_ptr<NodeEvents> events = was.events.lock()) {
+    was.last.kind = app::BoxPointerKind::kCancel;
+    events->Pointer(was.last);
   }
 }
 

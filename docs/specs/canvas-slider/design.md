@@ -92,7 +92,7 @@ list of controls; its logic is no example for new state.
 
 - **Job:** limits and tree rules the toolkit and worker share.
   **Depends on:** nothing new.
-- **Interface:** `kMaxLengthUnits` (32,768); the role `slider`;
+- **Interface:** the role `slider`;
   `CheckPointerBox(under_button, pointer_buttons, focusable)`, which breaks
   `kControlUnderButton`. The worker calls it at `set-box`; the toolkit when a
   subtree joins, looking at every ancestor (R11, R19).
@@ -433,3 +433,4 @@ as the worker's and toolkit's do today.
 | 2026-12-31 | Traceability | R25's row lets the scaling loop be made faster, drawing the same pixels | It called the renderer unchanged, while Q2 may need the loop faster |
 | 2026-12-31 | Worker input | A new core channel ends the box press and forgets the held buttons | R9: the release never arrives after a core restart |
 | 2026-12-31 | Scene rules; Toolkit node state | `CheckPointerBox` decides from the buttons and the focus, for both sides; the three edits only tests used are gone, and `Button::Place` is named no more | rebuild-1: the toolkit and worker barred different boxes from a button; `Button::Place` needs no check of its own |
+| 2026-12-31 | Scene rules | `kMaxLengthUnits` is gone | rebuild-1 architecture-reviewer 5: only a test read it; the schema's bounds are the limit |

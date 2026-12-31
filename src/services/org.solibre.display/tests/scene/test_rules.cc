@@ -404,11 +404,6 @@ void TestTheNewLimitsAreTheSpecs() {
   Expect(scene::kMaxUndoLimit == 1000);
 }
 
-// Covers: canvas-slider R24: a length of an item is up to 32,768 units.
-void TestAnItemsLengthIsUpTo32768Units() {
-  Expect(scene::kMaxLengthUnits == 32768);
-}
-
 // Covers: canvas-slider R11, R19: a box that reports its pointer, or takes the
 // focus, is never under a button.
 void TestAPointerBoxUnderAButtonIsRefused() {
@@ -554,7 +549,6 @@ int main() {
   TestOnlyAMenuWindowCarriesItems();
   TestATabTitleIs1To32BytesOfDisplayText();
   TestTheNewLimitsAreTheSpecs();
-  TestAnItemsLengthIsUpTo32768Units();
   TestAPointerBoxUnderAButtonIsRefused();
   TestASurfaceKeepsOnlyPixelsItHoldsOfTheSameSize();
   TestATooltipIsEmptyOr1To255BytesOfDisplayText();

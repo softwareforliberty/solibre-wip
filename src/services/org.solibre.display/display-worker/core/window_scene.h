@@ -275,8 +275,14 @@ class WindowScene {
   template <typename Self, typename Visit>
   static void VisitScrollers(Self &self, const Visit &visit);
 
-  /// The scrollers of node `id`: across first, null where the node scrolls
-  /// only down, and down, null where it doesn't scroll.
+  /// A node's scrollers: `across` is null where it scrolls only down, and
+  /// `down` where it doesn't scroll.
+  template <typename Found>
+  struct Scrollers {
+    Found across;
+    Found down;
+  };
+  /// The scrollers of node `id`.
   template <typename Self>
   static auto ScrollersOf(Self &self, NodeId id);
 

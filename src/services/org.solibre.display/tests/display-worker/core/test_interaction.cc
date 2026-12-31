@@ -1038,12 +1038,22 @@ void TestAFocusThatStaysDoesNotAskToRevealAnything() {
 
 // ----- Boxes that report presses (canvas-slider R5 to R8).
 
-Effects Press(Interaction &interaction, const ResolvedFrame &frame, int x,
-              int y, worker::Button button = worker::Button::kLeft);
-Effects Release(Interaction &interaction, const ResolvedFrame &frame, int x,
-                int y, worker::Button button = worker::Button::kLeft);
 Effects Move(Interaction &interaction, const ResolvedFrame &frame, int x,
-             int y);
+             int y) {
+  return interaction.OnPointer(At(worker::PointerKind::kMotion, x, y), frame);
+}
+
+Effects Press(Interaction &interaction, const ResolvedFrame &frame, int x,
+              int y, worker::Button button = worker::Button::kLeft) {
+  return interaction.OnPointer(At(worker::PointerKind::kPress, x, y, button),
+                               frame);
+}
+
+Effects Release(Interaction &interaction, const ResolvedFrame &frame, int x,
+                int y, worker::Button button = worker::Button::kLeft) {
+  return interaction.OnPointer(At(worker::PointerKind::kRelease, x, y, button),
+                               frame);
+}
 
 using BoxKind = app::BoxPointerKind;
 using Sent = std::vector<std::pair<std::uint32_t, BoxKind>>;
@@ -1235,23 +1245,6 @@ Bars Kinds(const Effects &effects) {
     kinds.push_back(call.kind);
   }
   return kinds;
-}
-
-Effects Move(Interaction &interaction, const ResolvedFrame &frame, int x,
-             int y) {
-  return interaction.OnPointer(At(worker::PointerKind::kMotion, x, y), frame);
-}
-
-Effects Press(Interaction &interaction, const ResolvedFrame &frame, int x,
-              int y, worker::Button button) {
-  return interaction.OnPointer(At(worker::PointerKind::kPress, x, y, button),
-                               frame);
-}
-
-Effects Release(Interaction &interaction, const ResolvedFrame &frame, int x,
-                int y, worker::Button button) {
-  return interaction.OnPointer(At(worker::PointerKind::kRelease, x, y, button),
-                               frame);
 }
 
 // Covers: canvas-slider R9: a box disabled or left without the button held

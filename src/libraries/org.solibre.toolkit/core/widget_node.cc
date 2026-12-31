@@ -15,6 +15,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
+#include "drawing/geometry.h"
 #include "edits.h"
 #include "events.h"
 #include "grid_editor.h"
@@ -196,8 +197,8 @@ void WidgetNode::Pointer(const display::protocol::app::BoxPointer &pointer) {
   if (!on_pointer_) {
     return;
   }
-  // The wire's places and sizes are in 1/256 units.
-  constexpr double kPerUnit = 256;
+  // The wire's places and sizes are in points.
+  constexpr double kPerUnit = display::kPointsPerUnit;
   const auto handler = on_pointer_;
   handler({.kind = pointer.kind,
            .button = pointer.button,

@@ -1432,7 +1432,7 @@ void TestATwoWayViewsIndicatorsStopShortOfTheCornerSquare() {
 }
 
 // Covers: canvas-slider R21: hovering one axis's thumb lights only that one.
-void TestOnlyTheHoveredAxissThumbHasTheHoverColour() {
+void TestOnlyTheHoveredAxissThumbHasTheHoverColor() {
   Scene scene;
   AddTwoWayView(scene, 300, 400);
   scene.Scrolls(BothShown(1, 0, true));
@@ -2325,7 +2325,7 @@ int main() {
   TestATwoWayViewsBarsStopShortOfTheCornerSquare();
   TestAnAxisThatFitsHasNoBarAndLeavesNoCorner();
   TestATwoWayViewsIndicatorsStopShortOfTheCornerSquare();
-  TestOnlyTheHoveredAxissThumbHasTheHoverColour();
+  TestOnlyTheHoveredAxissThumbHasTheHoverColor();
   TestAScrollShowsItsContentFromTheTopWhenNoOffsetIsGiven();
   TestNestedScrollsAddTheirOffsets();
   TestAListsRowsAndPlaceholdersFollowItsOffset();

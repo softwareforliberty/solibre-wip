@@ -16,6 +16,7 @@ namespace solibre::toolkit::detail {
 class NodeEvents;
 class NodeState;
 
+/// Each window's press on a box, as the app's side of it knows it.
 class BoxPresses {
  public:
   /// The box a window's node id names now, or null when the toolkit has none

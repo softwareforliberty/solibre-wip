@@ -1,3 +1,5 @@
+// Which button of a box's press is down, and the message each of its events
+// gives the app.
 #include "box_press.h"
 
 #include <algorithm>

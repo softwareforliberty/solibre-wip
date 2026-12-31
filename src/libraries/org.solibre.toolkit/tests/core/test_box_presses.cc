@@ -31,10 +31,6 @@ using solibre::toolkit::testing::MakeNode;
 
 // A box with events, and what the worker says of its presses.
 struct Box {
-  FakeNodeEvents events;
-  std::unique_ptr<NodeState> node = MakeNode(Kind::kBox, &events);
-  BoxPresses presses;
-
   // Gives the presses a `kind` of window 1's `node_id`, at `x`.
   void Send(app::BoxPointerKind kind, std::int32_t x = 0) {
     presses.Handle(
@@ -48,6 +44,10 @@ struct Box {
         node.get(),
         app::BoxPointer{.window = 2, .kind = app::BoxPointerKind::kPress});
   }
+
+  FakeNodeEvents events;
+  std::unique_ptr<NodeState> node = MakeNode(Kind::kBox, &events);
+  BoxPresses presses;
 };
 
 void TestAPressReachesTheBoxsEvents() {

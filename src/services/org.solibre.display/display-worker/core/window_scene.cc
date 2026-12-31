@@ -197,16 +197,17 @@ template <typename Self>
 auto WindowScene::ScrollersOf(Self &self, NodeId id) {
   using Found = decltype(&self.scrollers_.find(id)->second);
   if (const auto grid = self.grids_.find(id); grid != self.grids_.end()) {
-    return std::pair<Found, Found>{&grid->second.view.X(),
-                                   &grid->second.view.Y()};
+    return Scrollers<Found>{.across = &grid->second.view.X(),
+                            .down = &grid->second.view.Y()};
   }
   const auto down = self.scrollers_.find(id);
   if (down == self.scrollers_.end()) {
-    return std::pair<Found, Found>{nullptr, nullptr};
+    return Scrollers<Found>{.across = nullptr, .down = nullptr};
   }
   const auto across = self.across_.find(id);
-  return std::pair<Found, Found>{
-      across == self.across_.end() ? nullptr : &across->second, &down->second};
+  return Scrollers<Found>{
+      .across = across == self.across_.end() ? nullptr : &across->second,
+      .down = &down->second};
 }
 
 void WindowScene::ApplyEdits(const Effects &effects, std::int64_t now,
@@ -305,7 +306,7 @@ protocol::worker::Scroll WindowScene::ShiftedAcross(
                        event.dx == 0 &&
                        (event.modifiers & kShiftProtocolBit) != 0;
   if (shifted && std::ranges::any_of(HeldScrollTargets(), [this](NodeId id) {
-        return ScrollersOf(*this, id).first != nullptr;
+        return ScrollersOf(*this, id).across != nullptr;
       })) {
     event.dx = std::exchange(event.dy, 0);
   }
