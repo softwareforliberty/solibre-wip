@@ -1217,6 +1217,22 @@ void TestAScrollsContentIsMovedUpByItsOffsetAndItsBoxStays() {
             {.x = 10, .y = 10, .width = 100, .height = 50}));
 }
 
+// Covers: canvas-slider R20, R21: a two-way view's content is moved left by
+// its offset across as it is up by its offset down.
+void TestAViewsContentIsMovedByBothItsOffsets() {
+  Scene scene;
+  AddScroll(scene, 400);
+  scene.Scrolls([](std::uint32_t node) {
+    return node == 1 ? std::optional(solibre::display::ScrollShown{
+                           .x = {.offset = 4}, .y = {.offset = 280}})
+                     : std::nullopt;
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).box.x == 10);
+  Expect(Node(frame, 2).box.x == 6 && Node(frame, 2).box.y == -270);
+  Expect(Node(frame, 3).box.x == 6 && Node(frame, 3).box.y == 30);
+}
+
 void TestAScrollShowsItsContentFromTheTopWhenNoOffsetIsGiven() {
   Scene scene;
   AddScroll(scene, 400);
@@ -2206,6 +2222,7 @@ int main() {
   TestAListThatHoldsItsShownRowsHasNoPlaceholders();
   TestARowTheAppBuildsTakesItsPlaceholderAway();
   TestAScrollsContentIsMovedUpByItsOffsetAndItsBoxStays();
+  TestAViewsContentIsMovedByBothItsOffsets();
   TestAScrollShowsItsContentFromTheTopWhenNoOffsetIsGiven();
   TestNestedScrollsAddTheirOffsets();
   TestAListsRowsAndPlaceholdersFollowItsOffset();

@@ -1209,7 +1209,9 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(common.error());
   }
   (*target)->item = std::move(common->item);
-  (*target)->props = ScrollProps{std::move(common->container)};
+  (*target)->props = ScrollProps{.container = std::move(common->container),
+                                 .axes = m.axes,
+                                 .keep_center = m.keep_center};
   return {};
 }
 
@@ -2335,6 +2337,8 @@ struct LayoutKey {
   protocol::app::TextWrap wrap = protocol::app::TextWrap::kNone;
   std::uint16_t max_lines = 0;
   protocol::app::Overflow overflow = protocol::app::Overflow::kClip;
+  /// Which ways a scroll scrolls, which sets how wide its content is.
+  protocol::app::ScrollAxes axes = protocol::app::ScrollAxes::kVertical;
   friend bool operator==(const LayoutKey &, const LayoutKey &) = default;
 };
 
@@ -2359,6 +2363,8 @@ struct PaintKey {
   protocol::app::TextAlign align = protocol::app::TextAlign::kStart;
   SurfacePixels pixels;
   bool pixels_alpha = false;
+  /// Whether a scroll keeps its center when its content changes size.
+  bool keep_center = false;
   friend bool operator==(const PaintKey &, const PaintKey &) = default;
 };
 
@@ -2404,7 +2410,9 @@ void AddProps(Keys &keys, const ButtonProps &p) {
 }
 void AddProps(Keys &keys, const ScrollProps &p) {
   keys.layout.padding = p.container.padding;
+  keys.layout.axes = p.axes;
   keys.paint.container = p.container;
+  keys.paint.keep_center = p.keep_center;
 }
 void AddProps(Keys &keys, const ListProps &p) {
   keys.layout.padding = p.container.padding;

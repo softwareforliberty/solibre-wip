@@ -460,12 +460,12 @@ class Resolver {
     out.visible = Intersect(out.device, clip);
     out.text_clip = out.visible;
     out.child_opacity = out.opacity;
-    // A scroll's content is moved up by its offset, from the scroll's own
-    // top-left, which stays where it is.
-    out.child_base =
-        IsFrame(entry.id, node)
-            ? PointF{.x = out.box.x, .y = out.box.y - scroll.y.offset}
-            : PointF{.x = base.x + shift.x, .y = base.y + shift.y};
+    // A scroll's content is moved up and left by its offsets, from the
+    // scroll's own top-left, which stays where it is.
+    out.child_base = IsFrame(entry.id, node)
+                         ? PointF{.x = out.box.x - scroll.x.offset,
+                                  .y = out.box.y - scroll.y.offset}
+                         : PointF{.x = base.x + shift.x, .y = base.y + shift.y};
     out.child_clip = clip;
   }
 

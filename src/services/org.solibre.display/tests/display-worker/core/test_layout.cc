@@ -212,12 +212,14 @@ class Fixture {
     Add(set);
   }
 
-  void Scroll(std::uint32_t node, std::uint32_t parent, const Look &look) {
+  void Scroll(std::uint32_t node, std::uint32_t parent, const Look &look,
+              app::ScrollAxes axes = app::ScrollAxes::kVertical) {
     Node(node, parent, app::NodeKind::kScroll);
     Add(app::SetScroll{.window = 1,
                        .node = node,
                        .item = ItemOf(look),
-                       .container = ContainerOf(look)});
+                       .container = ContainerOf(look),
+                       .axes = axes});
   }
 
   void List(std::uint32_t node, std::uint32_t parent, std::uint32_t rows,
@@ -946,6 +948,53 @@ void TestAListsRowsAreAtItsWidthAndRowHeight() {
   Expect(Is(layout, 3, {.x = 4, .y = 64, .width = 92, .height = 20}));
 }
 
+// A two-way view of 100 by 50 with 5 of padding, at node 1, holding `child`.
+void TwoWayView(Fixture &fixture, const Look &child) {
+  Look view = Fixed(100, 50);
+  view.padding = "5";
+  fixture.Scroll(1, 0, view, app::ScrollAxes::kBoth);
+  fixture.Region(2, 1, child);
+}
+
+// Covers: canvas-slider R20: a two-way view's content is laid out at its own
+// width and height.
+void TestATwoWayViewsContentIsAtItsOwnSize() {
+  Fixture fixture;
+  TwoWayView(fixture, Fixed(300, 80));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 2, {.x = 5, .y = 5, .width = 300, .height = 80}));
+  Expect(layout.ContentWidth(1) == std::optional<double>(310));
+  Expect(layout.ContentHeight(1) == std::optional<double>(90));
+}
+
+// Covers: canvas-slider R20: a two-way view's content is at least as large as
+// the view on each axis, so an app can center a smaller picture in it.
+void TestATwoWayViewsSmallContentFillsTheView() {
+  Fixture fixture;
+  TwoWayView(fixture, Fixed(10, 10));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 2, {.x = 5, .y = 5, .width = 90, .height = 40}));
+  Expect(layout.ContentWidth(1) == std::optional<double>(100));
+  Expect(layout.ContentHeight(1) == std::optional<double>(50));
+}
+
+// Covers: canvas-slider R20: a two-way view with nothing in it has the view's
+// size, and no other node has a content width.
+void TestOnlyATwoWayViewHasAContentWidth() {
+  Fixture fixture;
+  Look padded = Fixed(100, 50);
+  padded.padding = "6";
+  fixture.Scroll(1, 0, padded, app::ScrollAxes::kBoth);
+  fixture.Scroll(2, 0, padded);
+  fixture.List(3, 0, 10, 20, padded);
+  const Layout layout = fixture.Laid();
+  Expect(layout.ContentWidth(1) == std::optional<double>(100));
+  Expect(layout.ContentHeight(1) == std::optional<double>(50));
+  Expect(!layout.ContentWidth(2).has_value());
+  Expect(!layout.ContentWidth(3).has_value());
+  Expect(!layout.ContentWidth(99).has_value());
+}
+
 // Covers: toolkit-demo R38: a scroll's content is as tall as its child and
 // its padding, a list's as its rows and its padding.
 void TestAScrollOrListHasAContentHeightThatTheOffsetIsHeldWithin() {
@@ -1196,6 +1245,9 @@ int main() {
   TestAWrappedTextIsLaidOutInDevicePixelsAndSizedInUnits();
   TestAScrollsContentIsAtItsWidthAndItsContentsHeight();
   TestAListsRowsAreAtItsWidthAndRowHeight();
+  TestATwoWayViewsContentIsAtItsOwnSize();
+  TestATwoWayViewsSmallContentFillsTheView();
+  TestOnlyATwoWayViewHasAContentWidth();
   TestAScrollOrListHasAContentHeightThatTheOffsetIsHeldWithin();
   TestAScrollWithNoContentHasItsPaddingAndAListWithNoRowsBuiltAllItsRows();
   TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding();

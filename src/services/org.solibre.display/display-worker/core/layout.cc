@@ -366,11 +366,16 @@ class Placer {
                          .parent = id == 0 ? index : parent,
                          .box = box,
                          .basis = basis,
-                         .content = std::nullopt});
+                         .content = std::nullopt,
+                         .content_width = std::nullopt});
     index_->emplace(id, index);
     const Node &node = *tree_->Find(id);
     if (node.kind == NodeKind::kScroll || node.kind == NodeKind::kList) {
       entries_->at(index).content = ContentOf(node);
+    }
+    if (TwoWay(node)) {
+      entries_->at(index).content = std::max(box.height, ContentOf(node));
+      entries_->at(index).content_width = box.width;
     }
     if (node.children.empty()) {
       return;
@@ -424,8 +429,28 @@ class Placer {
     }
   }
 
+  // Whether the node is a view that scrolls across as well as down (R20).
+  [[nodiscard]] static bool TwoWay(const Node &node) {
+    const auto *scroll = std::get_if<ScrollProps>(&node.props);
+    return scroll != nullptr &&
+           scroll->axes == protocol::app::ScrollAxes::kBoth;
+  }
+
+  // The width of a two-way view's content (R20): its child's own and the
+  // padding, and at least the view's, which `space` is. Never the view's less
+  // and plus its padding, which rounding can leave wider than the view.
+  [[nodiscard]] double WidthAcross(NodeId child_id, const Node &child,
+                                   const RectF &space, const Edges &padding) {
+    const double own =
+        Bounded(child.item.width >= 0 ? child.item.width
+                                      : Content(child_id, kUnbounded).width,
+                child.item.min_width, child.item.max_width);
+    return std::max(space.width, padding.Horizontal() + own);
+  }
+
   // The scroll's one child, at the scroll's width less padding and as high as
-  // it is.
+  // it is. A two-way view's is as wide and as high as it is, and at least as
+  // large as the view less padding each way (R20).
   void ArrangeScroll(const Node &node, std::size_t index, const RectF &space,
                      const Edges &padding, const SizeD &inner) {
     const std::vector<NodeId> live = LiveChildrenOf(node);
@@ -434,17 +459,24 @@ class Placer {
     }
     const NodeId child_id = live.front();
     const Node &child = *tree_->Find(child_id);
-    const double height = child.item.height >= 0
-                              ? child.item.height
-                              : Content(child_id, inner.width).height;
-    const double content =
-        Bounded(height, child.item.min_height, child.item.max_height);
-    entries_->at(index).content = padding.Vertical() + content;
+    double width = inner.width;
+    if (TwoWay(node)) {
+      const double content = WidthAcross(child_id, child, space, padding);
+      entries_->at(index).content_width = content;
+      width = content - padding.Horizontal();
+    }
+    double height = OwnSizeAt(child_id, child.item, width).height;
+    double content = padding.Vertical() + height;
+    if (TwoWay(node)) {
+      content = std::max(space.height, content);
+      height = content - padding.Vertical();
+    }
+    entries_->at(index).content = content;
     Arrange(child_id, index,
             {.x = space.x + padding.left,
              .y = space.y + padding.top,
-             .width = inner.width,
-             .height = content},
+             .width = width,
+             .height = height},
             inner);
   }
 
@@ -740,6 +772,12 @@ std::optional<double> Layout::ContentHeight(NodeId id) const {
   const auto found = index_.find(id);
   return found == index_.end() ? std::nullopt
                                : entries_.at(found->second).content;
+}
+
+std::optional<double> Layout::ContentWidth(NodeId id) const {
+  const auto found = index_.find(id);
+  return found == index_.end() ? std::nullopt
+                               : entries_.at(found->second).content_width;
 }
 
 std::vector<NodeId> Layout::ChangedFrom(const Layout &before) const {

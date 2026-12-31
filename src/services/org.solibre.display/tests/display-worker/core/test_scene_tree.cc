@@ -1417,6 +1417,26 @@ void TestABoxKeepsItsPointerAndFocusPropertiesAndAChangeOfOneShows() {
   Expect(props.takes_ring);
 }
 
+// Covers: canvas-slider R20, R23
+void TestAScrollKeepsItsAxesAndCenteringAndAChangeOfOneShows() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kScroll)));
+  app::SetScroll scroll{.window = 1, .node = 5};
+  Expect(Takes(trees, scroll));
+  (void)trees.Commit();
+  const auto change = [&](const auto &set) {
+    set(scroll);
+    Expect(Takes(trees, scroll));
+    const CommitResult result = trees.Commit();
+    Expect(NodesChanged(result, 1) == 1);
+  };
+  change([](app::SetScroll &s) { s.axes = app::ScrollAxes::kBoth; });
+  change([](app::SetScroll &s) { s.keep_center = true; });
+  const auto props = PropsOf<solibre::display::ScrollProps>(trees, 1, 5);
+  Expect(props.axes == app::ScrollAxes::kBoth);
+  Expect(props.keep_center);
+}
+
 // Covers: canvas-slider R11, R19
 void TestABoxThatTakesPressesOrFocusIsNeverUnderAButton() {
   SceneTrees trees = WithEveryContainer();
@@ -3899,6 +3919,7 @@ int main() {
   TestAMaximumBelowItsMinimumIsAProblemOnEverySet();
   TestABoxKeepsItsFocusStopAndReportSizeAndAStopOutsideItIsAProblem();
   TestABoxKeepsItsPointerAndFocusPropertiesAndAChangeOfOneShows();
+  TestAScrollKeepsItsAxesAndCenteringAndAChangeOfOneShows();
   TestABoxThatTakesPressesOrFocusIsNeverUnderAButton();
   TestAFocusRequestMayNameAFocusableBox();
   TestARoleIsAnAccessibilityRoleOrEmpty();

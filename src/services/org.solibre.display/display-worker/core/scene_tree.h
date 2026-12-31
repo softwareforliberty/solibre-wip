@@ -164,6 +164,10 @@ struct ButtonProps {
 };
 struct ScrollProps {
   Container container;
+  /// Which ways it scrolls, and whether a change of its content's size keeps
+  /// the point at the view's center (R20, R23).
+  protocol::app::ScrollAxes axes = protocol::app::ScrollAxes::kVertical;
+  bool keep_center = false;
   friend bool operator==(const ScrollProps &, const ScrollProps &) = default;
 };
 struct ListProps {
