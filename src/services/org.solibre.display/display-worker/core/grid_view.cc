@@ -1,6 +1,7 @@
 #include "grid_view.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -59,10 +60,23 @@ GridHeaderShown RowHeader(std::uint32_t row, double scroll_y, bool selected) {
   return {.text = std::to_string(row + 1), .box = box, .selected = selected};
 }
 
+// The width `text` needs: its measure and the paddings each side.
+double NeededWidth(const TextMeasure &measure, std::string_view text) {
+  return measure(text) + 2 * kGridCellPadding;
+}
+
 // Whether a right-aligned cell's `text` is drawn at the end of the cell: its
 // needed width is at most the cell's width (grid-editor-follow-ups R19, R25).
 bool FitsTheCell(const TextMeasure &measure, std::string_view text) {
-  return measure(text) + 2 * kGridCellPadding <= kGridColumnWidth;
+  return NeededWidth(measure, text) <= kGridColumnWidth;
+}
+
+// Whether `text` in the cell `held` describes ends at the cell's end: the cell
+// is right-aligned (not a start cell) and the text fits it (R19, R25).
+bool EndsAtEnd(const std::optional<GridCells::Held> &held,
+               const TextMeasure &measure, std::string_view text) {
+  return held.has_value() && held->kind != CellKind::kStart &&
+         FitsTheCell(measure, text);
 }
 
 }  // namespace
@@ -143,23 +157,22 @@ std::string GridView::TextOf(CellPos cell, const GridCells &cells,
                              const TextMeasure &measure, bool &at_end) {
   std::string text;
   at_end = false;
-  bool right_aligned = false;
-  if (const auto held = cells.At(cell)) {
+  const auto held = cells.At(cell);
+  if (held) {
     text = held->kind == CellKind::kNumber ? FitOf(held->text, measure)
                                            : std::string(held->text);
-    right_aligned = held->kind != CellKind::kStart;
-    at_end = right_aligned;
+    at_end = held->kind != CellKind::kStart;
   }
   if (const auto commit = source.CommitText(cell)) {
     text = commit->after_input ? text + std::string(commit->text)
                                : std::string(commit->text);
-    at_end = right_aligned && FitsTheCell(measure, text);
+    at_end = EndsAtEnd(held, measure, text);
   }
   if (const auto pending = source.Pending();
       pending.has_value() && source.Selected() == cell) {
     text = pending->by_typing ? std::string(pending->text)
                               : text + std::string(pending->text);
-    at_end = right_aligned && FitsTheCell(measure, text);
+    at_end = EndsAtEnd(held, measure, text);
   }
   return text;
 }
@@ -312,12 +325,15 @@ CellEditorPlace GridView::CellEditorBox(CellPos cell, const GridCells &cells,
   const double last_column_edge =
       kGridRowHeaderWidth + ContentWidth(columns_) - x_.Offset(now);
   const double limit = std::min(area.x + area.width, last_column_edge);
-  const double needed = measure(text) + 2 * kGridCellPadding;
+  // Rounded up to a whole device pixel, so the box's device width, which
+  // rounds to the nearest, never falls short of the text it holds (R19).
+  double needed = NeededWidth(measure, text);
+  if (scale_ > 0) {
+    needed = std::ceil(needed * scale_) / scale_;
+  }
   place.box.width =
       std::max(place.box.width, std::min(needed, limit - place.box.x));
-  const auto held = cells.At(cell);
-  place.at_end = held.has_value() && held->kind != CellKind::kStart &&
-                 FitsTheCell(measure, text);
+  place.at_end = EndsAtEnd(cells.At(cell), measure, text);
   const double left = std::max(place.box.x, area.x);
   const double top = std::max(place.box.y, area.y);
   const double right =

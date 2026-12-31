@@ -154,7 +154,10 @@ public function to the toolkit's API.
   width, never in steps of whole columns, as Qt's `QExpandingLineEdit`
   does (source: research/cell-editor-growth.md). Its height is the row's
   height. Its width follows the text as it changes: typing widens it,
-  deleting narrows it back, down to the cell's width.
+  deleting narrows it back, down to the cell's width. The needed width is
+  rounded up to a whole device pixel at the window's scale before the
+  rule applies, so the device box, rounded to the nearest pixel, is never
+  narrower than the text it holds (R19's pixel match).
   Acceptance: in a 100-unit column, `hi` leaves the editor 100 units wide;
   text needing 150 units makes it 150 units wide while the limit edge is
   at least 150 units right of the cell's left edge.
@@ -320,3 +323,4 @@ None.
 | 2026-12-31 | R25, R22, Out of scope, Constraints | Pending and commit texts in a right-aligned cell follow R19's fit rule, so a number's text doesn't move from the first key through the commit | User's answer to Q8 |
 | 2026-12-31 | R14, R15, R19, R20, R22, R23, R24, R25, R26, Definitions | R14's width formula with the cell's width winning; R15 refers to R14's width; R19's first bullet follows the needed width; R20's presses inside and outside the grown box; R22's added cases; R23's wider trigger; R24's no-validation rule; R25's measured text and empty cell; new R26 amending ADR 0043; Needed width defined for any drawn text | Spec review round 1 |
 | 2026-12-31 | R8 | The core carries its own edit-place type, mapped to and from `EditPlace` in `SheetWindow`, in place of the toolkit's `EditPlace` | User's answer to design Q1: the core stays free of toolkit types |
+| 2026-12-31 | R14, R22 | The needed width is rounded up to a whole device pixel; R22's exact-width cases (a text needing exactly the cell's width, and one meeting the limit edge exactly) are tested | Fix round 1: bug-reviewer 1, spec-reviewer 2 |

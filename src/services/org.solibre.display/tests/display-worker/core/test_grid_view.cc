@@ -15,6 +15,7 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "core/grid_cells.h"
+#include "core/number_fit.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene/grid_geometry.h"
@@ -45,6 +46,11 @@ double EightEach(std::string_view text) {
   return 8.0 * static_cast<double>(text.size());
 }
 
+// Narrower, so a text can need exactly the cell's 100 units: 23 characters.
+double FourEach(std::string_view text) {
+  return 4.0 * static_cast<double>(text.size());
+}
+
 // A sheet of `rows` by `columns` in a box of 800 by 520 units: with both bars
 // the cell area is 740 by 484.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -64,18 +70,19 @@ struct Sheet {
   }
 
   GridShown Shown(std::int64_t now = 0, double scale = 1) {
-    return view.Shown(cells, drawn, EightEach, scale, now);
+    return view.Shown(cells, drawn, measure, scale, now);
   }
 
   // The cell editor of `cell` holding `text`.
   [[nodiscard]] CellEditorPlace Editor(CellPos cell, std::string_view text = "",
                                        std::int64_t now = 0) const {
-    return view.CellEditorBox(cell, cells, text, EightEach, now);
+    return view.CellEditorBox(cell, cells, text, measure, now);
   }
 
   GridCells cells;
   GridDrawn drawn;
   GridView view;
+  solibre::display::TextMeasure measure = EightEach;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -180,20 +187,31 @@ void TestAPendingEditStartedByF2IsDrawnAfterTheShownText() {
   Expect(shown.cells[0].at_end);
 }
 
-// Whether the pending text in a cell of `kind` is drawn at the end.
-bool PendingEndsAt(app::CellKind kind, std::string_view text) {
+// Whether the cell A1 of `kind`, holding 7 and drawn with `text` as its
+// pending text, or its commit text when `commit`, is drawn at the end.
+bool EndsAt(app::CellKind kind, std::string_view text, bool commit,
+            const solibre::display::TextMeasure &measure) {
   Sheet sheet;
+  sheet.measure = measure;
   sheet.Set(0, 0, "7", kind);
-  sheet.drawn.SetPending(text, true, false);
+  if (commit) {
+    sheet.drawn.SetCommit({.row = 0, .column = 0}, text, false);
+  } else {
+    sheet.drawn.SetPending(text, true, false);
+  }
   return sheet.Shown().cells[0].at_end;
 }
 
+// Whether the pending text in a cell of `kind` is drawn at the end.
+bool PendingEndsAt(app::CellKind kind, std::string_view text,
+                   const solibre::display::TextMeasure &measure = EightEach) {
+  return EndsAt(kind, text, false, measure);
+}
+
 // Whether the commit text in a cell of `kind` is drawn at the end.
-bool CommitEndsAt(app::CellKind kind, std::string_view text) {
-  Sheet sheet;
-  sheet.Set(0, 0, "7", kind);
-  sheet.drawn.SetCommit({.row = 0, .column = 0}, text, false);
-  return sheet.Shown().cells[0].at_end;
+bool CommitEndsAt(app::CellKind kind, std::string_view text,
+                  const solibre::display::TextMeasure &measure = EightEach) {
+  return EndsAt(kind, text, true, measure);
 }
 
 // Covers: grid-editor-follow-ups R25
@@ -205,6 +223,19 @@ void TestARightAlignedCellsPendingAndCommitTextsFollowTheFitRule() {
     Expect(!PendingEndsAt(kind, "123456789012"));
     Expect(CommitEndsAt(kind, "12345678901"));
     Expect(!CommitEndsAt(kind, "123456789012"));
+  }
+}
+
+// Covers: grid-editor-follow-ups R25
+void TestATextNeedingExactlyTheCellsWidthStillEndsAtTheEnd() {
+  // 4 units a character: 23 characters need exactly 100, 24 need 104.
+  const std::string exact(23, 'x');
+  const std::string over(24, 'x');
+  for (const app::CellKind kind : {kNumber, app::CellKind::kEnd}) {
+    Expect(PendingEndsAt(kind, exact, FourEach));
+    Expect(!PendingEndsAt(kind, over, FourEach));
+    Expect(CommitEndsAt(kind, exact, FourEach));
+    Expect(!CommitEndsAt(kind, over, FourEach));
   }
 }
 
@@ -407,6 +438,44 @@ void TestTheCellEditorStopsAtTheLimitEdge() {
   Expect(big.Editor(middle, long_text).shown.x + room == 48 + 740);
 }
 
+// Covers: grid-editor-follow-ups R14, R19
+void TestATextNeedingExactlyTheCellsWidthKeepsItAndEndsAtTheEnd() {
+  Sheet sheet;
+  sheet.measure = FourEach;
+  sheet.Set(0, 0, "7", kNumber);
+  const CellPos cell{.row = 0, .column = 0};
+  // 23 characters need exactly 100: the cell's width, still at the end.
+  const auto exact = sheet.Editor(cell, std::string(23, 'x'));
+  Expect(exact.box.width == 100 && exact.at_end);
+  // 24 need 104: the editor grows, and the text moves to the text place.
+  const auto over = sheet.Editor(cell, std::string(24, 'x'));
+  Expect(over.box.width == 104 && !over.at_end);
+}
+
+// Covers: grid-editor-follow-ups R14, R15
+void TestATextMeetingTheLimitEdgeExactlyFillsTheRoom() {
+  Sheet sheet;
+  sheet.measure = FourEach;
+  // Column F starts at 48 + 500 and the area ends at 48 + 740: 240 of room.
+  const CellPos cell{.row = 0, .column = 5};
+  // 58 characters need exactly 240, and 57 need 236.
+  Expect(sheet.Editor(cell, std::string(57, 'x')).box.width == 236);
+  Expect(sheet.Editor(cell, std::string(58, 'x')).box.width == 240);
+  Expect(sheet.Editor(cell, std::string(59, 'x')).box.width == 240);
+}
+
+// Covers: grid-editor-follow-ups R19
+void TestTheGrownWidthIsWholeDevicePixels() {
+  Sheet sheet;
+  sheet.measure = [](std::string_view) { return 100.2; };
+  const CellPos cell{.row = 0, .column = 0};
+  // 108.2 units needed: 109 device pixels at scale 1, 216.4 -> 217 at 2.
+  static_cast<void>(sheet.Shown(0, 1));
+  Expect(sheet.Editor(cell, "x").box.width == 109);
+  static_cast<void>(sheet.Shown(0, 2));
+  Expect(sheet.Editor(cell, "x").box.width == 108.5);
+}
+
 // Covers: grid-editor-follow-ups R14, R16
 void TestACellPartlyUnderTheVerticalBarKeepsItsWidth() {
   const Sheet sheet;
@@ -536,6 +605,7 @@ int main() {
   TestATypedPendingTextIsDrawnInPlaceOfTheShownText();
   TestAPendingEditStartedByF2IsDrawnAfterTheShownText();
   TestARightAlignedCellsPendingAndCommitTextsFollowTheFitRule();
+  TestATextNeedingExactlyTheCellsWidthStillEndsAtTheEnd();
   TestAStartCellAndAnEmptyCellDrawPendingAndCommitTextsAtTheStart();
   TestAnEmptyTypedPendingEditDrawsNothing();
   TestWhatTheAppDrewSelectsAndShowsTheSelectedCell();
@@ -551,6 +621,9 @@ int main() {
   TestAWhollyHiddenCellEditorIsNotVisible();
   TestTheCellEditorIsAsWideAsItsTextNeedsAtLeastTheCell();
   TestTheCellEditorStopsAtTheLimitEdge();
+  TestATextNeedingExactlyTheCellsWidthKeepsItAndEndsAtTheEnd();
+  TestATextMeetingTheLimitEdgeExactlyFillsTheRoom();
+  TestTheGrownWidthIsWholeDevicePixels();
   TestACellPartlyUnderTheVerticalBarKeepsItsWidth();
   TestAGrownCellEditorMovesWithItsCellAndStaysInTheArea();
   TestTheCellEditorsTextEndsAtTheEndOnlyWhileItFitsARightAlignedCell();
