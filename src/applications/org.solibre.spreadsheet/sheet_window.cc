@@ -23,6 +23,7 @@
 // jscpd:ignore-end
 
 #include "core/address.h"
+#include "core/edit_flow.h"
 #include "core/sheet_session.h"
 #include "core/shown.h"
 
@@ -48,6 +49,16 @@ toolkit::CellKind CellKindOf(ShownKind kind) {
       break;
   }
   return toolkit::CellKind::kStart;
+}
+
+EditIn EditInOf(toolkit::EditPlace place) {
+  return place == toolkit::EditPlace::kLinkedField ? EditIn::kFormulaBar
+                                                   : EditIn::kCell;
+}
+
+toolkit::EditPlace PlaceOf(EditIn in) {
+  return in == EditIn::kFormulaBar ? toolkit::EditPlace::kLinkedField
+                                   : toolkit::EditPlace::kCell;
 }
 
 Address AddressOf(toolkit::Cell cell) {
@@ -174,8 +185,7 @@ void SheetWindow::WatchGrid() {
   }));
   grid_->OnStartEdit(on_event(
       [](SheetSession &session, toolkit::Cell cell, toolkit::EditPlace place) {
-        session.OnStartEdit(AddressOf(cell),
-                            place == toolkit::EditPlace::kLinkedField);
+        session.OnStartEdit(AddressOf(cell), EditInOf(place));
       }));
   grid_->OnPending(on_event(
       [](SheetSession &session, toolkit::Cell cell, const std::string &text) {
@@ -184,11 +194,9 @@ void SheetWindow::WatchGrid() {
   grid_->OnDropped(on_event([](SheetSession &session, toolkit::Cell cell) {
     session.OnDropped(AddressOf(cell));
   }));
-  grid_->OnOpened(on_event(
-      [](SheetSession &session, toolkit::Cell cell, toolkit::EditPlace place) {
-        session.OnOpened(AddressOf(cell),
-                         place == toolkit::EditPlace::kLinkedField);
-      }));
+  grid_->OnOpened(
+      on_event([](SheetSession &session, toolkit::Cell cell,
+                  toolkit::EditPlace) { session.OnOpened(AddressOf(cell)); }));
   grid_->OnCommit(on_event([](SheetSession &session, toolkit::Cell cell,
                               const toolkit::GridCommit &commit) {
     session.OnCommit(AddressOf(cell), commit.after_input, commit.text);
@@ -242,12 +250,9 @@ void SheetWindow::Select(Address cell) {
 
 // Opens the edit on the selected cell, in the formula bar or in the cell
 // editor over the cell (R21), which the grid fills with the pending text.
-void SheetWindow::OpenEdit(bool in_bar, std::string_view text) {
+void SheetWindow::OpenEdit(EditIn in, std::string_view text) {
   const toolkit::Cell cell = grid_->Selected();
-  Ignore(grid_->OpenEdit(
-      cell.row, cell.column,
-      in_bar ? toolkit::EditPlace::kLinkedField : toolkit::EditPlace::kCell,
-      text));
+  Ignore(grid_->OpenEdit(cell.row, cell.column, PlaceOf(in), text));
 }
 
 void SheetWindow::EndEdit() { grid_->EndEdit(); }

@@ -25,9 +25,9 @@ class LoggingSink final : public EditSink {
   void Select(Address cell) override {
     log += "select " + AddressText(cell) + "\n";
   }
-  void OpenEdit(bool in_bar, std::string_view text) override {
-    log += std::string(in_bar ? "open bar [" : "open [") + std::string(text) +
-           "]\n";
+  void OpenEdit(EditIn in, std::string_view text) override {
+    log += std::string(in == EditIn::kFormulaBar ? "open bar [" : "open [") +
+           std::string(text) + "]\n";
   }
   void EndEdit() override { log += "end\n"; }
   void Settled(bool ok) override { log += ok ? "settled\n" : "unsettled\n"; }

@@ -87,11 +87,11 @@ void EditFlow::Saw(Address cell, EditSink &sink) {
   }
 }
 
-void EditFlow::Ask(Address cell, bool in_bar, std::string_view text,
+void EditFlow::Ask(Address cell, EditIn in, std::string_view text,
                    EditSink &sink) {
   asked_ = true;
   asked_cell_ = cell;
-  sink.OpenEdit(in_bar, text);
+  sink.OpenEdit(in, text);
 }
 
 void EditFlow::OnSelected(Address cell, EditSink &sink) {
@@ -101,7 +101,7 @@ void EditFlow::OnSelected(Address cell, EditSink &sink) {
   AnswerIfNothingWaits(sink);
 }
 
-void EditFlow::OnStartEdit(Address cell, bool in_bar, EditSink &sink) {
+void EditFlow::OnStartEdit(Address cell, EditIn in, EditSink &sink) {
   NoteLater();
   Saw(cell, sink);
   if (asked_ || open_) {
@@ -111,7 +111,7 @@ void EditFlow::OnStartEdit(Address cell, bool in_bar, EditSink &sink) {
   if (!InputForEdit(sheet_->Input(cell), text)) {
     return;  // no memory: nothing is asked; typing or a move goes on from here
   }
-  Ask(cell, in_bar, text.view(), sink);
+  Ask(cell, in, text.view(), sink);
 }
 
 void EditFlow::OnPending(Address cell, std::string_view /*text*/,
@@ -122,7 +122,8 @@ void EditFlow::OnPending(Address cell, std::string_view /*text*/,
   if (asked_ || open_) {
     return;
   }
-  Ask(cell, false, {}, sink);  // typing began it: it holds the pending text
+  Ask(cell, EditIn::kCell, {},
+      sink);  // typing began it: it holds the pending text
 }
 
 void EditFlow::OnDropped(Address cell, EditSink &sink) {
@@ -132,7 +133,7 @@ void EditFlow::OnDropped(Address cell, EditSink &sink) {
   AnswerIfNothingWaits(sink);
 }
 
-void EditFlow::OnOpened(Address cell, bool /*in_bar*/, EditSink &sink) {
+void EditFlow::OnOpened(Address cell, EditSink &sink) {
   selected_ = cell;
   open_ = true;
   asked_ = false;
@@ -206,7 +207,7 @@ void EditFlow::OnPost(EditSink &sink) {
   }
   sink.Select(failed_cell_);
   selected_ = failed_cell_;
-  Ask(failed_cell_, false, failed_text_.view(), sink);
+  Ask(failed_cell_, EditIn::kCell, failed_text_.view(), sink);
 }
 
 void EditFlow::Settle(EditSink &sink) {

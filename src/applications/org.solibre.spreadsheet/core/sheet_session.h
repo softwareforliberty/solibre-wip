@@ -37,7 +37,7 @@ class SessionOps {
   /// hold it, and the session gives it again with its next sets (R49).
   virtual bool SetCell(Address cell) = 0;
   virtual void Select(Address cell) = 0;
-  virtual void OpenEdit(bool in_bar, std::string_view text) = 0;
+  virtual void OpenEdit(EditIn in, std::string_view text) = 0;
   virtual void EndEdit() = 0;
   /// The address box (R18).
   virtual void ShowAddress(Address cell) = 0;
@@ -106,10 +106,10 @@ class SheetSession final : private EditSink {
 
   // The grid's events, each with its own cell.
   void OnSelected(Address cell);
-  void OnStartEdit(Address cell, bool in_bar);
+  void OnStartEdit(Address cell, EditIn in);
   void OnPending(Address cell, std::string_view text);
   void OnDropped(Address cell);
-  void OnOpened(Address cell, bool in_bar);
+  void OnOpened(Address cell);
   void OnCommit(Address cell, bool after_input, std::string_view text);
   void OnCancel(Address cell);
   void OnClear(Address cell);
@@ -136,7 +136,7 @@ class SheetSession final : private EditSink {
   bool Commit(Address cell, std::string_view text) override;
   void ShowAgain(Address cell) override;
   void Select(Address cell) override;
-  void OpenEdit(bool in_bar, std::string_view text) override;
+  void OpenEdit(EditIn in, std::string_view text) override;
   void EndEdit() override;
   void Settled(bool ok) override;
   void RequestPost() override;

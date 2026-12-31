@@ -17,6 +17,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/address.h"
+#include "core/edit_flow.h"
 #include "core/grid_editor.h"
 #include "core/sheet.h"
 #include "core/sheet_session.h"
@@ -40,6 +41,7 @@ using solibre::display::scene::CellPos;
 using solibre::display::scene::GridHit;
 using solibre::memory::MemoryPort;
 using solibre::spreadsheet::Address;
+using solibre::spreadsheet::EditIn;
 using solibre::spreadsheet::SessionOps;
 using solibre::spreadsheet::Sheet;
 using solibre::spreadsheet::SheetSession;
@@ -129,7 +131,8 @@ class Loop final : private SessionOps {
         session_.OnSelected(cell);
         break;
       case GridEventKind::kStartEdit:
-        session_.OnStartEdit(cell, event.in_linked_field);
+        session_.OnStartEdit(
+            cell, event.in_linked_field ? EditIn::kFormulaBar : EditIn::kCell);
         break;
       case GridEventKind::kPending:
         session_.OnPending(cell, event.text);
@@ -138,7 +141,7 @@ class Loop final : private SessionOps {
         session_.OnDropped(cell);
         break;
       case GridEventKind::kOpened:
-        session_.OnOpened(cell, event.in_linked_field);
+        session_.OnOpened(cell);
         break;
       case GridEventKind::kCommitted:
         field_text.clear();
@@ -163,11 +166,12 @@ class Loop final : private SessionOps {
   void Select(Address cell) override {
     Take(editor_.Select(PosOf(cell), seen_));
   }
-  void OpenEdit(bool in_linked_field, std::string_view text) override {
-    const auto opened = editor_.OpenEdit(
-        editor_.Selected(),
-        in_linked_field ? GridField::kLinkedField : GridField::kCellEditor,
-        text, seen_, /*linked_usable=*/true);
+  void OpenEdit(EditIn in, std::string_view text) override {
+    const auto opened =
+        editor_.OpenEdit(editor_.Selected(),
+                         in == EditIn::kFormulaBar ? GridField::kLinkedField
+                                                   : GridField::kCellEditor,
+                         text, seen_, /*linked_usable=*/true);
     if (opened) {
       field_text = opened->text;
       Take(opened->effects);

@@ -68,8 +68,8 @@ void SheetSession::OnSelected(Address cell) {
   Refresh();
 }
 
-void SheetSession::OnStartEdit(Address cell, bool in_bar) {
-  flow_.OnStartEdit(cell, in_bar, *this);
+void SheetSession::OnStartEdit(Address cell, EditIn in) {
+  flow_.OnStartEdit(cell, in, *this);
 }
 
 void SheetSession::OnPending(Address cell, std::string_view text) {
@@ -81,9 +81,7 @@ void SheetSession::OnDropped(Address cell) {
   Refresh();
 }
 
-void SheetSession::OnOpened(Address cell, bool in_bar) {
-  flow_.OnOpened(cell, in_bar, *this);
-}
+void SheetSession::OnOpened(Address cell) { flow_.OnOpened(cell, *this); }
 
 void SheetSession::OnCommit(Address cell, bool after_input,
                             std::string_view text) {
@@ -148,9 +146,9 @@ void SheetSession::Select(Address cell) {
   }
 }
 
-void SheetSession::OpenEdit(bool in_bar, std::string_view text) {
+void SheetSession::OpenEdit(EditIn in, std::string_view text) {
   if (ops_ != nullptr) {
-    ops_->OpenEdit(in_bar, text);
+    ops_->OpenEdit(in, text);
   }
 }
 

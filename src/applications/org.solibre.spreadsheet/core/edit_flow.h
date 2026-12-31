@@ -6,6 +6,7 @@
 #ifndef SOLIBRE_SPREADSHEET_CORE_EDIT_FLOW_H_
 #define SOLIBRE_SPREADSHEET_CORE_EDIT_FLOW_H_
 
+#include <cstdint>
 #include <string_view>
 
 #include <solibre/memory/memory.h>
@@ -16,6 +17,9 @@
 // Accessors are named as a plain struct's.
 // NOLINTBEGIN(readability-identifier-naming)
 namespace solibre::spreadsheet {
+
+/// Where an edit is open: in the cell's own editor, or in the formula bar.
+enum class EditIn : std::uint8_t { kCell, kFormulaBar };
 
 /// What the flow asks, each call made in order, none after the event that
 /// asked it has returned.
@@ -36,8 +40,8 @@ class EditSink {
   virtual void ShowAgain(Address cell) = 0;
   virtual void Select(Address cell) = 0;
   /// Opens the edit on the cell last selected or asked to select, in the
-  /// formula bar when `in_bar`, holding `text`.
-  virtual void OpenEdit(bool in_bar, std::string_view text) = 0;
+  /// formula bar when `in` is `kFormulaBar`, holding `text`.
+  virtual void OpenEdit(EditIn in, std::string_view text) = 0;
   /// Commits the open edit with no move.
   virtual void EndEdit() = 0;
   /// The answer to `Settle`, once.
@@ -55,10 +59,10 @@ class EditFlow {
   // The grid's events (Toolkit API), each in the order it came and with its
   // own cell.
   void OnSelected(Address cell, EditSink &sink);
-  void OnStartEdit(Address cell, bool in_bar, EditSink &sink);
+  void OnStartEdit(Address cell, EditIn in, EditSink &sink);
   void OnPending(Address cell, std::string_view text, EditSink &sink);
   void OnDropped(Address cell, EditSink &sink);
-  void OnOpened(Address cell, bool in_bar, EditSink &sink);
+  void OnOpened(Address cell, EditSink &sink);
   void OnCommit(Address cell, bool after_input, std::string_view text,
                 EditSink &sink);
   void OnCancel(Address cell, EditSink &sink);
@@ -85,7 +89,7 @@ class EditFlow {
 
  private:
   void Saw(Address cell, EditSink &sink);
-  void Ask(Address cell, bool in_bar, std::string_view text, EditSink &sink);
+  void Ask(Address cell, EditIn in, std::string_view text, EditSink &sink);
   void Commit(Address cell, bool after_input, std::string_view text,
               EditSink &sink);
   void Answer(bool ok, EditSink &sink);

@@ -63,7 +63,7 @@ class SheetWindow final : private SessionOps {
   // SessionOps: what the session asks of the grid.
   bool SetCell(Address cell) override;
   void Select(Address cell) override;
-  void OpenEdit(bool in_bar, std::string_view text) override;
+  void OpenEdit(EditIn in, std::string_view text) override;
   void EndEdit() override;
   void ShowAddress(Address cell) override;
   void ShowBar(std::string_view text) override;

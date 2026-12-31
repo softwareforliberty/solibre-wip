@@ -19,6 +19,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/address.h"
+#include "core/edit_flow.h"
 #include "core/sheet.h"
 #include "sheet_fixtures.h"
 #include "step_fixtures.h"
@@ -33,6 +34,7 @@ using solibre::memory::HeapMemory;
 using solibre::memory::MemoryPort;
 using solibre::spreadsheet::Address;
 using solibre::spreadsheet::AddressText;
+using solibre::spreadsheet::EditIn;
 using solibre::spreadsheet::InputRecord;
 using solibre::spreadsheet::SessionOps;
 using solibre::spreadsheet::Sheet;
@@ -62,9 +64,9 @@ class FakeGrid final : public SessionOps {
     log += "select " + AddressText(cell) + "\n";
   }
   // jscpd:ignore-start (the logging fakes write their lines alike)
-  void OpenEdit(bool in_bar, std::string_view text) override {
-    log += std::string(in_bar ? "open bar [" : "open [") + std::string(text) +
-           "]\n";
+  void OpenEdit(EditIn in, std::string_view text) override {
+    log += std::string(in == EditIn::kFormulaBar ? "open bar [" : "open [") +
+           std::string(text) + "]\n";
   }
   // jscpd:ignore-end
   void EndEdit() override { log += "end\n"; }
@@ -109,7 +111,7 @@ struct Fixture {
 
 void TypeAndCommit(Fixture &f, const char *cell, const char *text) {
   f.session.OnPending(At(cell), text);
-  f.session.OnOpened(At(cell), false);
+  f.session.OnOpened(At(cell));
   f.grid.Take();
   f.session.OnCommit(At(cell), false, text);
 }
@@ -119,13 +121,13 @@ void TestATypedCommitSetsTheCellAndEveryCellItChangedTheCommittedOneFirst() {
   TypeAndCommit(f, "A1", "2");
   f.grid.Take();
   f.session.OnPending(At("B1"), "=A1*3");
-  f.session.OnOpened(At("B1"), false);
+  f.session.OnOpened(At("B1"));
   f.grid.Take();
   f.session.OnCommit(At("B1"), false, "=A1*3");
   Expect(f.grid.Take() == "set B1\n");
   Expect(f.grid.shown["B1"] == "6");
   f.session.OnPending(At("A1"), "5");
-  f.session.OnOpened(At("A1"), false);
+  f.session.OnOpened(At("A1"));
   f.grid.Take();
   f.session.OnCommit(At("A1"), false, "5");
   Expect(f.grid.Take() == "set A1\nset B1\n");
@@ -140,7 +142,7 @@ void TestAnUnchangedCommitStillSetsItsCellAndAddsNoStep() {
   Expect(f.steps.steps.empty());
   TypeAndCommit(f, "C3", "x");
   f.grid.Take();
-  f.session.OnOpened(At("C3"), false);
+  f.session.OnOpened(At("C3"));
   f.session.OnCommit(At("C3"), false, "x");
   Expect(f.grid.Take() == "set C3\n");
   Expect(f.steps.steps.size() == 1);
@@ -190,7 +192,7 @@ void TestACommitThatCannotBeHeldSetsItsCellThenOpensItAgainFromThePost() {
   Fixture f(memory);
   TypeAndCommit(f, "A1", "1");
   f.grid.Take();
-  f.session.OnOpened(At("B2"), false);
+  f.session.OnOpened(At("B2"));
   memory.FailFrom(1);
   f.session.OnCommit(At("B2"), false, "typed");
   memory.FailFrom(-1);
@@ -206,7 +208,7 @@ void TestACommitThatCannotBeHeldSetsItsCellThenOpensItAgainFromThePost() {
 void TestACommitThatCannotBeHeldIsLostWhenTheUserTypedOnBeforeThePost() {
   FailingMemory memory;
   Fixture f(memory);
-  f.session.OnOpened(At("B2"), false);
+  f.session.OnOpened(At("B2"));
   memory.FailFrom(1);
   f.session.OnCommit(At("B2"), false, "typed");
   memory.FailFrom(-1);
@@ -220,7 +222,7 @@ void TestACommitThatCannotBeHeldIsLostWhenTheUserTypedOnBeforeThePost() {
 void TestACommitIsNeverPutIntoAnotherCellWhenTheSelectWasIgnored() {
   FailingMemory memory;
   Fixture f(memory);
-  f.session.OnOpened(At("B2"), false);
+  f.session.OnOpened(At("B2"));
   memory.FailFrom(1);
   f.session.OnCommit(At("B2"), false, "typed");
   memory.FailFrom(-1);
@@ -280,7 +282,7 @@ void TestASettleIsAnsweredOnEveryPath() {
   Fixture f;
   f.session.Settle();
   Expect(f.grid.Take() == "settled\n");
-  f.session.OnOpened(At("A1"), false);
+  f.session.OnOpened(At("A1"));
   f.session.Settle();
   Expect(f.grid.Take() == "end\n");
   f.session.OnCommit(At("A1"), false, "5");
@@ -288,7 +290,7 @@ void TestASettleIsAnsweredOnEveryPath() {
 
   FailingMemory memory;
   Fixture g(memory);
-  g.session.OnOpened(At("A1"), false);
+  g.session.OnOpened(At("A1"));
   g.session.Settle();
   g.grid.Take();
   memory.FailFrom(0);
@@ -302,7 +304,7 @@ void TestADetachedSessionKeepsTheSheetAndAnswersASettle() {
   TypeAndCommit(f, "A1", "3");
   f.session.Detach();
   f.grid.Take();
-  f.session.OnOpened(At("A1"), false);
+  f.session.OnOpened(At("A1"));
   f.session.OnCommit(At("A1"), false, "4");
   f.session.Settle();
   Expect(f.grid.Take().empty());
@@ -317,7 +319,7 @@ void TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas() {
       Fixture f(counter);
       TypeAndCommit(f, "A1", "1");
       counter.FailFrom(-1);
-      f.session.OnOpened(At("B1"), false);
+      f.session.OnOpened(At("B1"));
       f.session.OnCommit(At("B1"), false, "=A1+1");
       f.Flip(1);
       allocations = counter.count();
@@ -330,7 +332,7 @@ void TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas() {
       Fixture f(memory);
       TypeAndCommit(f, "A1", "1");
       memory.FailFrom(at);
-      f.session.OnOpened(At("B1"), false);
+      f.session.OnOpened(At("B1"));
       f.session.OnCommit(At("B1"), false, "=A1+1");
       if (f.steps.steps.size() == 2) {
         f.Flip(1);
@@ -338,7 +340,7 @@ void TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas() {
       memory.FailFrom(-1);
       // Whatever failed, the document still works.
       f.session.OnPost();
-      f.session.OnOpened(At("C1"), false);
+      f.session.OnOpened(At("C1"));
       f.session.OnCommit(At("C1"), false, "=A1+5");
       Expect(f.session.sheet().ValueAt(At("C1")).number == 6);
     }

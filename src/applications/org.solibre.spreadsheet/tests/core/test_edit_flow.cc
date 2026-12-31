@@ -19,6 +19,7 @@ namespace {
 
 using solibre::memory::HeapMemory;
 using solibre::spreadsheet::EditFlow;
+using solibre::spreadsheet::EditIn;
 using solibre::spreadsheet::testing::At;
 using solibre::spreadsheet::testing::LoggingSink;
 using solibre::spreadsheet::testing::Typed;
@@ -39,18 +40,18 @@ struct Fixture {
 void TestAnEditStartedOnACellOpensWithItsInputAndLineBreaksAsSpaces() {
   Fixture f;
   f.flow.OnSelected(At("B2"), f.sink);
-  f.flow.OnStartEdit(At("B2"), false, f.sink);
+  f.flow.OnStartEdit(At("B2"), EditIn::kCell, f.sink);
   Expect(f.sink.Take() == "open [one two three four]\n");
   Fixture g;
   g.flow.OnSelected(At("A1"), g.sink);
-  g.flow.OnStartEdit(At("A1"), true, g.sink);
+  g.flow.OnStartEdit(At("A1"), EditIn::kFormulaBar, g.sink);
   Expect(g.sink.Take() == "open bar [=1+2]\n");
 }
 
 void TestAnEditStartedOnAnEventsCellNeverUsesAnotherSelection() {
   Fixture f;
   f.flow.OnSelected(At("C3"), f.sink);
-  f.flow.OnStartEdit(At("A1"), false, f.sink);
+  f.flow.OnStartEdit(At("A1"), EditIn::kCell, f.sink);
   Expect(f.sink.Take() == "open [=1+2]\n");
 }
 
@@ -60,25 +61,25 @@ void TestTypingOpensAnEmptyEditOnceForTheCell() {
   Expect(f.sink.Take() == "open []\n");
   f.flow.OnPending(At("A1"), "56", f.sink);
   Expect(f.sink.Take().empty());
-  f.flow.OnOpened(At("A1"), false, f.sink);
+  f.flow.OnOpened(At("A1"), f.sink);
   f.flow.OnPending(At("A1"), "567", f.sink);
   Expect(f.sink.Take().empty());
 }
 
 void TestAnEditStartedWhileOneIsAskedOrOpenIsLeftToTheWorker() {
   Fixture f;
-  f.flow.OnStartEdit(At("A1"), false, f.sink);
+  f.flow.OnStartEdit(At("A1"), EditIn::kCell, f.sink);
   f.sink.Take();
-  f.flow.OnStartEdit(At("A1"), true, f.sink);
+  f.flow.OnStartEdit(At("A1"), EditIn::kFormulaBar, f.sink);
   Expect(f.sink.Take().empty());
-  f.flow.OnOpened(At("A1"), false, f.sink);
-  f.flow.OnStartEdit(At("A1"), true, f.sink);
+  f.flow.OnOpened(At("A1"), f.sink);
+  f.flow.OnStartEdit(At("A1"), EditIn::kFormulaBar, f.sink);
   Expect(f.sink.Take().empty());
 }
 
 void TestACommitIsTheTextOnTheEventsCell() {
   Fixture f;
-  f.flow.OnOpened(At("C3"), false, f.sink);
+  f.flow.OnOpened(At("C3"), f.sink);
   f.flow.OnCommit(At("C3"), false, "hello", f.sink);
   Expect(f.sink.Take() == "commit C3 [hello]\n");
   f.flow.OnSelected(At("C4"), f.sink);
@@ -159,14 +160,14 @@ void TestASettleWithNothingOpenOrAskedIsAnsweredAtOnce() {
 
 void TestASettleWithAnEditOpenEndsItAndIsAnsweredByTheCommitOrCancel() {
   Fixture f;
-  f.flow.OnOpened(At("A1"), false, f.sink);
+  f.flow.OnOpened(At("A1"), f.sink);
   f.flow.Settle(f.sink);
   Expect(f.sink.Take() == "end\n");
   f.flow.OnCommit(At("A1"), false, "7", f.sink);
   Expect(f.sink.Take() == "commit A1 [7]\nsettled\n");
 
   Fixture g;
-  g.flow.OnOpened(At("A1"), false, g.sink);
+  g.flow.OnOpened(At("A1"), g.sink);
   g.flow.Settle(g.sink);
   g.sink.Take();
   g.flow.OnCancel(At("A1"), g.sink);
@@ -175,11 +176,11 @@ void TestASettleWithAnEditOpenEndsItAndIsAnsweredByTheCommitOrCancel() {
 
 void TestASettleWhileAnEditIsAskedEndsItAsSoonAsItOpens() {
   Fixture f;
-  f.flow.OnStartEdit(At("A1"), false, f.sink);
+  f.flow.OnStartEdit(At("A1"), EditIn::kCell, f.sink);
   f.sink.Take();
   f.flow.Settle(f.sink);
   Expect(f.sink.Take().empty());
-  f.flow.OnOpened(At("A1"), false, f.sink);
+  f.flow.OnOpened(At("A1"), f.sink);
   Expect(f.sink.Take() == "end\n");
   f.flow.OnCommit(At("A1"), true, "", f.sink);
   Expect(f.sink.Take() == "commit A1 [=1+2]\nsettled\n");
@@ -187,7 +188,7 @@ void TestASettleWhileAnEditIsAskedEndsItAsSoonAsItOpens() {
 
 void TestACommitThatIsNotHeldAnswersASettleFalseAndAsksForAPost() {
   Fixture f;
-  f.flow.OnOpened(At("A1"), false, f.sink);
+  f.flow.OnOpened(At("A1"), f.sink);
   f.flow.Settle(f.sink);
   f.sink.Take();
   f.sink.holds = false;
@@ -219,7 +220,7 @@ void TestAFailedCommitIsNotReopenedAfterALaterCommitEditOrPendingText() {
         f.flow.OnCommit(At("B4"), false, "next", f.sink);
         break;
       case 1:
-        f.flow.OnStartEdit(At("B4"), false, f.sink);
+        f.flow.OnStartEdit(At("B4"), EditIn::kCell, f.sink);
         break;
       case 2:
         f.flow.OnPending(At("B4"), "t", f.sink);
@@ -247,7 +248,7 @@ void TestWhatCannotBeBuiltIsNotAskedAndASettleIsStillAnswered() {
   EditFlow flow(t.sheet(), memory);
   LoggingSink sink;
   memory.FailFrom(0);
-  flow.OnStartEdit(At("A1"), false, sink);
+  flow.OnStartEdit(At("A1"), EditIn::kCell, sink);
   Expect(sink.Take().empty());
   Expect(!flow.Busy());
   flow.Settle(sink);
