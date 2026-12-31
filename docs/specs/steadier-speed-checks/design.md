@@ -337,7 +337,7 @@ None new.
 - **By probe and by hand:** R2's probe, which sources the audit; R4's run
   with `text-area-speed` made to fail; R12's loop, using the smoke test's
   until-row runs at scale 2 with logging in the demo that stays
-  uncommitted; R16's 10 runs; R17 and R18's red proofs; and Q1's two
+  uncommitted; R16's 20 runs; R17 and R18's red proofs; and Q1's two
   audits. Each is recorded in `measurements.md` in the spec's folder.
 
 ## Traceability

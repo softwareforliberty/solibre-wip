@@ -185,16 +185,20 @@ caret at the end, "HelXlo|", and the same code passed earlier that day.
   outcomes have appeared or 30 runs have passed. `measurements.md` records
   the runs, the count of each outcome, the cause named and the log lines
   that show it. Logging added to the demo for this is not committed. The
-  likely cause: `smoke::demo_page` sleeps `MOVE_SETTLE` after its click
-  rather than waiting for anything, and the click's events can reach the
-  guest after a later serial-shell command, the SIGSTOP included (source:
-  research/qmp-input-ordering.md).
-  Acceptance: both outcomes reproduced and the cause named. If the
-  caret-at-end outcome doesn't appear in 30 runs, R13 to R16 go in anyway
-  and `measurements.md` records the cause as likely but unconfirmed (the
-  user, 2026-12-30). If the cause
-  named is not the one R13 fixes, the spec changes to fix that cause
-  before any code does.
+  cause the 30 runs found (2026-12-31, measurements.md): the demo handled
+  the same messages in both outcomes and no click before its stop (the
+  Text page was already shown, so `smoke::demo_page` did nothing), and the
+  caret at the end came from the worker, which draws a focused field's
+  caret at the end of its text until the app's `set-field-text` reaches it
+  (likely, from reading `window_scene.cc` about lines 1180 to 1210 and
+  `scene_tree.cc` about lines 1269 to 1272, not confirmed by a log): a stop
+  that lands first leaves the end-caret picture. R13's settle covers it:
+  the pong travels on the app's connection behind the app's earlier
+  messages, so the worker has the caret update before it sends `settled`.
+  Acceptance: both outcomes reproduced and the cause named. The cause
+  named is not the click-and-sleep ordering the first draft of this
+  requirement guessed (research/qmp-input-ordering.md still holds for R13's
+  input wait).
 - **R13:** Before each SIGSTOP the smoke flow sends to the demo (the three
   in `step_demo_frozen` and the one in `step_hung_quit`,
   `desktop-rows.sh`), the flow waits until the demo has handled every
@@ -233,9 +237,10 @@ caret at the end, "HelXlo|", and the same code passed earlier that day.
   keys. It stays as committed unless R12 shows the committed image is the
   outcome the race gives; then it is retaken from the fixed flow, and
   `measurements.md` says why.
-- **R16:** After R13 to R15, `step_demo_frozen` passes 10 runs in a row at
+- **R16:** After R13 to R15, `step_demo_frozen` passes 20 runs in a row at
   scale 2, recorded in `measurements.md`, and the audit's smoke test
-  passes.
+  passes. If any run shows the caret-at-end outcome, the run stops and
+  reports: the work then turns to the worker's caret.
 
 ### Settle
 
@@ -459,3 +464,5 @@ None.
 | 2026-12-30 | R13 | Step 1's settle has its own failure line, `… did not settle … before its input`. | spec-reviewer 1 (spec-4): step 2's line wouldn't say which settle failed. |
 | 2026-12-30 | R21 | gui.md's Protocol line gives `worker` version 12. | project-docs-reviewer 2 (design-1): the architecture page names the interface's version. |
 | 2026-12-30 | R17 | The fake time the test starts at is 9950, not 9900. | Building R17: at 9900 the start has 100 ms left, so one fake pause of 100 ms comes before the give-up and `Sleeps()` is 1; at 9950 (as `TestALinkThatStartsLate...` has it) the first failed try gives up with no pause. |
+| 2026-12-31 | R12 | The cause is the worker's end-of-text caret before the app's `set-field-text` arrives, not a click before the stop; R13's settle still covers it. | steadier-speed-checks batch 9, R12 diagnosis (30 runs, 4 caret-at-end): the demo handled the same messages in both outcomes and no click before its stop. |
+| 2026-12-31 | R16 | 20 runs in a row, not 10, and a caret-at-end run stops the work. | User 2026-12-31 (Q6): the fix's cause is likely, not confirmed. |
