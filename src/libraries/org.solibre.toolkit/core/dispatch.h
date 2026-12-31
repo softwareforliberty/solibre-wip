@@ -55,6 +55,10 @@ class Dispatch {
   /// edit's field is focused: whether it took it. A release of a key it took
   /// is taken too (file-tracking R39).
   bool GridTakes(const display::protocol::app::Key &key);
+  /// Gives a press or repeat of `key` to the focused box, if it takes the
+  /// focus and is enabled: whether it took it. A release of a key it took is
+  /// taken too, wherever the focus is by then (canvas-slider R16).
+  bool BoxTakes(const display::protocol::app::Key &key);
   /// Ends the typing runs of `window`'s stack.
   void BreakRuns(std::uint32_t window) const;
   [[nodiscard]] WindowModel *FindWindow(std::uint32_t window) const;
@@ -96,6 +100,8 @@ class Dispatch {
   std::set<std::uint32_t> taken_;
   // The same for the keys a grid's input took.
   std::set<std::uint32_t> grid_taken_;
+  // The same for the keys a focused box took.
+  std::set<std::uint32_t> box_taken_;
 };
 
 }  // namespace solibre::toolkit::detail

@@ -213,6 +213,19 @@ std::weak_ptr<NodeEvents> WidgetNode::Weak() {
   return std::shared_ptr<NodeEvents>(life_, this);
 }
 
+void WidgetNode::OnBoxKey(std::function<bool(const toolkit::Key &)> handler) {
+  on_box_key_ = std::move(handler);
+}
+
+bool WidgetNode::BoxKey(const toolkit::Key &key) {
+  if (!on_box_key_) {
+    return false;
+  }
+  // A copy, so that the handler may set another without ending itself.
+  const auto handler = on_box_key_;
+  return handler(key);
+}
+
 void WidgetNode::OnFocusChanged(std::function<void(bool)> handler) {
   on_focus_changed_ = std::move(handler);
 }

@@ -135,6 +135,14 @@ class NodeEvents {
     return false;
   }
 
+  /// A press or repeat of `key` while the worker's focus is the node, a box
+  /// that takes the focus and is enabled (canvas-slider R16): whether the node
+  /// took it, which then reaches nothing else.
+  virtual bool BoxKey(const toolkit::Key &key) {
+    static_cast<void>(key);
+    return false;
+  }
+
   /// A key the window gives while the worker's focus is the node or a node
   /// under it, before any list's: whether the node took it, which then reaches
   /// nothing else (toolkit-showcase R4). A node takes it by the key taker its

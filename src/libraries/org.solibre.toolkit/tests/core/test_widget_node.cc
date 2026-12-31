@@ -349,9 +349,33 @@ void TestANodesWeakReferenceEndsWithTheNode() {
   Expect(reference.expired());
 }
 
+// Covers: canvas-slider R16: the box's key handler says whether it takes a
+// key, and a node without one takes none.
+void TestABoxKeyGoesToItsHandlerWhichSaysWhetherItTakesIt() {
+  WidgetNode node(Kind::kBox, Properties{});
+  const auto key = [](std::uint32_t keysym) {
+    return solibre::toolkit::Key{.keysym = keysym,
+                                 .text = "",
+                                 .pressed = true,
+                                 .repeat = false,
+                                 .modifiers = Modifiers::None()};
+  };
+  Expect(!node.BoxKey(key(65)));
+  std::vector<std::uint32_t> heard;
+  node.OnBoxKey([&heard](const solibre::toolkit::Key &key) {
+    heard.push_back(key.keysym);
+    return key.keysym == 65;
+  });
+
+  Expect(node.BoxKey(key(65)));
+  Expect(!node.BoxKey(key(66)));
+  Expect((heard == std::vector<std::uint32_t>{65, 66}));
+}
+
 }  // namespace
 
 int main() {
+  TestABoxKeyGoesToItsHandlerWhichSaysWhetherItTakesIt();
   TestEachGridHandlerIsGivenTheCellItsEventHappenedOn();
   TestTheFocusNodesAreTheInputNodeAndTheInnerNodesAdded();
   TestAFocusNodeAddedLaterTakesTheCurrentRingSetting();

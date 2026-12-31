@@ -323,22 +323,54 @@ bool Dispatch::GridTakes(const display::protocol::app::Key &key) {
   return true;
 }
 
+namespace {
+
+// `key` as the app hears it.
+toolkit::Key KeyOf(const display::protocol::app::Key &key) {
+  return toolkit::Key{.keysym = key.keysym,
+                      .text = key.text,
+                      .pressed = key.pressed,
+                      .repeat = key.repeat,
+                      .modifiers = Modifiers::FromBits(key.modifiers)};
+}
+
+}  // namespace
+
+bool Dispatch::BoxTakes(const display::protocol::app::Key &key) {
+  if (!key.pressed) {
+    return box_taken_.erase(key.keysym) != 0;
+  }
+  const NodeState *node =
+      key.focus < 0
+          ? nullptr
+          : FindNode(key.window, static_cast<std::uint32_t>(key.focus));
+  if (node != nullptr && node->Props().focusable && node->EnabledInWindow() &&
+      node->Events()->BoxKey(KeyOf(key))) {
+    box_taken_.insert(key.keysym);
+    // By id, as the handler may have destroyed the window.
+    BreakRuns(key.window);
+    return true;
+  }
+  // A new press that goes on has a release that goes on too, whatever
+  // release of an earlier one never came.
+  if (!key.repeat) {
+    box_taken_.erase(key.keysym);
+  }
+  return false;
+}
+
 void Dispatch::On(const display::protocol::app::Key &key) {
   const WindowModel *window = FindWindow(key.window);
-  if (window != nullptr && GridTakes(key)) {
+  if (window != nullptr && (GridTakes(key) || BoxTakes(key))) {
     return;
   }
   if (text_ != nullptr && window != nullptr && TextTakes(key)) {
     return;
   }
+  // Found again, as a box's handler that left the key may have closed it.
+  window = FindWindow(key.window);
   if (window != nullptr && window->Events() != nullptr) {
-    window->Events()->Key(
-        toolkit::Key{.keysym = key.keysym,
-                     .text = key.text,
-                     .pressed = key.pressed,
-                     .repeat = key.repeat,
-                     .modifiers = Modifiers::FromBits(key.modifiers)},
-        key.focus);
+    window->Events()->Key(KeyOf(key), key.focus);
   }
 }
 

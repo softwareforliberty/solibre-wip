@@ -20,6 +20,7 @@
 #include "../support.h"
 #include "core/active_stack.h"
 #include "core/box_presses.h"
+#include "core/edits.h"
 #include "core/grid_editor.h"
 #include "core/node_state.h"
 #include "core/text_events.h"
@@ -45,6 +46,7 @@ using solibre::toolkit::Key;
 using solibre::toolkit::Modifier;
 using solibre::toolkit::Modifiers;
 using solibre::toolkit::Size;
+namespace edit = solibre::toolkit::detail::edit;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::detail::ActiveStack;
 using solibre::toolkit::detail::BoxPresses;
@@ -983,6 +985,65 @@ void TestAKeyBreaksTheRunsUnlessItIsAModifierOrTheRepeatOfATakenKey() {
   Expect(stack.steps == (std::vector<std::string>{"break", "break"}));
 }
 
+// A focusable box whose events take the keys they are given, with a text input
+// and a stack to hear what else does.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct KeyBoxFixture : TextFixture {
+  KeyBoxFixture() : TextFixture(Kind::kBox) {
+    Expect(edit::SetFocusable(*node, true).has_value());
+    stacks.SetStack(1, &stack);
+    events.takes_box_keys = true;
+  }
+  [[nodiscard]] std::int32_t Focus() const {
+    return static_cast<std::int32_t>(node->Id());
+  }
+  FakeStack stack;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: canvas-slider R16: a press or repeat that a focused box takes, and
+// its release, reach nothing else, wherever the focus is by then.
+void TestAKeyAFocusedBoxTakesReachesNothingElse() {
+  KeyBoxFixture fixture;
+  fixture.dispatch.Handle(KeyPress(65, "a", fixture.Focus(), 1));
+  app::Key repeat = KeyPress(65, "a", fixture.Focus(), 2);
+  repeat.repeat = true;
+  fixture.dispatch.Handle(repeat);
+  fixture.dispatch.Handle(KeyRelease(65, "a", -1, 3));
+
+  Expect((fixture.events.box_keys == std::vector<std::uint32_t>{65, 65}));
+  Expect(fixture.text.heard.empty());
+  Expect(fixture.window_events.keys.empty());
+  Expect((fixture.stack.steps == std::vector<std::string>{"break", "break"}));
+}
+
+// Covers: canvas-slider R16: a key the box does not take goes on, and so does
+// its release, even after a release of one it took that never came.
+void TestAKeyAFocusedBoxDoesNotTakeGoesOn() {
+  KeyBoxFixture fixture;
+  fixture.text.takes = false;
+  fixture.dispatch.Handle(KeyPress(65, "a", fixture.Focus(), 1));
+  fixture.events.takes_box_keys = false;
+  fixture.dispatch.Handle(KeyPress(65, "a", fixture.Focus(), 2));
+  fixture.dispatch.Handle(KeyRelease(65, "a", fixture.Focus(), 3));
+
+  Expect(fixture.window_events.keys.size() == 2);
+}
+
+// Covers: canvas-slider R16, R18: only an enabled box that takes the focus is
+// given keys.
+void TestABoxThatIsDisabledOrTakesNoFocusIsGivenNoKey() {
+  KeyBoxFixture disabled;
+  Expect(edit::SetEnabled(*disabled.node, false).has_value());
+  disabled.dispatch.Handle(KeyPress(65, "a", disabled.Focus(), 1));
+  Expect(disabled.events.box_keys.empty());
+  KeyBoxFixture plain;
+  Expect(edit::SetFocusable(*plain.node, false).has_value());
+  plain.dispatch.Handle(KeyPress(65, "a", plain.Focus(), 1));
+  plain.dispatch.Handle(KeyPress(66, "b", -1, 2));
+  Expect(plain.events.box_keys.empty());
+}
+
 // Covers: file-tracking R40: a key with a focused control goes to the text
 // input with its time; the window's key handler hears it only when the input
 // did not take it.
@@ -1110,6 +1171,9 @@ int main() {
   TestEachMessageR51ListsBreaksTheRunsFirst();
   TestAKeyBreaksTheRunsUnlessItIsAModifierOrTheRepeatOfATakenKey();
   TestAKeyGoesToTheTextInputAndTheWindowHearsItOnlyWhenNotTaken();
+  TestAKeyAFocusedBoxTakesReachesNothingElse();
+  TestAKeyAFocusedBoxDoesNotTakeGoesOn();
+  TestABoxThatIsDisabledOrTakesNoFocusIsGivenNoKey();
   TestPointerFocusAndViewportReachTheTextInput();
   TestAnAreaAnswerCarriesItsSerialToTheTextInput();
   return check_status();
