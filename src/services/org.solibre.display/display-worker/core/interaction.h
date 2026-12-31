@@ -197,6 +197,10 @@ class Interaction {
   /// (R23).
   [[nodiscard]] Effects OnFocus(bool focused, const ResolvedFrame &frame);
 
+  /// The releases of the buttons held are lost, as with a new core channel: a
+  /// box press ends in `cancel`, and no button counts as held.
+  [[nodiscard]] Effects ForgetPresses();
+
   /// A frame was shown: a first focus that waited for one is given now.
   [[nodiscard]] Effects OnFrame(const ResolvedFrame &frame);
 

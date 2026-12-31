@@ -139,6 +139,10 @@ class WindowScene {
   /// `TakeCursor` gives it again if it is not the arrow.
   void ForgetCursor();
 
+  /// The releases due are lost, as after a new core channel: a box press ends
+  /// with a `cancel`, which `TakeBoxPointers` gives.
+  void ForgetPresses();
+
   /// The buttons that asked for it (`hover-events`) which the pointer left or
   /// came onto since the last call, in that order (desktop R26).
   [[nodiscard]] std::vector<protocol::app::Hovered> TakeHovered();

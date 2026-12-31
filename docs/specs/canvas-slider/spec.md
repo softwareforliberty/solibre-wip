@@ -102,8 +102,8 @@ glossary's.
 - **R9:** Every `kPress` the app gets is followed by exactly one `kRelease` or
   `kCancel`. `kCancel`, at the last place given, comes when the press ends
   without a release: the area is disabled, hidden or taken out of its window,
-  its window closes, or its worker is replaced. An area that is destroyed
-  calls nothing more.
+  its window closes, its worker is replaced, or the display's core restarts,
+  which loses the release. An area that is destroyed calls nothing more.
 - **R10:** While the app's connection can't take messages, the worker keeps
   an area's events in order, with up to 1,024 `kDrag`s for the connection,
   counted apart from R3's 1,024 inputs; a further one replaces the newest kept
@@ -475,3 +475,4 @@ None.
 | 2026-12-31 | Q1, Q2 | Judged by the fastest of five runs after a warm-up, with the headroom, quiet wait and retry of `steadier-speed-checks`; the 16.7 ms targets stay | The user decided that speed tests must not flake |
 | 2026-12-31 | R21 | An indicator stops short of the corner square, as a bar does | The spec gave the corner for bars alone; the thumb must not jump when the bar takes over |
 | 2026-12-31 | R23 | Keeping the center also ends a held page, follows a view resized in the same commit, and counts a window resize that comes with a commit | The spec left these cases open |
+| 2026-12-31 | R9 | A press also ends in `kCancel` when the display's core restarts | rebuild-1 bug-reviewer 2: the release never arrives, so the press stayed open and the window took no further one |

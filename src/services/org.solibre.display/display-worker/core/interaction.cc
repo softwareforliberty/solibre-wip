@@ -772,6 +772,17 @@ const ResolvedNode *Interaction::PressBoxAt(const ResolvedFrame &frame,
   return node != nullptr && IsPressBox(*node) ? node : nullptr;
 }
 
+Effects Interaction::ForgetPresses() {
+  Effects effects;
+  if (const auto cancel = box_.End()) {
+    effects.box_pointers.push_back(*cancel);
+    effects.redraw = true;
+  }
+  held_ = 0;
+  outside_ = false;
+  return effects;
+}
+
 // A press on a box moves no focus, and one the box doesn't take is unheard.
 // Only a press that begins with no button held reaches it.
 Effects Interaction::PressBox(const ResolvedNode &box,

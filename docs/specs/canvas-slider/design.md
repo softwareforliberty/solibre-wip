@@ -124,6 +124,8 @@ list of controls; its logic is no example for new state.
     look, wherever the pointer is (R19).
   - `Retain`, run on each commit, ends it with `cancel` when the box was
     disabled, hidden or removed.
+  - A new core channel loses the releases due, so showing a window again ends
+    its press with `cancel` and counts no button held (`ForgetPresses`).
   - `focus.cc` and `frame.cc`'s `IsControl` count a `focusable` box as a
     control. The ring goes round the child with `takes-ring` (R17).
   - `WindowScene::TakeBoxPointers()` gives the messages to `Worker`.
@@ -428,3 +430,4 @@ as the worker's and toolkit's do today.
 | 2026-12-31 | Testing; Dependencies | The timed checks use `steadier-speed-checks`' helpers and limit, and wait for its merge; smoke rows wait with its helpers, and no test sleeps | The user decided that speed tests must not flake |
 | 2026-12-31 | Protocol | Says how this branch rebases onto `steadier-speed-checks`, keeping version 13 | The branch takes 13 before 12 is in master |
 | 2026-12-31 | Traceability | R25's row lets the scaling loop be made faster, drawing the same pixels | It called the renderer unchanged, while Q2 may need the loop faster |
+| 2026-12-31 | Worker input | A new core channel ends the box press and forgets the held buttons | R9: the release never arrives after a core restart |

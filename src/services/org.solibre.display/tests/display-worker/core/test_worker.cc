@@ -924,6 +924,21 @@ void TestACommitThatRemovesAPressedBoxSendsItsCancelAtOnce() {
                           "7680x5120 at 4") == 1);
 }
 
+// Covers: canvas-slider R9, R5: a core that restarts mid-press never sends the
+// release, so the press ends with a `cancel` and the next one is heard.
+void TestARestartedCoreEndsThePressAndTheNextPressIsHeard() {
+  Rig rig;
+  PressABox(rig);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("app box-pointer 1 6 cancel left 1280,512 of "
+                          "7680x5120 at 4") == 1);
+  CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
+              45, 12, 7000);
+  Expect(rig.output.Count("app box-pointer 1 6 press") == 2);
+}
+
 // Covers: toolkit-demo R37: the worker takes a `scroll` of a window it shows
 // and of one it does not, and sends the app nothing for it.
 void TestAScrollIsAcceptedAndIsNotAnAppMessage() {
@@ -3973,6 +3988,7 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
 int main() {
   TestAPressOnABoxAndItsDragAndReleaseReachTheApp();
   TestACommitThatRemovesAPressedBoxSendsItsCancelAtOnce();
+  TestARestartedCoreEndsThePressAndTheNextPressIsHeard();
   TestABoxsKeepDragsSaysWhichDragsABusyAppGets();
   TestAClosedWindowsKeptBoxEventsAreDropped();
   TestARefusedWindowsKeptBoxEventsAreDropped();
