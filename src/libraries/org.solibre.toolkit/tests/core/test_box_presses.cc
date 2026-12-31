@@ -41,6 +41,13 @@ struct Box {
         node.get(),
         app::BoxPointer{.window = 1, .node = node->Id(), .kind = kind, .x = x});
   }
+  // Presses the box, as window 1's and as window 2's.
+  void PressInTwoWindows() {
+    Send(app::BoxPointerKind::kPress);
+    presses.Handle(
+        node.get(),
+        app::BoxPointer{.window = 2, .kind = app::BoxPointerKind::kPress});
+  }
 };
 
 void TestAPressReachesTheBoxsEvents() {
@@ -116,6 +123,135 @@ void TestADragForNewEventsUnderThePressedIdIsDropped() {
   Expect(box.events.pointers.size() == 1);
 }
 
+// The box the toolkit finds: `box`'s, whatever it is asked for.
+BoxPresses::Find Finds(const Box &box) {
+  return [&box](std::uint32_t, std::uint32_t) -> const NodeState * {
+    return box.node.get();
+  };
+}
+
+// The worker has ended a press whose release or cancel a disabled box can't
+// hear, so the press ends even if the box is enabled again in the same turn.
+void TestAnEndThatADisabledBoxCannotHearEndsThePressWithACancel() {
+  for (const app::BoxPointerKind end :
+       {app::BoxPointerKind::kRelease, app::BoxPointerKind::kCancel}) {
+    Box box;
+    box.Send(app::BoxPointerKind::kPress, 256);
+    Expect(edit::SetEnabled(*box.node, false).has_value());
+    box.Send(end, 512);
+    Expect(edit::SetEnabled(*box.node, true).has_value());
+    box.presses.EndLost(Finds(box));
+
+    Expect(box.events.pointers.size() == 2);
+    if (box.events.pointers.size() == 2) {
+      Expect(box.events.pointers.back().kind == app::BoxPointerKind::kCancel);
+      Expect(box.events.pointers.back().x == 256);
+    }
+  }
+}
+
+// Covers: canvas-slider R9, R18
+void TestAPressWhoseBoxLeftEndsOnceWithACancelAtItsLastPlace() {
+  Box box;
+  box.Send(app::BoxPointerKind::kPress, 256);
+  box.Send(app::BoxPointerKind::kDrag, 512);
+  box.presses.Lose(1, box.node->Id());
+  Expect(box.events.pointers.size() == 2);
+  box.presses.EndLost(Finds(box));
+  box.presses.EndLost(Finds(box));
+
+  Expect(box.events.pointers.size() == 3);
+  if (box.events.pointers.size() == 3) {
+    Expect(box.events.pointers.back().kind == app::BoxPointerKind::kCancel);
+    Expect(box.events.pointers.back().x == 512);
+  }
+}
+
+void TestAPressOnABoxStillThereIsNotEnded() {
+  Box box;
+  box.Send(app::BoxPointerKind::kPress);
+  box.presses.Lose(1, box.node->Id() + 1);
+  box.presses.Lose(2, box.node->Id());
+  box.presses.EndLost(Finds(box));
+  Expect(box.events.pointers.size() == 1);
+}
+
+void TestADragOrAReleaseOfALostPressIsDropped() {
+  Box box;
+  box.Send(app::BoxPointerKind::kPress);
+  box.presses.Lose(1, box.node->Id());
+  box.Send(app::BoxPointerKind::kDrag);
+  box.Send(app::BoxPointerKind::kRelease);
+  Expect(box.events.pointers.size() == 1);
+}
+
+void TestAPressOnABoxSinceDisabledHiddenOrGoneEnds() {
+  Box disabled;
+  disabled.Send(app::BoxPointerKind::kPress);
+  Expect(edit::SetEnabled(*disabled.node, false).has_value());
+  disabled.presses.EndLost(Finds(disabled));
+  Expect(disabled.events.pointers.size() == 2);
+  Box hidden;
+  hidden.Send(app::BoxPointerKind::kPress);
+  Expect(edit::SetHidden(*hidden.node, true).has_value());
+  hidden.presses.EndLost(Finds(hidden));
+  Expect(hidden.events.pointers.size() == 2);
+  Box gone;
+  gone.Send(app::BoxPointerKind::kPress);
+  gone.presses.EndLost([](std::uint32_t, std::uint32_t) -> const NodeState * {
+    return nullptr;
+  });
+  Expect(gone.events.pointers.size() == 2);
+}
+
+void TestADestroyedBoxHearsNoCancel() {
+  Box box;
+  box.Send(app::BoxPointerKind::kPress);
+  box.events.life.reset();
+  box.presses.EndLost(Finds(box));
+  box.presses.EndAll();
+  Expect(box.events.pointers.size() == 1);
+}
+
+void TestANewPressEndsTheWindowsEarlierOneFirst() {
+  Box box;
+  box.Send(app::BoxPointerKind::kPress);
+  box.presses.Lose(1, box.node->Id());
+  box.Send(app::BoxPointerKind::kPress);
+
+  Expect(box.events.pointers.size() == 3);
+  if (box.events.pointers.size() == 3) {
+    Expect(box.events.pointers.at(1).kind == app::BoxPointerKind::kCancel);
+    Expect(box.events.pointers.at(2).kind == app::BoxPointerKind::kPress);
+  }
+}
+
+// Covers: canvas-slider R9: the worker replaced.
+void TestEveryPressEndsAtOnce() {
+  Box box;
+  box.PressInTwoWindows();
+  box.presses.EndAll();
+  box.presses.EndAll();
+  Expect(box.events.pointers.size() == 4);
+}
+
+// The cancel's handler may destroy its own box, and with it the other press.
+void TestACancelsHandlerMayDestroyItsBox() {
+  Box box;
+  box.PressInTwoWindows();
+  box.events.during_pointer = [&box] { box.events.life.reset(); };
+  box.presses.EndAll();
+  Expect(box.events.pointers.size() == 3);
+}
+
+void TestABoxDestroyedByTheEarlierPresssCancelHearsNoNewPress() {
+  Box box;
+  box.Send(app::BoxPointerKind::kPress);
+  box.events.during_pointer = [&box] { box.events.life.reset(); };
+  box.Send(app::BoxPointerKind::kPress);
+  Expect(box.events.pointers.size() == 2);
+}
+
 }  // namespace
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -129,5 +265,15 @@ int main() {
   TestADragOnABoxSinceDisabledIsDropped();
   TestAnEventForABoxThatIsGoneIsDropped();
   TestADragForNewEventsUnderThePressedIdIsDropped();
+  TestAnEndThatADisabledBoxCannotHearEndsThePressWithACancel();
+  TestAPressWhoseBoxLeftEndsOnceWithACancelAtItsLastPlace();
+  TestAPressOnABoxStillThereIsNotEnded();
+  TestADragOrAReleaseOfALostPressIsDropped();
+  TestAPressOnABoxSinceDisabledHiddenOrGoneEnds();
+  TestADestroyedBoxHearsNoCancel();
+  TestANewPressEndsTheWindowsEarlierOneFirst();
+  TestEveryPressEndsAtOnce();
+  TestACancelsHandlerMayDestroyItsBox();
+  TestABoxDestroyedByTheEarlierPresssCancelHearsNoNewPress();
   return check_status();
 }

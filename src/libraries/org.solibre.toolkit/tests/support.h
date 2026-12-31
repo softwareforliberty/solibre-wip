@@ -272,6 +272,16 @@ class FakeWindowEvents final : public detail::WindowEvents {
   }
   void Focused(bool focused) override { focus.push_back(focused); }
   void FieldLeft(std::uint32_t node) override { left.push_back(node); }
+  void BoxLeft(std::uint32_t node) override {
+    boxes_left.push_back(node);
+    if (box_left) {
+      box_left(node);
+    }
+  }
+
+  /// The boxes that left, and what hears of them besides.
+  std::vector<std::uint32_t> boxes_left;
+  std::function<void(std::uint32_t)> box_left;
 
   bool allow_close = true;
   int closes = 0;

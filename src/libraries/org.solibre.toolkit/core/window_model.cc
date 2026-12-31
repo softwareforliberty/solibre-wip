@@ -676,6 +676,19 @@ void WindowModel::RecordAll(const std::vector<NodeState *> &nodes) {
   }
 }
 
+void WindowModel::TellLeft(const NodeState &node) const {
+  if (events_ == nullptr) {
+    return;
+  }
+  if (node.NodeKind() == scene::Kind::kField ||
+      node.NodeKind() == scene::Kind::kTextArea) {
+    events_->FieldLeft(node.id_);
+  }
+  if (node.Props().pointer_buttons != 0) {
+    events_->BoxLeft(node.id_);
+  }
+}
+
 void WindowModel::Leave(NodeState &subtree) {
   const bool known = subtree.announced_;
   const std::uint32_t root_id = subtree.id_;
@@ -685,10 +698,7 @@ void WindowModel::Leave(NodeState &subtree) {
     dirty_.erase(node->id_);
     scrolls_.erase(node->id_);
     scroll_tos_.erase(node->id_);
-    if (events_ != nullptr && (node->NodeKind() == scene::Kind::kField ||
-                               node->NodeKind() == scene::Kind::kTextArea)) {
-      events_->FieldLeft(node->id_);
-    }
+    TellLeft(*node);
     if (focus_ && *focus_ == node->id_) {
       focus_.reset();
     }

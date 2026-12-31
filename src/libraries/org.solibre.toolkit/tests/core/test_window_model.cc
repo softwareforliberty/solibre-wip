@@ -2112,6 +2112,19 @@ void TestAFieldOrAreaLeavingTheWindowIsToldToItsEvents() {
   window.model.Root().Release(*area);
   window.model.Root().Release(*box);
   Expect((window.events.left == std::vector<std::uint32_t>{field_id, area_id}));
+  Expect(window.events.boxes_left.empty());
+}
+
+// Covers: canvas-slider R9, R18: a box that takes presses, and leaves the
+// window, is told to the window's events.
+void TestABoxThatTakesPressesLeavingIsToldToTheWindowsEvents() {
+  Window window;
+  Node box = Add(window.model.Root(), Kind::kBox);
+  Expect(edit::SetPointer(*box, 1, app::KeepDrags::kNewest).has_value());
+  const std::uint32_t box_id = box->Id();
+  window.Send();
+  window.model.Root().Release(*box);
+  Expect((window.events.boxes_left == std::vector<std::uint32_t>{box_id}));
 }
 
 // The `label-for` of the text with id `id` in what was sent, or -2 when none.
@@ -2362,5 +2375,6 @@ int main() {
   TestARefusedEditLeavesTheWindowsCountsAlone();
   TestAReplacementThatCannotJoinLeavesAnOldChildOfAnyBigSizeAlone();
   TestAFieldOrAreaLeavingTheWindowIsToldToItsEvents();
+  TestABoxThatTakesPressesLeavingIsToldToTheWindowsEvents();
   return check_status();
 }

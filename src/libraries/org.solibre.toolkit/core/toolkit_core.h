@@ -121,6 +121,11 @@ class ToolkitCore {
 
   /// The text input of the plain fields (file-tracking R39, R40).
   [[nodiscard]] FieldTexts &Texts() { return field_texts_; }
+  /// Marks lost the press on the box `node`, which left `window`
+  /// (canvas-slider R9). It ends at the turn's end.
+  void BoxLeft(std::uint32_t window, std::uint32_t node) {
+    presses_.Lose(window, node);
+  }
 
   /// Sends what the app made since the session began, once, then waits, up
   /// to the next timer, and takes turns until a status: `Quit`'s code, 1 when
@@ -187,6 +192,8 @@ class ToolkitCore {
       const display::protocol::app::OpenPopUp &open) const;
   void Fail(const std::string &cause);
   void DestroyClosed();
+  // Ends each press on a box lost since the last turn (canvas-slider R9).
+  void EndLostPresses();
   [[nodiscard]] bool Send(const Outbound &outbound);
   [[nodiscard]] bool SendAll(const std::vector<Outbound> &messages);
 

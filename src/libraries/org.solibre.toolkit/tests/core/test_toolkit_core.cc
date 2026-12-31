@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,6 +29,7 @@
 #include "../fake_platform.h"
 #include "../support.h"
 #include "core/area_copy.h"
+#include "core/edits.h"
 #include "core/events.h"
 #include "core/node_state.h"
 #include "core/ports.h"
@@ -56,7 +58,9 @@ using solibre::toolkit::Variant;
 using solibre::toolkit::detail::AppEvents;
 using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::Message;
+using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Outbound;
+namespace edit = solibre::toolkit::detail::edit;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::StackEvents;
 using solibre::toolkit::detail::ToolkitCore;
@@ -1219,10 +1223,118 @@ void TestTheAppIsToldTheTurnEndsAfterThePostsAndBeforeTheFlush() {
   Expect(Trace(loop.platform) == "set-menu commit");
 }
 
+// A window with a box that takes presses of the left button, pressed.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct PressedBox {
+  Loop loop;
+  Win window{loop.core};
+  FakeNodeEvents events;
+  std::unique_ptr<NodeState> box = MakeNode(Kind::kBox, &events);
+
+  PressedBox() {
+    window.events.box_left = [this](std::uint32_t node) {
+      loop.core.BoxLeft(window.model.Id(), node);
+    };
+    Expect(window.model.Root().Adopt(*box).has_value());
+    Expect(edit::SetPointer(*box, 1, app::KeepDrags::kNewest).has_value());
+    (void)loop.Connect();
+    (void)loop.core.Turn(
+        Messages(app::BoxPointer{.window = window.model.Id(),
+                                 .node = box->Id(),
+                                 .kind = app::BoxPointerKind::kPress}));
+    Expect(events.pointers.size() == 1);
+  }
+
+  // Runs a turn in which the app does `change`.
+  void In(std::function<void()> change) {
+    loop.core.Post(std::move(change));
+    (void)loop.core.Turn(Messages());
+  }
+
+  // Whether the press ended once, with a cancel.
+  [[nodiscard]] bool Cancelled() const {
+    return events.pointers.size() == 2 &&
+           events.pointers.back().kind == app::BoxPointerKind::kCancel;
+  }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: canvas-slider R9, R18: a press on a box that the turn's callbacks
+// removed, disabled or hid ends before the app is told the turn ends.
+void TestALostPressEndsBeforeTheTurnsEnd() {
+  PressedBox removed;
+  removed.loop.app.ends.clear();
+  removed.events.during_pointer = [&removed] {
+    removed.loop.app.ends.emplace_back("cancel");
+  };
+  removed.In([&removed] { removed.window.model.Root().Release(*removed.box); });
+  Expect(removed.Cancelled());
+  Expect((removed.loop.app.ends == std::vector<std::string>{"cancel", "end"}));
+  PressedBox disabled;
+  disabled.In([&disabled] {
+    Expect(edit::SetEnabled(*disabled.box, false).has_value());
+  });
+  Expect(disabled.Cancelled());
+}
+
+// The box keeps no id of its own, so it is lost though it joins again.
+void TestAPressOnABoxRemovedAndAddedAgainEnds() {
+  PressedBox pressed;
+  const std::uint32_t id = pressed.box->Id();
+  pressed.In([&pressed] {
+    pressed.window.model.Root().Release(*pressed.box);
+    // Once the removal is sent, the box may get its old id back.
+    (void)pressed.window.model.Flush();
+    Expect(pressed.window.model.Root().Adopt(*pressed.box).has_value());
+  });
+  Expect(pressed.box->Id() == id);
+  Expect(pressed.Cancelled());
+}
+
+void TestAPressOnADestroyedBoxEndsUnheard() {
+  PressedBox pressed;
+  pressed.In([&pressed] {
+    pressed.box.reset();
+    pressed.events.life.reset();
+  });
+  Expect(pressed.events.pointers.size() == 1);
+}
+
+// Covers: canvas-slider R9: the window closed, or destroyed by the app.
+void TestAPressInAWindowThatClosesEnds() {
+  PressedBox closed;
+  closed.In(
+      [&closed] { closed.loop.core.CloseWindow(closed.window.model.Id()); });
+  Expect(closed.Cancelled());
+  PressedBox destroyed;
+  destroyed.In([&destroyed] {
+    destroyed.loop.core.Unregister(destroyed.window.model.Id());
+  });
+  Expect(destroyed.Cancelled());
+}
+
+// Covers: canvas-slider R9: the worker replaced. What the handler changes goes
+// in the replay the new worker is sent.
+void TestAPressEndsWhenTheWorkerIsReplaced() {
+  PressedBox pressed;
+  pressed.events.during_pointer = [&pressed] {
+    Expect(edit::SetHidden(*pressed.box, true).has_value());
+  };
+  pressed.loop.platform.ClearSent();
+  ReconnectAsSession1(pressed.loop);
+  Expect(pressed.Cancelled());
+  Expect(pressed.loop.platform.Count<app::Commit>() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestALostPressEndsBeforeTheTurnsEnd();
+  TestAPressOnABoxRemovedAndAddedAgainEnds();
+  TestAPressOnADestroyedBoxEndsUnheard();
+  TestAPressInAWindowThatClosesEnds();
+  TestAPressEndsWhenTheWorkerIsReplaced();
   TestWindowsAreCountedByKindAndTheirPixelsAreSummed();
   TestTheFirstSessionIsAnsweredWithHelloAndJoin();
   TestAVariantReachesTheAppInOrderWithTheEnvironments();

@@ -553,8 +553,13 @@ void TestABoxsPressIsToldToItsNode() {
   app::BoxPointer press{.window = 1,
                         .node = fixture.node->Id(),
                         .kind = app::BoxPointerKind::kPress};
+  press.window = 2;
   fixture.dispatch.Handle(press);
+  press.window = 1;
   press.node = 77;
+  fixture.dispatch.Handle(press);
+  Expect(fixture.events.pointers.empty());
+  press.node = fixture.node->Id();
   fixture.dispatch.Handle(press);
 
   Expect(fixture.events.pointers.size() == 1);

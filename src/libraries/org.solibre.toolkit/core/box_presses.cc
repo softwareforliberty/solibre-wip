@@ -1,6 +1,8 @@
 // The presses `BoxPresses` tracks (canvas-slider R9).
 #include "box_presses.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <memory>
 
 #include "events.h"
@@ -27,25 +29,79 @@ std::shared_ptr<NodeEvents> Hearing(const NodeState *node) {
 
 void BoxPresses::Handle(const NodeState *node,
                         const display::protocol::app::BoxPointer &pointer) {
-  const std::shared_ptr<NodeEvents> events = Hearing(node);
   if (pointer.kind == app::BoxPointerKind::kPress) {
-    if (events != nullptr) {
-      pressed_.insert_or_assign(pointer.window, events);
-      events->Pointer(pointer);
-    }
+    Begin(node, pointer);
     return;
   }
+  const std::shared_ptr<NodeEvents> events = Hearing(node);
   const auto press = pressed_.find(pointer.window);
+  // The worker has ended its press, so one whose end can't be heard is lost.
+  if (events == nullptr && pointer.kind != app::BoxPointerKind::kDrag) {
+    Lose(pointer.window, pointer.node);
+  }
   // A box the toolkit made anew may have the pressed one's id, so the press
   // is the box's only while its events are the same.
-  if (press == pressed_.end() || events == nullptr ||
-      press->second.lock() != events) {
+  if (press == pressed_.end() || press->second.lost || events == nullptr ||
+      press->second.events.lock() != events) {
     return;
   }
   if (pointer.kind != app::BoxPointerKind::kDrag) {
     pressed_.erase(press);
+  } else {
+    press->second.last = pointer;
   }
   events->Pointer(pointer);
+}
+
+void BoxPresses::Begin(const NodeState *node, const app::BoxPointer &pointer) {
+  // Weak, as the earlier press's cancel may destroy the box.
+  const std::weak_ptr<NodeEvents> heard = Hearing(node);
+  if (const auto earlier = pressed_.find(pointer.window);
+      earlier != pressed_.end()) {
+    End(earlier);
+  }
+  if (const std::shared_ptr<NodeEvents> events = heard.lock()) {
+    pressed_.insert_or_assign(
+        pointer.window,
+        Press{.node = pointer.node, .events = events, .last = pointer});
+    events->Pointer(pointer);
+  }
+}
+
+void BoxPresses::Lose(std::uint32_t window, std::uint32_t node) {
+  const auto press = pressed_.find(window);
+  if (press != pressed_.end() && press->second.node == node) {
+    press->second.lost = true;
+  }
+}
+
+void BoxPresses::EndLost(const Find &find) {
+  const auto lost = [&find](const auto &entry) {
+    const auto &[window, press] = entry;
+    return press.lost ||
+           Hearing(find(window, press.node)) != press.events.lock();
+  };
+  // Looked for anew each time: a cancel's handler may lose another press.
+  for (auto press = std::ranges::find_if(pressed_, lost);
+       press != pressed_.end(); press = std::ranges::find_if(pressed_, lost)) {
+    End(press);
+  }
+}
+
+void BoxPresses::EndAll() {
+  while (!pressed_.empty()) {
+    End(pressed_.begin());
+  }
+}
+
+void BoxPresses::End(Presses::iterator press) {
+  // Taken out first, as the handler may destroy the box or its window.
+  Press ended = press->second;
+  pressed_.erase(press);
+  if (const std::shared_ptr<NodeEvents> events = ended.events.lock()) {
+    ended.last.kind = app::BoxPointerKind::kCancel;
+    events->Pointer(ended.last);
+  }
 }
 
 }  // namespace solibre::toolkit::detail

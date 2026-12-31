@@ -208,7 +208,9 @@ void ToolkitCore::OnSession(const app::Session &session) {
   // every window as it is now, with nothing from the app (R54), in as few
   // transactions as the worker's limit on changes allows. A window about to
   // go is not made again, so the new worker is never told to destroy what it
-  // never knew.
+  // never knew. The old worker's presses end first, so that what their
+  // handlers change is in the replay (canvas-slider R9).
+  presses_.EndAll();
   std::vector<Outbound> answer = Answer(session.session);
   std::vector<Outbound> replay;
   for (const auto &[id, model] : windows_) {
@@ -447,6 +449,16 @@ void ToolkitCore::AnswerGonePopUps(std::vector<Outbound> &requests) {
   requests = std::move(kept);
 }
 
+void ToolkitCore::EndLostPresses() {
+  presses_.EndLost(
+      [this](std::uint32_t window, std::uint32_t node) -> const NodeState * {
+        const auto found = windows_.find(window);
+        return found == windows_.end() || closing_.contains(window)
+                   ? nullptr
+                   : found->second->Find(node);
+      });
+}
+
 void ToolkitCore::DestroyClosed() {
   const std::set<std::uint32_t> closing = std::exchange(closing_, {});
   for (const std::uint32_t id : closing) {
@@ -470,6 +482,7 @@ std::optional<int> ToolkitCore::Turn(Received &received) {
   RunPosted();
   RunTimers();
   RunWatches(received.ready);
+  EndLostPresses();
   app_->EndTurn();
   // Nothing reaches a connection that has ended, and a send that failed there
   // would give an orderly end the cause of its own (R57).

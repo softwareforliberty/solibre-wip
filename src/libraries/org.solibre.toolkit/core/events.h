@@ -177,6 +177,11 @@ class WindowEvents {
   /// The field or text area `node` left the window, which drops its Typing
   /// steps (R51). Nothing by default.
   virtual void FieldLeft(std::uint32_t node) { static_cast<void>(node); }
+
+  /// The box `node`, which takes presses, left the window, so a press on it is
+  /// lost (canvas-slider R9). It comes while the tree changes, so it may run no
+  /// handler of the app's. Nothing by default.
+  virtual void BoxLeft(std::uint32_t node) { static_cast<void>(node); }
 };
 
 /// What an undo stack hears of the worker (toolkit-parts R51, R52).

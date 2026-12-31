@@ -91,6 +91,10 @@ class WindowNode final : public WindowEvents {
     }
     core_->Texts().Left(field);
   }
+  /// A box that takes presses left the window: its press is lost (R9).
+  void BoxLeft(std::uint32_t node) override {
+    core_->BoxLeft(model_.Id(), node);
+  }
 
   /// The loop the window is in.
   [[nodiscard]] ToolkitCore &Core() { return *core_; }

@@ -252,6 +252,8 @@ class WindowModel {
   }
   void Join(NodeState &subtree);
   void Leave(NodeState &subtree);
+  // Tells the window's events of a field, area or pressable box that leaves.
+  void TellLeft(const NodeState &node) const;
   // The nodes the subtree's nodes are linked to by a label's link: the
   // control a text names, or the texts that name a control (toolkit-polish
   // R15). Those of them in this window send their records again.

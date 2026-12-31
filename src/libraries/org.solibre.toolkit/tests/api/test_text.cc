@@ -18,9 +18,11 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
 #include "core/edits.h"
+#include "core/events.h"
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
+#include "core/window_model.h"
 #include "edit_field.h"
 #include "harness.h"
 #include "in_turns.h"
@@ -60,7 +62,10 @@ using solibre::toolkit::Wrap;
 using solibre::toolkit::detail::Axis;
 using solibre::toolkit::detail::BoxLook;
 using solibre::toolkit::detail::Kind;
+using solibre::toolkit::detail::NodeState;
+using solibre::toolkit::detail::PointerInput;
 using solibre::toolkit::detail::WidgetNode;
+using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::edit::SetPointer;
 using solibre::toolkit::testing::EditField;
 using solibre::toolkit::testing::InTurns;
@@ -406,7 +411,39 @@ class Pressable final : public Widget {
   Pressable(Pressable &&) = delete;
   Pressable &operator=(Pressable &&) = delete;
   ~Pressable() override { LeaveParent(); }
+
+  [[nodiscard]] WidgetNode &Events() { return Node(); }
 };
+
+// Covers: canvas-slider R9: a window tells the toolkit of a pressed box that
+// left it, so the press ends even when the box joins again in the same turn.
+void TestAPressedBoxThatLeavesAWindowAndJoinsAgainIsCancelled() {
+  Harness harness;
+  Box &box = ContentOf<Box>(harness);
+  auto added = box.Add(std::make_unique<Pressable>());
+  Expect(added.has_value());
+  WidgetNode &node = added->get().Events();
+  std::vector<app::BoxPointerKind> heard;
+  node.OnPointer([&heard, &node](const PointerInput &input) {
+    heard.push_back(input.kind);
+    NodeState &state = node.State();
+    NodeState *parent = state.Parent();
+    if (input.kind == app::BoxPointerKind::kPress) {
+      WindowModel *window = state.Window();
+      parent->Release(state);
+      // Once the removal is sent, the box may get its old id back.
+      (void)window->Flush();
+      Expect(parent->Adopt(state).has_value());
+    }
+  });
+
+  Expect(harness.Run({Messages(app::BoxPointer{
+             .window = 1, .node = 2, .kind = app::BoxPointerKind::kPress})}) ==
+         1);
+  Expect((heard ==
+          std::vector<app::BoxPointerKind>{app::BoxPointerKind::kPress,
+                                           app::BoxPointerKind::kCancel}));
+}
 
 // Covers: canvas-slider R11, R19
 void TestABoxThatTakesPressesIsRefusedInAButtonsContent() {
@@ -667,6 +704,7 @@ int main() {
   TestAButtonsContentReplacesItsTextAndSetTextReplacesTheContent();
   TestAControlInAButtonsContentIsRefusedAndTheTextStays();
   TestABoxThatTakesPressesIsRefusedInAButtonsContent();
+  TestAPressedBoxThatLeavesAWindowAndJoinsAgainIsCancelled();
   TestAFieldHasTheFieldLookTheRoleAndItsPlaceholderAsItsLabel();
   TestAFieldsSettersSendTheValuesOfTheInterface();
   TestATextPastTheMaximumLengthAndAMaximumBelowTheTextAreRefused();
