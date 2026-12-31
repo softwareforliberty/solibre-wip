@@ -413,7 +413,7 @@ void HearValues(Slider &slider, Values &heard) {
       [&heard](double value) { heard.push_back(std::round(value)); });
 }
 
-// Covers: canvas-slider R1, R13, R16
+// Covers: canvas-slider R1, R2, R13, R14
 void TestAPressAndDragOfASliderReachTheAppAndTheValueDrawnWaitsForIt() {
   Rig rig;
   Slider &slider = SliderIn(rig, 50);
@@ -438,7 +438,7 @@ void TestAPressAndDragOfASliderReachTheAppAndTheValueDrawnWaitsForIt() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: canvas-slider R1, R18
+// Covers: canvas-slider R1, R2, R16
 void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
   constexpr std::uint32_t kTabKey = 0xff09;
   constexpr std::uint32_t kRightKey = 0xff53;
@@ -467,7 +467,7 @@ void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: canvas-slider R2, R3, R16
+// Covers: canvas-slider R2, R3
 void TestABusyAppHearsAPressTheNewestDragAndTheRelease() {
   Rig rig;
   Slider &slider = SliderIn(rig, 50);
@@ -497,7 +497,7 @@ void TestABusyAppHearsAPressTheNewestDragAndTheRelease() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: canvas-slider R13, R16
+// Covers: canvas-slider R18
 void TestASliderDisabledMidDragKeepsItsValue() {
   Rig rig;
   Slider &slider = SliderIn(rig, 50);

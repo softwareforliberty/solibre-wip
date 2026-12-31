@@ -786,6 +786,12 @@ Now: file-tracking Menu protocol (the `app` interface is version 12 and
 `open-pop-up` and a menu window's `create-window` carry a `count` in place of
 `items`; a submenu item and `create-window`'s `submenu-window` are new; the
 Text protocol's messages are new too).
+Now: canvas-slider Interfaces (the `app` and `worker` interfaces are version
+13, each risen in place: `box-pointer` is new; `set-box` gains
+`pointer-buttons`, `keep-drags`, `focusable` and `takes-ring`; `set-scroll`
+gains `axes` and `keep-center`; `pointer` and `scroll` gain `modifiers`;
+`set-surface`'s `pixels` are optional; sizes run to 32,768 and `grow` to
+65,535; the versions' other messages stay).
 Now: toolkit-polish App interface (the `app` interface is version 10 and
 `worker` version 9, each risen in place, the earlier version's messages not
 kept: `item` gains `enabled`, `selection-focus`, `focus-ring` and `overlay`;

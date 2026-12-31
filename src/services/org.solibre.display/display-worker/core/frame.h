@@ -63,12 +63,12 @@ enum class ScrollAxis : std::uint8_t { kX, kY };
 /// the scroll bar's band and thumb (R72).
 struct ScrollParts {
   /// The device pixels of the indicator's thumb, cut to the node's box, and
-  /// its colour with the fade applied; empty for a node that shows none.
+  /// its color with the fade applied; empty for a node that shows none.
   PixelRect indicator{};
   Colour indicator_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
   /// The bar's band, which takes the pointer whether the bar shows or not, and
   /// its thumb, in device pixels, cut to the node's box; empty for content
-  /// that fits. While the bar shows (or fades) it has the colours of its track
+  /// that fits. While the bar shows (or fades) it has the colors of its track
   /// and its thumb, and the radius of the thumb's ends, and there is no
   /// indicator.
   PixelRect band{};
@@ -148,7 +148,7 @@ struct ResolvedNode {
   std::vector<PixelRect> selection;
   Colour selection_colour;
   /// What a scroll, list or grid shows of its scroll across and down. A
-  /// grid's two bars have the same colours.
+  /// grid's two bars have the same colors.
   ScrollParts scroll_x;
   ScrollParts scroll_y;
   /// A grid's drawn parts, back to front.

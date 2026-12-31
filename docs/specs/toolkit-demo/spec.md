@@ -101,6 +101,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   node, with its top below the
   node's top by the node's height less the thumb's length, times the
   offset, divided by the content's height less the node's.
+  Now: canvas-slider R21: the length of the bar's track takes the node's
+  height's place in the thumb's length and room, and is shorter than the node
+  when a two-way view shows both bars; a bar along the bottom uses widths.
 - **Decimal:** an optional `-`, one or more ASCII digits, then optionally
   `.` and one or more digits, such as `12` or `-0.5`; no `+`, exponent,
   space, `nan` or `inf`. Every decimal in this spec's values is one.

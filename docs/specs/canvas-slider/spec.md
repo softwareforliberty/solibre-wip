@@ -324,8 +324,8 @@ glossary's.
   Scene nodes' `grow` row, whose wire limit rises to 65,535 while `SetGrow`'s
   stays 1,000 (R15); scene-workers' `set-surface` row, whose pixels become
   optional (R26), and `pointer` row, and toolkit-demo's `scroll` message, which
-  both gain modifiers (R6, R22); toolkit-demo's Control and Focusable
-  definitions (R17), Scene nodes' `box` row (R5, R10, R17), Tree rules (R11,
+  both gain modifiers (R6, R22); toolkit-demo's Thumb definition (R21) and its
+  Control and Focusable definitions (R17), Scene nodes' `box` row (R5, R10, R17), Tree rules (R11,
   R19, R26) and the Limits row on input kept by a worker (R3, R10).
 - **R34:** A decision record, at the next free number (0046, as 0045 is taken),
   says how a large zoomed image is shown: image pieces the app composes in a
@@ -479,3 +479,4 @@ None.
 | 2026-12-31 | R23 | Keeping the center also ends a held page, follows a view resized in the same commit, and counts a window resize that comes with a commit | The spec left these cases open |
 | 2026-12-31 | R9 | A press also ends in `kCancel` when the display's core restarts | rebuild-1 bug-reviewer 2: the release never arrives, so the press stayed open and the window took no further one |
 | 2026-12-31 | R5, R8, R11 | Says that a press begins only when no other button is held, and that a linked label takes its own presses | rebuild-1 spec-reviewer 2: the code, and tests of it, already do both |
+| 2026-12-31 | R33 | Names toolkit-demo's Thumb definition | rebuild-1 project-docs-reviewer 3 |

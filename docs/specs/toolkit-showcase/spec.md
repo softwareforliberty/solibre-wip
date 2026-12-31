@@ -429,7 +429,7 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 The design gives the exact names; toolkit-parts R37 (optionals) holds for
 each.
 
-Now: canvas-slider R23 (R12): `ScrollView` also gains `SetAxes`, which lets
+Now: canvas-slider R20, R21, R23 (R12): `ScrollView` also gains `SetAxes`, which lets
 it scroll both ways, and `SetKeepsCenter`; `ScrollTo` then also puts the
 widget's left edge at the view's left, or as far as the content's end
 allows.
