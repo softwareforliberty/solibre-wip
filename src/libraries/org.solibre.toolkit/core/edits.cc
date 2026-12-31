@@ -1,5 +1,6 @@
 #include "edits.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -282,6 +283,31 @@ Result SetOverflow(NodeState &node, Overflow overflow) {
 
 Result SetEnabled(NodeState &node, bool enabled) {
   return node.Edit([&](Properties &record) { record.enabled = enabled; });
+}
+
+Result SetSliderRange(NodeState &node, int min, int max) {
+  return node.Edit([&](Properties &record) {
+    record.slider_min = min;
+    record.slider_max = max;
+    if (min < max) {
+      record.slider_value = std::clamp(record.slider_value, min, max);
+    }
+  });
+}
+
+Result SetSliderValue(NodeState &node, int value) {
+  return node.Edit([&](Properties &record) {
+    record.slider_value =
+        std::clamp(value, record.slider_min, record.slider_max);
+  });
+}
+
+Result SetTrack(NodeState &node, bool track) {
+  return node.Edit([&](Properties &record) { record.track = track; });
+}
+
+Result SetKeepCenter(NodeState &node, bool keep) {
+  return node.Edit([&](Properties &record) { record.keep_center = keep; });
 }
 
 Result SetOn(NodeState &node, bool on) {

@@ -1,5 +1,6 @@
 #include "window_model.h"
 
+// jscpd:ignore-start (the includes a file names, as the include check asks)
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -7,6 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -21,6 +23,7 @@
 #include "protocol/app.h"
 #include "scene/limits.h"
 #include "scene/rules.h"
+// jscpd:ignore-end
 
 namespace solibre::toolkit::detail {
 namespace {
@@ -42,29 +45,26 @@ Properties RootProperties() {
   return properties;
 }
 
+// The scene's kind of each node the app sees as other than a box.
+constexpr std::array<std::pair<scene::Kind, app::NodeKind>, 9> kNodeKinds{{
+    {scene::Kind::kButton, app::NodeKind::kButton},
+    {scene::Kind::kScroll, app::NodeKind::kScroll},
+    {scene::Kind::kList, app::NodeKind::kList},
+    {scene::Kind::kText, app::NodeKind::kText},
+    {scene::Kind::kField, app::NodeKind::kField},
+    {scene::Kind::kTextArea, app::NodeKind::kTextArea},
+    {scene::Kind::kSwitch, app::NodeKind::kSwitch},
+    {scene::Kind::kSlider, app::NodeKind::kSlider},
+    {scene::Kind::kSurface, app::NodeKind::kSurface},
+}};
+
 app::NodeKind NodeKindOf(scene::Kind kind) {
-  switch (kind) {
-    case scene::Kind::kButton:
-      return app::NodeKind::kButton;
-    case scene::Kind::kScroll:
-      return app::NodeKind::kScroll;
-    case scene::Kind::kList:
-      return app::NodeKind::kList;
-    case scene::Kind::kText:
-      return app::NodeKind::kText;
-    case scene::Kind::kField:
-      return app::NodeKind::kField;
-    case scene::Kind::kTextArea:
-      return app::NodeKind::kTextArea;
-    case scene::Kind::kSwitch:
-      return app::NodeKind::kSwitch;
-    case scene::Kind::kSurface:
-      return app::NodeKind::kSurface;
-    case scene::Kind::kRegion:
-      return app::NodeKind::kRegion;
-    default:  // A box.
-      return app::NodeKind::kBox;
+  if (kind == scene::Kind::kRegion) {
+    return app::NodeKind::kRegion;
   }
+  const auto found = std::ranges::find(
+      kNodeKinds, kind, &std::pair<scene::Kind, app::NodeKind>::first);
+  return found == kNodeKinds.end() ? app::NodeKind::kBox : found->second;
 }
 
 // The common start of a node's `set-` message.
@@ -391,6 +391,7 @@ scene::WindowCounts WindowModel::CountsWithout(const NodeState *leaving) const {
       --counts.nodes;
       counts.text_bytes -= node->counted_text_;
       counts.motions -= node->motions_.size();
+      counts.sliders -= node->NodeKind() == scene::Kind::kSlider ? 1 : 0;
     }
   }
   return counts;
@@ -403,6 +404,7 @@ struct Added {
   std::size_t nodes;
   std::size_t text;
   std::size_t motions;
+  std::size_t sliders;
 };
 
 // Whether a window holding `counts` takes the subtree under `parent`, which
@@ -423,6 +425,13 @@ Result CheckJoinLimits(const scene::WindowCounts &counts,
   if (const auto fits = Mapped(counts.CheckText(added.text)); !fits) {
     return fits;
   }
+  if (added.sliders > 0) {
+    scene::WindowCounts after = counts;
+    after.sliders += added.sliders - 1;
+    if (const auto fits = Mapped(after.CheckSlider()); !fits) {
+      return fits;
+    }
+  }
   if (added.motions > 0) {
     scene::WindowCounts after = counts;
     after.motions += added.motions - 1;
@@ -439,6 +448,7 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
   std::size_t text = 0;
   std::size_t motions = 0;
   std::size_t sets = 0;
+  std::size_t sliders = 0;
   for (const NodeState *node : subtree.Subtree()) {
     // A record built outside a window is tested whole as it joins one.
     if (const auto record = CheckRecord(node->NodeKind(), node->Props());
@@ -448,10 +458,11 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
     ++size;
     text += TextBytesOf(node->NodeKind(), node->Props());
     motions += node->motions_.size();
+    sliders += node->NodeKind() == scene::Kind::kSlider ? 1 : 0;
     sets += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
   if (const auto fits = CheckJoinLimits(CountsWithout(leaving), parent, subtree,
-                                        {size, text, motions});
+                                        {size, text, motions, sliders});
       !fits) {
     return fits;
   }
@@ -476,6 +487,7 @@ void WindowModel::Join(NodeState &subtree) {
     ++counts_.nodes;
     counts_.text_bytes += node->counted_text_;
     counts_.motions += node->motions_.size();
+    counts_.sliders += node->NodeKind() == scene::Kind::kSlider ? 1 : 0;
     messages += kMessagesPerNode + node->motions_.size();
     messages += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
@@ -491,6 +503,7 @@ void WindowModel::Leave(NodeState &subtree) {
     --counts_.nodes;
     counts_.text_bytes -= node->counted_text_;
     counts_.motions -= node->motions_.size();
+    counts_.sliders -= node->NodeKind() == scene::Kind::kSlider ? 1 : 0;
     // An id the worker was told of is its own until the removal is sent.
     if (node->announced_) {
       release_after_flush_.push_back(node->id_);
@@ -577,21 +590,61 @@ std::uint32_t WindowModel::BeforeOf(const NodeState &node) {
   return 0;
 }
 
-void WindowModel::Describe(const NodeState &node,
-                           std::vector<Outbound> &out) const {
+namespace {
+
+// The `set-` message of a control, whose record holds its state, or none for
+// any other kind of node.
+std::optional<Message> ControlOf(std::uint32_t window, const NodeState &node) {
   const Properties &p = node.Props();
   switch (node.NodeKind()) {
     case scene::Kind::kButton: {
-      auto set = SetOf<app::SetButton>(id_, node);
+      auto set = SetOf<app::SetButton>(window, node);
       TakeFlex(set, p);
       set.enabled = p.enabled;
       set.hover_events = p.hover_events;
-      out.push_back({std::move(set), nullptr});
-      break;
+      return set;
     }
+    case scene::Kind::kSwitch: {
+      auto set = SetOf<app::SetSwitch>(window, node);
+      set.on = p.on;
+      set.enabled = p.enabled;
+      set.seen = p.seen;
+      return set;
+    }
+    case scene::Kind::kSlider: {
+      auto set = SetOf<app::SetSlider>(window, node);
+      set.min = p.slider_min;
+      set.max = p.slider_max;
+      set.value = p.slider_value;
+      set.enabled = p.enabled;
+      set.seen = p.seen;
+      return set;
+    }
+    case scene::Kind::kText:
+      return TextOf(window, node);
+    case scene::Kind::kField:
+      return FieldOf(window, node);
+    case scene::Kind::kTextArea:
+      return TextAreaOf(window, node);
+    default:
+      return std::nullopt;
+  }
+}
+
+}  // namespace
+
+void WindowModel::Describe(const NodeState &node,
+                           std::vector<Outbound> &out) const {
+  const Properties &p = node.Props();
+  if (auto control = ControlOf(id_, node)) {
+    out.push_back({std::move(*control), nullptr});
+    return;
+  }
+  switch (node.NodeKind()) {
     case scene::Kind::kScroll: {
       auto set = SetOf<app::SetScroll>(id_, node);
       set.container = p.container;
+      set.keep_center = p.keep_center;
       out.push_back({std::move(set), nullptr});
       break;
     }
@@ -603,29 +656,15 @@ void WindowModel::Describe(const NodeState &node,
       out.push_back({std::move(set), nullptr});
       break;
     }
-    case scene::Kind::kText:
-      out.push_back({TextOf(id_, node), nullptr});
-      break;
-    case scene::Kind::kField:
-      out.push_back({FieldOf(id_, node), nullptr});
-      break;
-    case scene::Kind::kTextArea:
-      out.push_back({TextAreaOf(id_, node), nullptr});
-      break;
-    case scene::Kind::kSwitch: {
-      auto set = SetOf<app::SetSwitch>(id_, node);
-      set.on = p.on;
-      set.enabled = p.enabled;
-      set.seen = p.seen;
-      out.push_back({std::move(set), nullptr});
-      break;
-    }
     case scene::Kind::kSurface:
       PushSurface(id_, node, out);
       break;
-    case scene::Kind::kRegion:
-      out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
+    case scene::Kind::kRegion: {
+      auto set = SetOf<app::SetRegion>(id_, node);
+      set.track = p.track;
+      out.push_back({std::move(set), nullptr});
       break;
+    }
     default: {  // A box.
       auto set = SetOf<app::SetBox>(id_, node);
       TakeFlex(set, p);

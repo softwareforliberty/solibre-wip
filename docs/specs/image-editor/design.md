@@ -252,7 +252,7 @@ Unattended decisions, each with what wasn't chosen:
 - **Interface:**
   - Public (new headers): `color.h` (`Color`: `Parse`, `Hex`, `==`);
     `pointer_area.h` (`PointerArea`, `PointerEvent`, `PointerButton`);
-    `slider.h` (`Slider`); `color_well.h` (`ColorWell(Application &)`);
+    `slider.h` (`Slider`, made by `Slider::Make`); `color_well.h` (`ColorWell(Application &)`);
     `palette.h` (`Palette`, `DefaultColors()`); `color_picker.h`
     (`ColorPicker`: `Of(Application &) -> ColorPicker &`, `IsShown`,
     `Close`, `ActiveWell`). Changed: `scroll_view.h` (`SetKeepsCenter`),
@@ -690,3 +690,4 @@ and seen to fail on a planted breach, before the code it covers.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-14 | Schemas, Toolkit | `pointer`'s ±1,048,576 bound | spike-1 spec-reviewer 4: spec's App interface now says so |
+| 2026-12-14 | Schemas, Toolkit | `Slider::Make` | spike-1 spec-reviewer 10: spec's Toolkit API now says so |

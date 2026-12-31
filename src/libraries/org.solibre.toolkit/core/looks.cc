@@ -32,6 +32,9 @@ constexpr std::uint16_t kRestGrow = 7;
 // The size of a switch node, in units.
 constexpr std::int32_t kSwitchWidth = 40;
 constexpr std::int32_t kSwitchHeight = 24;
+// A slider's default size, in units.
+constexpr std::int32_t kSliderWidth = 160;
+constexpr std::int32_t kSliderHeight = 24;
 
 Properties WithRole(std::string_view role) {
   Properties properties;
@@ -176,5 +179,21 @@ Properties SwitchTrackLook(std::string_view text) {
 }
 
 Properties ImageLook() { return WithRole("image"); }
+
+Properties SliderLook(int min, int max, int value) {
+  Properties properties = WithRole("slider");
+  properties.item.width = kSliderWidth;
+  properties.item.height = kSliderHeight;
+  properties.slider_min = min;
+  properties.slider_max = max;
+  properties.slider_value = value;
+  return properties;
+}
+
+Properties PointerAreaLook() {
+  Properties properties = WithRole(kGroup);
+  properties.track = true;
+  return properties;
+}
 
 }  // namespace solibre::toolkit::detail

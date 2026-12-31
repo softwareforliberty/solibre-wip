@@ -30,11 +30,17 @@ class SOLIBRE_TOOLKIT_EXPORT ScrollView final : public Widget {
   /// Takes the scroll view and its content out of its window.
   ~ScrollView() override;
 
+  /// Sets whether the view keeps its content's center where it is when the
+  /// content's size changes: at the commit, the worker scales each axis's
+  /// offset so the content's point at the view's center stays there, clamped
+  /// (image-editor R21). Off by default.
+  [[nodiscard]] std::expected<void, Error> SetKeepsCenter(bool keeps);
+
+  // jscpd:ignore-start (a constrained template, so it is declared in each class
+  // that takes content)
   /// Sets the content, which the view owns, in place of any it had, and gives
   /// a reference to it, or the rule that was broken. The content is destroyed
   /// when it fails.
-  // jscpd:ignore-start (a constrained template, so it is declared in each class
-  // that takes content)
   template <std::derived_from<Widget> W>
   [[nodiscard]] std::expected<std::reference_wrapper<W>, Error> SetContent(
       std::unique_ptr<W> content) {

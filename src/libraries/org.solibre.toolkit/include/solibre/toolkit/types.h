@@ -295,6 +295,40 @@ struct Point {
   bool operator==(const Point &other) const = default;
 };
 
+/// The button of a pointer event (image-editor R2).
+enum class PointerButton : std::uint8_t {
+  /// The left button.
+  kLeft,
+  /// The right button.
+  kRight,
+};
+
+/// What a pointer event of a drag is.
+enum class PointerKind : std::uint8_t {
+  /// A button went down in the area.
+  kPress,
+  /// The pointer moved while the button was held, wherever it is.
+  kMotion,
+  /// The button came up.
+  kRelease,
+};
+
+/// One event of a drag in a `PointerArea` (image-editor R2).
+struct PointerEvent {
+  /// What happened.
+  PointerKind kind = PointerKind::kPress;
+  /// The button that is held.
+  PointerButton button = PointerButton::kLeft;
+  /// Where the pointer is, in units from the area's top left: negative or
+  /// past its size when the pointer is outside it.
+  Point place;
+  /// Whether Shift was held.
+  bool shift = false;
+
+  /// Whether both events are the same.
+  bool operator==(const PointerEvent &other) const = default;
+};
+
 /// An app the core found, as the desktop is told of it (`found-app`, desktop
 /// R51).
 struct FoundAppInfo {

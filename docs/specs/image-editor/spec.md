@@ -415,7 +415,7 @@ gain `slider`, `color-well` and `swatch`.
 | `Color` | `r`, `g`, `b`, each 0 to 255; `Parse(text)`, or `Error::kColorInvalid` (R9); `Hex()`; `==` |
 | `PointerButton` | a new enum: `kLeft`, `kRight` |
 | `PointerArea` | a `region` with `track` true (R2); `OnPointer(handler(const PointerEvent &))`, `PointerEvent` holding `kind` (`kPress`, `kMotion`, `kRelease`), `button` (a `PointerButton`), `place` (`Point`, units), `shift` |
-| `Slider` | made with `min`, `max` and value; `SetRange`, `SetValue`, `Value()`, `SetEnabled`, `OnChanged(handler(int))`; errors as R8 says. Default look: the `slider` node, 160 × 24 |
+| `Slider` | `Slider::Make(min, max, value) -> std::expected<std::unique_ptr<Slider>, Error>`; `SetRange`, `SetValue`, `Value()`, `SetEnabled`, `OnChanged(handler(int))`; errors as R8 says. Default look: the `slider` node, 160 × 24 |
 | `ScrollView` | its content may be wider than it, and scrolls across (R6); `SetKeepsCenter(bool)`, `keep-center`, off by default (R21) |
 | `Widget` | places and sizes up to 32,768 units |
 | `ColorWell` | made with the `Application`; `SetColor`, `GetColor()`, `SetEnabled`, `OnChanged(handler(Color))` (R10). Default look: [Color well](#color-well) |
@@ -701,3 +701,4 @@ None.
 | 2026-12-14 | Toolkit API | `ColorPicker::Of(application)` in place of `Application::Picker()` | design-1 architecture-reviewer 3: `Application` names no widget built on it (unattended decision) |
 | 2026-12-14 | App interface, Toolkit API | `keep-center` is a boolean, off by default | spec-3 spec-reviewer 1: existing scroll views keep today's behavior |
 | 2026-12-14 | App interface | `pointer`'s `x` and `y` bounded at ±1,048,576 units, a place beyond clamped | spike-1 spec-reviewer 4: the spike's schema bound it with no spec line |
+| 2026-12-14 | Toolkit API | `Slider` is made by `Slider::Make`, giving the error R8 names | spike-1 spec-reviewer 10: a widget whose making can fail has a factory under `-fno-exceptions` |

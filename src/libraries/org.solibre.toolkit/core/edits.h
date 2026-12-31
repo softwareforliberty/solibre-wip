@@ -76,6 +76,16 @@ using Result = std::expected<void, Error>;
 /// Sets whether the worker sends `hovered` for a button.
 [[nodiscard]] Result SetHoverEvents(NodeState &node, bool wanted);
 [[nodiscard]] Result SetEnabled(NodeState &node, bool enabled);
+/// Sets a slider's range, which clamps its value into it, or
+/// `Error::kOutOfRange` for a range of the wrong order or past -32,768 to
+/// 32,767.
+[[nodiscard]] Result SetSliderRange(NodeState &node, int min, int max);
+/// Sets a slider's value, clamped into its range.
+[[nodiscard]] Result SetSliderValue(NodeState &node, int value);
+/// Sets whether a region tracks drags.
+[[nodiscard]] Result SetTrack(NodeState &node, bool track);
+/// Sets whether a scroll view keeps its content's center.
+[[nodiscard]] Result SetKeepCenter(NodeState &node, bool keep);
 /// Sets whether a switch is on, which is sent with the latest flip heard of.
 [[nodiscard]] Result SetOn(NodeState &node, bool on);
 /// Sets a button's label unless the app set it.

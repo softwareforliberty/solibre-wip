@@ -104,6 +104,30 @@ void WidgetNode::Flipped(bool on) {
   handler(on);
 }
 
+void WidgetNode::OnPointer(std::function<void(const PointerEvent &)> handler) {
+  on_pointer_ = std::move(handler);
+}
+
+void WidgetNode::Pointer(const PointerEvent &event) {
+  if (!on_pointer_) {
+    return;
+  }
+  const auto handler = on_pointer_;
+  handler(event);
+}
+
+void WidgetNode::OnSlid(std::function<void(int)> handler) {
+  on_slid_ = std::move(handler);
+}
+
+void WidgetNode::Slid(int value) {
+  if (!on_slid_) {
+    return;
+  }
+  const auto handler = on_slid_;
+  handler(value);
+}
+
 void WidgetNode::OnAreaEdited(
     std::function<void(const AppliedEdit &)> handler) {
   on_area_edited_ = std::move(handler);

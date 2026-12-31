@@ -390,22 +390,26 @@ desktop and later GUI tasks, and the developer through `make run` and
   pointer is over the thumb and no press holds, and
   `scroll.bar.thumb.pressed` while a drag (R74) holds, each change moving
   over `motion.state` as R43 says.
+  Now: image-editor R6: also across, a `scroll` node's bottom bar, as its R6 says.
 - **R73:** The bar's band takes the pointer whether the bar is shown or
   not: a press in it goes to the bar and no node under it, and no node
   under it is hovered while the pointer is in it. A press that began
   outside the band keeps the pointer until its release, the band taking
   none of it. A press of another button than the left does nothing there. A scroll event over it scrolls its node
   as R38 says. The cursor over it is the arrow.
+  Now: image-editor R6: the same for the bottom bar, across.
 - **R74:** A left press on the thumb, then motion, drags it: until the
   release, wherever the pointer goes, the thumb moves by the pointer's
   vertical motion, keeping the point pressed under the pointer as far as the
   thumb can go, and the content's offset follows the thumb at once, as
   Thumb defines it. The press stops a glide or an eased scroll.
+  Now: image-editor R6: the same for the bottom bar, across.
 - **R75:** A left press in the track above or below the thumb moves the
   content one page, the node's height less 48 units, towards the pointer,
   eased over `motion.scroll` as a wheel notch is (R38). Held 500 ms, it
   moves one more page every 100 ms until the thumb covers the pointer or
   the release.
+  Now: image-editor R6: the same for the bottom bar, across.
 
 ### Animation
 
@@ -748,9 +752,9 @@ motion of it, and only where it is drawn, its ancestors' clips applied.
 | `align` | box | `start`, `centre`, `end`, `stretch` | `align-items` |
 | `gap` | box | a spacing role or token, or 0 to 1,000 | `gap` |
 | `padding-top`, `-right`, `-bottom`, `-left` | containers, field | as `gap` | `padding` |
-| `x`, `y` | items under `none` | 0 to 8192 | — |
-| `width`, `height` | items | `auto` or 0 to 8192 | `flex-basis` and the cross size; `auto` is the content size (R13) |
-| `min-width`, `min-height`, `max-width`, `max-height` | items | 0 to 8192; `max-` also `none` | as named; `min-` defaults to 0, not `auto` |
+| `x`, `y` | items under `none` | 0 to 8192 (Now: image-editor R6: 0 to 32,768) | — |
+| `width`, `height` | items | `auto` or 0 to 8192 (Now: image-editor R6: 32,768) | `flex-basis` and the cross size; `auto` is the content size (R13) |
+| `min-width`, `min-height`, `max-width`, `max-height` | items | 0 to 8192 (Now: image-editor R6: 32,768); `max-` also `none` | as named; `min-` defaults to 0, not `auto` |
 | `grow`, `shrink` | items | 0 to 1,000 | `flex-grow`, `flex-shrink`; defaults 0 and 1 |
 | `align-self` | items | `auto`, `start`, `centre`, `end`, `stretch` | `align-self` |
 
@@ -1278,3 +1282,4 @@ None.
 | 2026-12-13 | R61 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R71, Smoke test | `Now: system-settings R34` lines: `frame time at scale 2` runs System Settings first, and the `settings` rows follow `worker frame times` | system-settings R34, R27 (build batch 6). |
 | 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. Renamed by source-layout. R3 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R36, R39. |
+| 2026-12-14 | R72 to R75, Widget sizes | Now lines: scrolling across and sizes to 32,768 units | image-editor R6, R8 |

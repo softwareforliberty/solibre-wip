@@ -38,6 +38,9 @@ inline constexpr std::uint16_t kDefaultMaxLength = 1024;
 // Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 
+/// A new slider record's greatest value.
+inline constexpr std::int32_t kDefaultSliderMax = 100;
+
 /// A node's properties, those of its kind meaningful: the item and container
 /// properties of the `app` interface's version 2 as they are sent, and the
 /// kind's own.
@@ -89,6 +92,14 @@ struct Properties {
   /// toolkit has heard of, which each `set-field` or `set-switch` carries
   /// (R35).
   std::uint32_t seen = 0;
+  /// A slider's range and value (image-editor R4, R5).
+  std::int32_t slider_min = 0;
+  std::int32_t slider_max = kDefaultSliderMax;
+  std::int32_t slider_value = 0;
+  /// Whether a region is a pointer area's, which tracks drags (R2).
+  bool track = false;
+  /// Whether a scroll view keeps its content's center at a size change (R21).
+  bool keep_center = false;
   /// A list's number of rows.
   std::uint32_t rows = 0;
   /// A list's row height.
@@ -214,6 +225,10 @@ class NodeState {
   /// Keeps the state of a flip the worker made, with its serial, without
   /// sending it back (system-settings R14). Of a switch.
   void Flip(bool on, std::uint32_t serial);
+
+  /// Keeps the value of a change the worker made to a slider, with its
+  /// serial, without sending it back (image-editor R8).
+  void Slide(std::int32_t value, std::uint32_t serial);
 
   /// A text area's copy of its text; null for any other kind of node.
   [[nodiscard]] AreaCopy *Area() const { return area_.get(); }

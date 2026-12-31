@@ -59,6 +59,18 @@ Result CheckFieldRecord(const Properties &next) {
   return Mapped(scene::CheckFieldText(next.text, next.max_length));
 }
 
+// A slider's range is within -32,768 to 32,767 and its minimum is below its
+// maximum (image-editor R8).
+Result CheckSliderRecord(const Properties &record) {
+  constexpr std::int32_t kLowest = -32768;
+  constexpr std::int32_t kHighest = 32767;
+  if (record.slider_min < kLowest || record.slider_max > kHighest ||
+      record.slider_min >= record.slider_max) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  return {};
+}
+
 }  // namespace
 
 namespace {
@@ -91,6 +103,8 @@ Result CheckKindRecord(scene::Kind kind, const Properties &record) {
       return Mapped(scene::CheckText(record.text));
     case scene::Kind::kField:
       return CheckFieldRecord(record);
+    case scene::Kind::kSlider:
+      return CheckSliderRecord(record);
     default:  // The other kinds have nothing more.
       break;
   }
@@ -301,6 +315,11 @@ void NodeState::Accept(const std::string &text, std::uint32_t serial) {
 
 void NodeState::Flip(bool on, std::uint32_t serial) {
   props_.on = on;
+  props_.seen = serial;
+}
+
+void NodeState::Slide(std::int32_t value, std::uint32_t serial) {
+  props_.slider_value = value;
   props_.seen = serial;
 }
 

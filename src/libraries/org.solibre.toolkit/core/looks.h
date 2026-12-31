@@ -57,6 +57,10 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties SwitchTrackLook(std::string_view text);
 /// An image.
 [[nodiscard]] Properties ImageLook();
+/// A slider node, 160 by 24 units (image-editor R4).
+[[nodiscard]] Properties SliderLook(int min, int max, int value);
+/// A pointer area: a region that tracks drags (image-editor R2).
+[[nodiscard]] Properties PointerAreaLook();
 
 }  // namespace solibre::toolkit::detail
 
