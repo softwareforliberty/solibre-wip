@@ -164,6 +164,10 @@ enum class WindowKind : std::uint8_t {
 /// editor.
 [[nodiscard]] Check CheckChild(Kind parent, Kind child,
                                std::size_t parent_children);
+/// A box that reports its pointer events: it takes presses of its own, as a
+/// control does, so it is never under a button. The caller finds whether any
+/// ancestor is one.
+[[nodiscard]] Check CheckPointerBox(bool under_button);
 /// Whether a node of this kind is a control: one that takes focus, which
 /// `focus-field` may name and a button holds none of.
 [[nodiscard]] bool IsControl(Kind kind);
@@ -193,6 +197,18 @@ enum class WindowKind : std::uint8_t {
 /// `node-add`'s `before`: 0, or a child of the parent, and never under a list.
 [[nodiscard]] Check CheckBefore(std::uint32_t before, Kind parent,
                                 bool is_child_of_parent);
+
+/// A surface's size, in pixels.
+struct PixelSize {
+  std::uint32_t width = 0;
+  std::uint32_t height = 0;
+
+  friend bool operator==(const PixelSize &, const PixelSize &) = default;
+};
+
+/// Whether a `set-surface` of `next` may leave its pixels out, keeping those
+/// the surface holds. `held` is none for a surface without pixels.
+[[nodiscard]] bool KeepsPixels(std::optional<PixelSize> held, PixelSize next);
 
 /// An item's `max-` is `kNoMaximum` for `none`.
 inline constexpr int kNoMaximum = -1;

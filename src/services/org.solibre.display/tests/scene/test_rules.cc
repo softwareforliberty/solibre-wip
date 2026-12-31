@@ -306,7 +306,8 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
 // the `switch` and the `grid`.
 // Covers: toolkit-showcase Accessibility roles: and the six the showcase adds;
 // toolkit-polish R50: and the checkable menu item's.
-void TestTheAccessibilityRolesAreTheSpecsTwentyFour() {
+// Covers: canvas-slider R19: and the slider's.
+void TestTheAccessibilityRolesAreTheSpecsTwentyFive() {
   for (const char *role :
        {"window", "group",     "button",   "text-field",        "label",
         "list",   "list-item", "image",    "progress",          "menu-bar",
@@ -315,6 +316,7 @@ void TestTheAccessibilityRolesAreTheSpecsTwentyFour() {
         "select", "separator", "heading",  "menu-item-checkbox"}) {
     Expect(scene::IsAccessibilityRole(role));
   }
+  Expect(scene::IsAccessibilityRole("slider"));
   for (const char *role : {"", "Window", "text", "Checkbox", "button ",
                            "list-items", "menubar", "Menu"}) {
     Expect(!scene::IsAccessibilityRole(role));
@@ -400,6 +402,28 @@ void TestTheNewLimitsAreTheSpecs() {
   Expect(scene::kMaxTabTitleBytes == 32);
   Expect(scene::kMaxUndoNameBytes == 59);
   Expect(scene::kMaxUndoLimit == 1000);
+}
+
+// Covers: canvas-slider R24: a length of an item is up to 32,768 units.
+void TestAnItemsLengthIsUpTo32768Units() {
+  Expect(scene::kMaxLengthUnits == 32768);
+}
+
+// Covers: canvas-slider R11, R19: a box that reports its pointer is never under
+// a button.
+void TestAPointerBoxUnderAButtonIsRefused() {
+  Expect(Fails(scene::CheckPointerBox(true), Rule::kControlUnderButton));
+  Expect(Passes(scene::CheckPointerBox(false)));
+}
+
+// Covers: canvas-slider R26: pixels are left out only where the surface holds
+// some of the same size.
+void TestASurfaceKeepsOnlyPixelsItHoldsOfTheSameSize() {
+  const scene::PixelSize tile{.width = 256, .height = 128};
+  Expect(scene::KeepsPixels(tile, tile));
+  Expect(!scene::KeepsPixels(std::nullopt, tile));
+  Expect(!scene::KeepsPixels(tile, {.width = 128, .height = 128}));
+  Expect(!scene::KeepsPixels(tile, {.width = 256, .height = 256}));
 }
 
 // Covers: toolkit-showcase R47, Limits: a tooltip is empty or 1 to 255 bytes
@@ -517,7 +541,7 @@ int main() {
   TestAWindowHoldsFourTextAreas();
   TestTheLimitsOfTextAreasAndOpensAreTheSpecs();
   TestAWindowHolds256KiBOfTextAnd256Motions();
-  TestTheAccessibilityRolesAreTheSpecsTwentyFour();
+  TestTheAccessibilityRolesAreTheSpecsTwentyFive();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestAPanelWindowIsAtLeastItsMinimumAsANormalOneIs();
   TestTheDesktopAsksForNoPanelPopUpOrOwner();
@@ -526,6 +550,9 @@ int main() {
   TestOnlyAMenuWindowCarriesItems();
   TestATabTitleIs1To32BytesOfDisplayText();
   TestTheNewLimitsAreTheSpecs();
+  TestAnItemsLengthIsUpTo32768Units();
+  TestAPointerBoxUnderAButtonIsRefused();
+  TestASurfaceKeepsOnlyPixelsItHoldsOfTheSameSize();
   TestATooltipIsEmptyOr1To255BytesOfDisplayText();
   TestADividersPaneIsASiblingBoxAndItsMinimumIsNotAboveItsMaximum();
   TestAFocusStopIsNoneOrANodeInsideItsBox();

@@ -36,12 +36,12 @@ bool BelowMinimum(int minimum, int maximum) {
 constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
 
-constexpr std::array<std::string_view, 24> kRoles = {
-    "window", "group",     "button",   "text-field",        "label",
-    "list",   "list-item", "image",    "progress",          "menu-bar",
-    "menu",   "menu-item", "toolbar",  "text-area",         "switch",
-    "grid",   "link",      "checkbox", "radio-group",       "radio",
-    "select", "separator", "heading",  "menu-item-checkbox"};
+constexpr std::array<std::string_view, 25> kRoles = {
+    "window", "group",     "button",   "text-field",         "label",
+    "list",   "list-item", "image",    "progress",           "menu-bar",
+    "menu",   "menu-item", "toolbar",  "text-area",          "switch",
+    "grid",   "link",      "checkbox", "radio-group",        "radio",
+    "select", "separator", "heading",  "menu-item-checkbox", "slider"};
 
 struct Described {
   Rule rule;
@@ -227,6 +227,14 @@ Check CheckChild(Kind parent, Kind child, std::size_t parent_children) {
   }
   return Require(parent != Kind::kScroll || parent_children == 0,
                  Rule::kScrollHoldsOne);
+}
+
+Check CheckPointerBox(bool under_button) {
+  return Require(!under_button, Rule::kControlUnderButton);
+}
+
+bool KeepsPixels(std::optional<PixelSize> held, PixelSize next) {
+  return held == next;
 }
 
 Check CheckTooltip(std::string_view text) {
