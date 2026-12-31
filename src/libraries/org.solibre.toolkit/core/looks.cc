@@ -63,6 +63,8 @@ constexpr std::string_view kSelectGap = "8";
 // An icon tile's corner radius and padding, in units, as the dock's tiles'.
 constexpr std::string_view kTileRadius = "12";
 constexpr std::string_view kTilePadding = "4";
+// The bits of the left (1), right (2) and middle (4) buttons.
+constexpr std::uint8_t kEveryButton = 7;
 
 Properties WithRole(std::string_view role) {
   Properties properties;
@@ -95,6 +97,13 @@ void PadAll(Properties &properties, std::string_view top_bottom,
 Properties BoxLook(Axis axis) {
   Properties properties = WithRole(kGroup);
   properties.direction = DirectionOf(axis);
+  return properties;
+}
+
+Properties PointerAreaLook() {
+  Properties properties = BoxLook(Axis::kNone);
+  properties.pointer_buttons = kEveryButton;
+  properties.keep_drags = app::KeepDrags::kEvery;
   return properties;
 }
 

@@ -26,6 +26,10 @@ enum class Axis : std::uint8_t {
 
 /// A box, whose role is a group.
 [[nodiscard]] Properties BoxLook(Axis axis);
+/// A pointer area: a box that lays its content out by position, draws nothing
+/// of its own and takes every button, keeping every drag (canvas-slider R4,
+/// R5, R10).
+[[nodiscard]] Properties PointerAreaLook();
 /// A label of `text`, in the body font and text colour, whose accessibility
 /// label is the text.
 [[nodiscard]] Properties LabelLook(std::string_view text);

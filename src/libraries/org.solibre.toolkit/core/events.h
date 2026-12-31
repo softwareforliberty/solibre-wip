@@ -21,12 +21,20 @@
 
 namespace solibre::toolkit::detail {
 
+/// The kind of a box's pointer event and the button of its press, under names
+/// that `api/`, which includes no protocol header, can use.
+// Aliases, which include-cleaner takes as this header's own names.
+// NOLINTBEGIN(readability-redundant-qualified-alias)
+using BoxPointerKind = display::protocol::app::BoxPointerKind;
+using BoxButton = display::protocol::app::BoxButton;
+// NOLINTEND(readability-redundant-qualified-alias)
+
 /// A press, drag, release or cancel as a box's handler hears it
 /// (canvas-slider R5): its place from the box's top left, and the box's size,
 /// in logical units.
 struct PointerInput {
-  display::protocol::app::BoxPointerKind kind{};
-  display::protocol::app::BoxButton button{};
+  BoxPointerKind kind{};
+  BoxButton button{};
   double x = 0;
   double y = 0;
   double width = 0;

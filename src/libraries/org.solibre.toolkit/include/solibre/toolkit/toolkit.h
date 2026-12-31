@@ -25,6 +25,7 @@
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/owned_fd.h>
 #include <solibre/toolkit/page_stack.h>
+#include <solibre/toolkit/pointer_area.h>
 #include <solibre/toolkit/pop_up_menu.h>
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/radio_group.h>
