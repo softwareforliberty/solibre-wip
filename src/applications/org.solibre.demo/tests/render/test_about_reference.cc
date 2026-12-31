@@ -1,8 +1,11 @@
-// Covers: toolkit-parts R33, Reference cases (`about window`)
+// Covers: toolkit-parts R33, Reference cases (`about window`);
+// canvas-slider R30
 //
 // The toolkit's About window over the whole scene worker: the demo's, with
 // the values its manifest gives (R35), and one with every optional value, each
-// drawn in the light theme, match their references.
+// drawn in the light theme, match their references. So does the `slider` case
+// of the toolkit's own widgets (slider_case.h), here because this program is
+// one that writes reference images.
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -14,6 +17,7 @@
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
+#include "slider_case.h"
 #include "solibre/toolkit/types.h"
 
 // The numbers are the window's size in units and a colour.
@@ -95,5 +99,6 @@ void TestAnAboutWindowWithEveryOptionalValueMatchesItsReference() {
 int main() {
   TestTheDemosAboutWindowMatchesItsReference();
   TestAnAboutWindowWithEveryOptionalValueMatchesItsReference();
+  solibre::demo::testing::TestTheSliderCaseMatchesItsReferences();
   return check_status();
 }
