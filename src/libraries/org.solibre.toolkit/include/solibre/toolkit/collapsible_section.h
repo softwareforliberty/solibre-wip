@@ -5,9 +5,12 @@
 
 // jscpd:ignore-start (each header names the toolkit headers it uses, as the
 // include check asks)
+#include <concepts>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
@@ -18,6 +21,10 @@
 namespace solibre::toolkit {
 
 class Button;
+
+namespace detail {
+class ContentSlot;
+}  // namespace detail
 
 /// A header 28 units high, a chevron and the title, over one content widget 8
 /// units below it. Expanded, as it is when made, the chevron points down and
@@ -52,16 +59,39 @@ class SOLIBRE_TOOLKIT_EXPORT CollapsibleSection final : public Widget {
   void SetExpanded(bool expanded);
   /// Whether the content shows, which it does when the section is made.
   [[nodiscard]] bool IsExpanded() const;
+  /// Sets what runs, on the thread of the event loop, with the new state when
+  /// the user expands or collapses the section.
+  void OnToggled(std::function<void(bool)> handler);
+
+  /// Puts `content` under the header in place of any other, which is
+  /// destroyed, and gives a reference to it, or the error of a rule it
+  /// breaks, and the old content stays.
+  // jscpd:ignore-start (a constrained template, so it is declared in each class
+  // that takes content)
+  template <std::derived_from<Widget> W>
+  [[nodiscard]] std::expected<std::reference_wrapper<W>, Error> SetContent(
+      std::unique_ptr<W> content) {
+    return detail::AsPlaced<W>(
+        Place(std::unique_ptr<Widget>(std::move(content))));
+  }
+  // jscpd:ignore-end
 
  private:
   explicit CollapsibleSection(Application &application);
-  // Shows the state: the header's chevron and name.
+  [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error> Place(
+      std::unique_ptr<Widget> content);
+  // Shows the state: the header's chevron and name, and the content's box.
   void Show();
+  // What a click on the header does.
+  void Click();
 
   Application *application_;
   std::string title_;
   bool expanded_ = true;
+  bool has_content_ = false;
+  std::function<void(bool)> on_toggled_;
   std::unique_ptr<Button> header_;
+  std::unique_ptr<detail::ContentSlot> slot_;
 };
 
 }  // namespace solibre::toolkit
