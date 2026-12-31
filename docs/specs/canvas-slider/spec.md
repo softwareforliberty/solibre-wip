@@ -100,7 +100,9 @@ glossary's.
 - **R8:** One button at a time: while a press on an area holds, presses and
   releases of other buttons give nothing. A press on an area begins only when
   no other button is held in its window, wherever that one was pressed, so
-  after a `kCancel` none begins until every button is up.
+  after a `kCancel` none begins until every button is up, except after the
+  display's core restarts or the worker is replaced, when no button counts as
+  held.
 - **R9:** Every `kPress` the app gets is followed by exactly one `kRelease` or
   `kCancel`. `kCancel`, at the last place given, comes when the press ends
   without a release: the area is disabled, hidden or taken out of its window,
@@ -480,3 +482,4 @@ None.
 | 2026-12-31 | R9 | A press also ends in `kCancel` when the display's core restarts | rebuild-1 bug-reviewer 2: the release never arrives, so the press stayed open and the window took no further one |
 | 2026-12-31 | R5, R8, R11 | Says that a press begins only when no other button is held, and that a linked label takes its own presses | rebuild-1 spec-reviewer 2: the code, and tests of it, already do both |
 | 2026-12-31 | R33 | Names toolkit-demo's Thumb definition | rebuild-1 project-docs-reviewer 3 |
+| 2026-12-31 | R8 | Excepts a core restart or a new worker from the wait for every button to be up | rebuild-2 spec-reviewer 1: no release arrives for a button held through one |
