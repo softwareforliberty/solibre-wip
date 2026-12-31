@@ -1393,6 +1393,54 @@ void TestABoxKeepsItsFocusStopAndReportSizeAndAStopOutsideItIsAProblem() {
   Expect(Takes(trees, box));
 }
 
+// Covers: canvas-slider R11, R17, R19
+void TestABoxKeepsItsPointerAndFocusPropertiesAndAChangeOfOneShows() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  app::SetBox box = Box(1, 5, 0, 0, 10, 10);
+  Expect(Takes(trees, box));
+  (void)trees.Commit();
+  const auto change = [&](const auto &set) {
+    set(box);
+    Expect(Takes(trees, box));
+    const CommitResult result = trees.Commit();
+    Expect(NodesChanged(result, 1) == 1);
+  };
+  change([](app::SetBox &b) { b.pointer_buttons = 5; });
+  change([](app::SetBox &b) { b.keep_drags = app::KeepDrags::kEvery; });
+  change([](app::SetBox &b) { b.focusable = true; });
+  change([](app::SetBox &b) { b.takes_ring = true; });
+  const auto props = PropsOf<BoxProps>(trees, 1, 5);
+  Expect(props.pointer_buttons == 5);
+  Expect(props.keep_drags == app::KeepDrags::kEvery);
+  Expect(props.focusable);
+  Expect(props.takes_ring);
+}
+
+// Covers: canvas-slider R11, R19
+void TestABoxThatTakesPressesOrFocusIsNeverUnderAButton() {
+  SceneTrees trees = WithEveryContainer();
+  Expect(Takes(trees, Add(1, 10, 1)));
+  Expect(Takes(trees, Add(1, 11, 10)));
+  app::SetBox box = Box(1, 11, 0, 0, 10, 10);
+  Expect(Takes(trees, box));
+  box.pointer_buttons = 1;
+  Expect(Says(trees, box) == "a control is under a button");
+  box.pointer_buttons = 0;
+  box.focusable = true;
+  Expect(Says(trees, box) == "a control is under a button");
+}
+
+// Covers: canvas-slider R17
+void TestAFocusRequestMayNameAFocusableBox() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  app::SetBox box = Box(1, 5, 0, 0, 10, 10);
+  box.focusable = true;
+  Expect(Takes(trees, box));
+  Expect(Says(trees, app::FocusField{.window = 1, .node = 5}) == "ok");
+}
+
 void TestARoleIsAnAccessibilityRoleOrEmpty() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0)));
@@ -3850,6 +3898,9 @@ int main() {
   TestBeforeIsNeverSetUnderAList();
   TestAMaximumBelowItsMinimumIsAProblemOnEverySet();
   TestABoxKeepsItsFocusStopAndReportSizeAndAStopOutsideItIsAProblem();
+  TestABoxKeepsItsPointerAndFocusPropertiesAndAChangeOfOneShows();
+  TestABoxThatTakesPressesOrFocusIsNeverUnderAButton();
+  TestAFocusRequestMayNameAFocusableBox();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestEveryStringValueIsParsedOnceAndABadOneIsAProblem();
   TestAFieldsTextIsAtMostItsMaxLength();

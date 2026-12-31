@@ -173,6 +173,14 @@ class Fixture {
     Add(set);
   }
 
+  // A focusable box under the root.
+  void SetFocusableBox(std::uint32_t node, int x, int y, int w, int h) {
+    Ensure(node, app::NodeKind::kBox);
+    auto box = Placed<app::SetBox>(node, x, y, w, h);
+    box.focusable = true;
+    Add(box);
+  }
+
   // A box 26 at (100, 82) of 80 by 16 holding the radio options 27 and 28,
   // the first of them selected, with the box and the options enabled or not.
   void SetRadioGroup(bool enabled = true) {
@@ -2876,6 +2884,19 @@ void TestAClickOnALabelFocusesItsField() {
   Expect(up.flips.empty() && up.events.empty());
 }
 
+// Covers: canvas-slider R17: a click on a label linked to a focusable box
+// focuses the box.
+void TestAClickOnALabelFocusesItsFocusableBox() {
+  Fixture fixture;
+  fixture.SetFocusableBox(31, 100, 20, 40, 16);
+  fixture.SetLabel(kLabel, 31);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects up = Click(interaction, frame, kLabelX, kLabelY);
+  Expect(interaction.Focused() == 31);
+  Expect(up.flips.empty() && up.events.empty());
+}
+
 // Covers: toolkit-polish R17: a click on a label linked to a switch focuses
 // and flips it, as a click on the switch flips it.
 void TestAClickOnALabelFlipsItsSwitch() {
@@ -3087,6 +3108,7 @@ int main() {
   TestAGridIsAScrollTargetAndShowsTheArrow();
   TestAGridsHorizontalBarTakesAPressAndDragsHorizontally();
   TestAClickOnALabelFocusesItsField();
+  TestAClickOnALabelFocusesItsFocusableBox();
   TestAClickOnALabelFlipsItsSwitch();
   TestAClickOnALabelFlipsItsCheckbox();
   TestAClickOnALabelFocusesItsRadioGroupAndFlipsNothing();

@@ -90,12 +90,13 @@ bool AlwaysClips(const Node &node) {
 }
 
 // Whether the node is a control, whose states its colours and its contents'
-// follow (R20).
+// follow (R20): one of a control's kind, or a focusable box.
 bool IsControl(const Node &node) {
-  return node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
-         node.kind == NodeKind::kTextArea || node.kind == NodeKind::kList ||
-         node.kind == NodeKind::kSwitch || node.kind == NodeKind::kChoice ||
-         node.kind == NodeKind::kGrid;
+  const auto *box = std::get_if<BoxProps>(&node.props);
+  return (box != nullptr && box->focusable) || node.kind == NodeKind::kButton ||
+         node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea ||
+         node.kind == NodeKind::kList || node.kind == NodeKind::kSwitch ||
+         node.kind == NodeKind::kChoice || node.kind == NodeKind::kGrid;
 }
 
 // How a node's colours follow the innermost control it is or lies inside:
@@ -232,13 +233,49 @@ class Resolver {
   }
 
  private:
-  // Whether the node draws the focus ring: it is focused, and the ring
-  // setting (R55), the node's own, is on, and it doesn't show its inner
+  // Whether the control at `index` shows a focus ring: it is focused, and
+  // the ring setting (R55), its own, is on, and it doesn't show its inner
   // selection as its focus indicator (R21, R24). The setting changes only the
   // ring.
-  [[nodiscard]] bool HasRing(const Node &node, const ResolvedNode &out) const {
-    return look_.states.focus && Focusable(out) && node.item.focus_ring &&
-           !InnerSelectionFocus(node);
+  [[nodiscard]] bool HasRing(std::size_t index, const Node &node,
+                             const ResolvedNode &out) const {
+    return looks_.at(index).states.focus && Focusable(out) &&
+           node.item.focus_ring && !InnerSelectionFocus(node);
+  }
+
+  // Where the focusable box is whose ring the node draws round itself: the
+  // nearest above a box that takes its ring.
+  [[nodiscard]] static std::optional<std::size_t> RingGiver(
+      const Node &node, std::size_t parent, const ResolvedFrame &frame) {
+    const auto *box = std::get_if<BoxProps>(&node.props);
+    if (box == nullptr || !box->takes_ring || box->focusable) {
+      return std::nullopt;
+    }
+    for (std::size_t above = parent; above != 0;
+         above = frame.nodes.at(above).parent) {
+      if (frame.nodes.at(above).focusable) {
+        return above;
+      }
+    }
+    return std::nullopt;
+  }
+
+  // Draws the node's focus ring, its own or the one of the box above that
+  // gives it, which then draws none.
+  void ResolveFocusRing(std::size_t index, const Node &node,
+                        ResolvedFrame &frame, ResolvedNode &out) const {
+    const std::optional<std::size_t> giver = RingGiver(node, out.parent, frame);
+    if (!giver) {
+      if (HasRing(index, node, out)) {
+        ResolveRing(out);
+      }
+      return;
+    }
+    ResolvedNode &box = frame.nodes.at(*giver);
+    box.ring = {};
+    if (HasRing(*giver, *inputs_->tree->Find(box.id), box)) {
+      ResolveRing(out);
+    }
   }
 
   // Whether the node shows its inner selection as its focus indicator, so it
@@ -290,7 +327,7 @@ class Resolver {
   }
 
   void ResolveOne(const Placement &entry, std::size_t index,
-                  const ResolvedFrame &frame, ResolvedNode &out) {
+                  ResolvedFrame &frame, ResolvedNode &out) {
     const Node &node = *inputs_->tree->Find(entry.id);
     // Enabled in the window: the node's own setting and its parent's resolved
     // value, so each node reads the tree's rule once (ADR 0037).
@@ -321,9 +358,7 @@ class Resolver {
       KeepClippedGrid(node, entry.id);
       return;
     }
-    if (HasRing(node, out)) {
-      ResolveRing(out);
-    }
+    ResolveFocusRing(index, node, frame, out);
     if (Scrolls(node)) {
       ResolveScrollParts(entry.id, scroll, out);
     }
@@ -381,6 +416,9 @@ class Resolver {
 
   static void SetEnabled(const Node &node, bool enabled, ResolvedNode &out) {
     out.enabled = enabled;
+    if (const auto *box = std::get_if<BoxProps>(&node.props)) {
+      out.focusable = box->focusable;
+    }
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       out.first_focus = field->first_focus;
     }

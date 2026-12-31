@@ -194,6 +194,8 @@ struct ResolvedNode {
   std::int64_t overlay_root = -1;
   /// Whether a button, field or switch is enabled (any other node is).
   bool enabled = true;
+  /// Whether a box is a control, which takes the focus.
+  bool focusable = false;
   /// Whether a field may take its window's first focus (files-app R42).
   bool first_focus = true;
   /// Whether the node has the accessibility role `link` (R72, R74).

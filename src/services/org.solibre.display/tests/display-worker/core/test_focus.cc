@@ -69,6 +69,16 @@ void TestAnEnabledChoiceIsFocusableAndADisabledOneIsNot() {
   Expect(NextFocusable(frame, std::nullopt) == 1);
 }
 
+// Covers: canvas-slider R17
+void TestAnEnabledFocusableBoxTakesTheFocusAndADisabledOneDoesNot() {
+  ResolvedFrame frame = Frame();
+  frame.nodes.at(5).focusable = true;
+  Expect(Focusable(frame.nodes.at(5)));
+  Expect(NextFocusable(frame, 4) == 5);
+  frame.nodes.at(5).enabled = false;
+  Expect(!Focusable(frame.nodes.at(5)));
+}
+
 // Covers: toolkit-showcase R4
 void TestAControlInABoxWithAFocusStopIsFocusableOnlyAsTheStop() {
   ResolvedFrame frame = Frame();
@@ -190,6 +200,7 @@ int main() {
   TestOnlyAnEnabledButtonOrFieldIsFocusable();
   TestAnEnabledChoiceIsFocusableAndADisabledOneIsNot();
   TestAControlInABoxWithAFocusStopIsFocusableOnlyAsTheStop();
+  TestAnEnabledFocusableBoxTakesTheFocusAndADisabledOneDoesNot();
   TestNextGoesToTheNextFocusableInTreeOrderAndWraps();
   TestPreviousGoesToThePreviousFocusableAndWraps();
   TestFromNoFocusTabGoesToTheFirstAndShiftTabToTheLast();

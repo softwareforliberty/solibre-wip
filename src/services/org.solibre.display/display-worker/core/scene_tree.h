@@ -144,6 +144,15 @@ struct BoxProps {
   std::int32_t focus_stop = -1;
   /// Whether the worker reports the box's size as `box-sized` (R21).
   bool report_size = false;
+  /// The buttons whose presses on the box are reported (left 1, right 2,
+  /// middle 4; 0 takes none), and which of its drags are kept while the app
+  /// can't take messages.
+  std::uint8_t pointer_buttons = 0;
+  protocol::app::KeepDrags keep_drags = protocol::app::KeepDrags::kNewest;
+  /// Whether the box is a control: a Tab stop, whose states its contents
+  /// show. A box inside it with `takes_ring` draws its focus ring.
+  bool focusable = false;
+  bool takes_ring = false;
   friend bool operator==(const BoxProps &, const BoxProps &) = default;
 };
 struct ButtonProps {

@@ -74,6 +74,17 @@ scene::Kind RuleKind(NodeKind kind) {
   return found == kKinds.end() ? scene::Kind::kBox : found->second;  // A box.
 }
 
+// Whether a node above `id`, which is in the tree, is a button.
+bool IsUnderButton(const Tree &tree, NodeId id) {
+  while (id != 0) {
+    id = tree.Find(id)->parent;
+    if (tree.Find(id)->kind == NodeKind::kButton) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A grid with every property at its starting value, its table and group made
 // through `allocator`.
 GridProps StartingGrid(scene::RopeAllocator &allocator) {
@@ -1151,12 +1162,23 @@ std::expected<void, std::string> SceneTrees::Handle(
       !stop) {
     return Broke(stop.error());
   }
+  // Only a box that takes presses or the focus is barred from a button.
+  if (m.pointer_buttons != 0 || m.focusable) {
+    if (const auto placed = scene::CheckPointerBox(IsUnderButton(tree, m.node));
+        !placed) {
+      return Broke(placed.error());
+    }
+  }
   return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
     return BoxProps{.container = std::move(container),
                     .flex = flex,
                     .hidden = m.hidden,
                     .focus_stop = m.focus_stop,
-                    .report_size = m.report_size};
+                    .report_size = m.report_size,
+                    .pointer_buttons = m.pointer_buttons,
+                    .keep_drags = m.keep_drags,
+                    .focusable = m.focusable,
+                    .takes_ring = m.takes_ring};
   });
 }
 
@@ -1314,7 +1336,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  if (!scene::IsControl(RuleKind((*target)->kind))) {
+  const auto *box = std::get_if<BoxProps>(&(*target)->props);
+  if (!scene::IsControl(RuleKind((*target)->kind)) &&
+      (box == nullptr || !box->focusable)) {
     return Problem("node " + Number(m.node) + " is of another kind");
   }
   (*PendingOf(m.window))->focus = m.node;
@@ -2320,6 +2344,11 @@ struct PaintKey {
   bool focus_ring = true;
   bool on = false;
   bool hover_events = false;
+  /// A box's pointer and focus properties.
+  std::uint8_t pointer_buttons = 0;
+  protocol::app::KeepDrags keep_drags = protocol::app::KeepDrags::kNewest;
+  bool focusable = false;
+  bool takes_ring = false;
   /// A choice's look and state.
   protocol::app::ChoiceShape shape = protocol::app::ChoiceShape::kBox;
   protocol::app::ChoiceState state = protocol::app::ChoiceState::kOff;
@@ -2361,6 +2390,10 @@ void AddFlexProps(Keys &keys, const Container &container, const Flex &flex) {
 // What a kind's properties add to a node's keys.
 void AddProps(Keys &keys, const BoxProps &p) {
   AddFlexProps(keys, p.container, p.flex);
+  keys.paint.pointer_buttons = p.pointer_buttons;
+  keys.paint.keep_drags = p.keep_drags;
+  keys.paint.focusable = p.focusable;
+  keys.paint.takes_ring = p.takes_ring;
 }
 void AddProps(Keys &keys, const ButtonProps &p) {
   AddFlexProps(keys, p.container, p.flex);

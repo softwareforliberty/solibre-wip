@@ -1683,6 +1683,61 @@ void TestARingChangeDamagesTheRingAndNotTheWholeButton() {
   Expect(damage.Covers({.x = 18, .y = 18, .width = 44, .height = 24}));
 }
 
+// The focusable box 1 at (10, 10) of 60 by 20, holding the box 2 at (5, 0) of
+// 20 by 20, which takes its ring when `takes_ring` is set.
+void AddFocusableBox(Scene &scene, bool takes_ring, bool focus_ring = true) {
+  scene.Add(1, 0, NodeKind::kBox);
+  scene.Add(2, 1, NodeKind::kBox);
+  auto box = Placed<app::SetBox>(1, 10, 10, 60, 20);
+  box.focusable = true;
+  box.item.focus_ring = focus_ring;
+  Expect(scene.Trees().Apply(box).has_value());
+  auto child = Placed<app::SetBox>(2, 5, 0, 20, 20);
+  child.takes_ring = takes_ring;
+  child.container.fill = "button.fill";
+  Expect(scene.Trees().Apply(child).has_value());
+}
+
+// Covers: canvas-slider R17, R19
+void TestAFocusableBoxIsAControlWhoseStatesItsContentsShow() {
+  Scene scene;
+  AddFocusableBox(scene, false);
+  scene.States([](std::uint32_t id) {
+    return ControlStates{
+        .disabled = false, .pressed = false, .hover = id == 1, .focus = false};
+  });
+  Expect(Node(scene.Resolved(), 2).fill == Light(ColourRole::kButtonFillHover));
+}
+
+// Covers: canvas-slider R17
+void TestAFocusedBoxHasARingRoundItselfOrRoundTheChildThatTakesIt() {
+  Scene own;
+  AddFocusableBox(own, false);
+  own.States(OnlyTheFirstIsFocused);
+  const ResolvedFrame whole = own.Resolved();
+  Expect(Is(Node(whole, 1).ring, {.x = 8, .y = 8, .width = 64, .height = 24}));
+  Expect(Node(whole, 2).ring.Empty());
+  Scene taken;
+  AddFocusableBox(taken, true);
+  taken.States(OnlyTheFirstIsFocused);
+  const ResolvedFrame knob = taken.Resolved();
+  Expect(Node(knob, 1).ring.Empty());
+  Expect(Is(Node(knob, 2).ring, {.x = 13, .y = 8, .width = 24, .height = 24}));
+}
+
+// Covers: canvas-slider R17
+void TestAChildTakesNoRingWhileTheBoxHasItOffOrIsNotFocused() {
+  Scene off;
+  AddFocusableBox(off, true, false);
+  off.States(OnlyTheFirstIsFocused);
+  const ResolvedFrame without = off.Resolved();
+  Expect(Node(without, 1).ring.Empty());
+  Expect(Node(without, 2).ring.Empty());
+  Scene idle;
+  AddFocusableBox(idle, true);
+  Expect(Node(idle.Resolved(), 2).ring.Empty());
+}
+
 void TestAStateChangeMovesTheColourOverTheStateDurationEasedOut() {
   Scene scene;
   scene.Button(1, 0, 10, 10, 40, 20);
@@ -2172,6 +2227,9 @@ int main() {
   TestAFocusedControlHasARingTwoUnitsOutsideInTheRingColour();
   TestTheRingIsTwoUnitsWideInDevicePixelsAtScaleTwoAndCutToTheClip();
   TestARingChangeDamagesTheRingAndNotTheWholeButton();
+  TestAFocusableBoxIsAControlWhoseStatesItsContentsShow();
+  TestAFocusedBoxHasARingRoundItselfOrRoundTheChildThatTakesIt();
+  TestAChildTakesNoRingWhileTheBoxHasItOffOrIsNotFocused();
   TestAStateChangeMovesTheColourOverTheStateDurationEasedOut();
   TestAFocusedFieldsCaretIsOneUnitWideAndALineHighAtTheBoundaryItFollows();
   TestTheCaretIsTwoPixelsWideAtScaleTwo();
