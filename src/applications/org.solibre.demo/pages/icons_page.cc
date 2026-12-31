@@ -1,11 +1,13 @@
 #include "pages/icons_page.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <solibre/toolkit/app_icon.h>
@@ -13,11 +15,14 @@
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
+#include <solibre/toolkit/label.h>
+#include <solibre/toolkit/pointer_area.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/stock_icon.h>
 #include <solibre/toolkit/switch.h>
 #include <solibre/toolkit/types.h>
 
+#include "core/demo_state.h"
 #include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
@@ -34,10 +39,14 @@ using toolkit::All;
 using toolkit::Column;
 using toolkit::FirstError;
 using toolkit::Image;
+using toolkit::Label;
 
 constexpr const char *kBundleIcon = "demo";
 constexpr int kSmall = 16;
 constexpr int kLarge = 48;
+constexpr int kPictureWidth = 320;
+constexpr int kPictureHeight = 200;
+constexpr std::uint32_t kWhite = 0x00ffffff;
 
 // Adds a 16 unit image to `line`: an image has the width of its icon, so it
 // must not shrink in a row.
@@ -119,6 +128,54 @@ Result<void> AddImages(const PageHost &host, const std::string &bundle,
   return {};
 }
 
+std::string_view ButtonName(toolkit::PointerButton button) {
+  switch (button) {
+    case toolkit::PointerButton::kRight:
+      return "right";
+    case toolkit::PointerButton::kMiddle:
+      return "middle";
+    case toolkit::PointerButton::kLeft:
+      break;
+  }
+  return "left";
+}
+
+// What the caption says of `event`: the button and the picture pixel, each
+// number rounded down.
+std::string Heard(const toolkit::PointerEvent &event) {
+  const auto pixel = [](double units) {
+    return std::to_string(static_cast<std::int64_t>(std::floor(units)));
+  };
+  std::string said(ButtonName(event.button));
+  said += " at " + pixel(event.x) + ", " + pixel(event.y);
+  return DemoState::Caption("Pointer", said);
+}
+
+// The Pointer area section: a pointer area over a white picture, and a caption
+// that says each event.
+Result<void> AddPointerArea(const PageHost &host, Column &section) {
+  const auto area = AddTo(section, std::make_unique<toolkit::PointerArea>());
+  const auto caption =
+      AddCaption(section, DemoState::Caption("Pointer", "none"));
+  if (const auto failed = FirstError(area, caption)) {
+    return std::unexpected(*failed);
+  }
+  const auto picture =
+      area->get().SetContent(std::make_unique<Image>(host.App()));
+  if (!picture) {
+    return std::unexpected(picture.error());
+  }
+  const std::vector<std::uint32_t> white(
+      static_cast<std::size_t>(kPictureWidth) * kPictureHeight, kWhite);
+  Label *const said = &caption->get();
+  area->get().OnPointer([said](const toolkit::PointerEvent &event) {
+    [[maybe_unused]] const auto set = said->SetText(Heard(event));
+  });
+  return All({picture->get().SetPixels(white, kPictureWidth, kPictureHeight),
+              area->get().SetAlignSelf(AlignSelf::kStart),
+              area->get().SetShrink(0)});
+}
+
 }  // namespace
 
 Result<BuiltPage> BuildIconsPage(const PageSpec &spec, PageHost &host) {
@@ -132,8 +189,12 @@ Result<BuiltPage> BuildIconsPage(const PageSpec &spec, PageHost &host) {
                           [&](Column &section) {
                             return AddIconTile(host, bundle, section);
                           }),
+                InSection(page,
+                          [&](Column &section) {
+                            return AddImages(host, bundle, section);
+                          }),
                 InSection(page, [&](Column &section) {
-                  return AddImages(host, bundle, section);
+                  return AddPointerArea(host, section);
                 })});
   });
 }

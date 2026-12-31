@@ -79,6 +79,15 @@ void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
   Expect(pages.at(5).sections.at(5).keywords.size() == 4);
 }
 
+// Covers: canvas-slider R28, R29: the Icons & images page's `Pointer area`
+// section follows Image, keyed by `PointerArea`.
+void TestTheIconsPageHasAPointerAreaAfterImage() {
+  const auto &sections = DemoPages().at(3).sections;
+
+  Expect(sections.size() == 4 && sections.at(3).title == "Pointer area");
+  Expect(sections.back().keywords == std::vector<std::string>{"PointerArea"});
+}
+
 // The titles of the sections of the page at `place`.
 std::vector<std::string> SectionTitles(std::size_t place) {
   std::vector<std::string> titles;
@@ -140,5 +149,6 @@ int main() {
   TestTheHeadersGroupWidgetsStructureAndToolkit();
   TestEachPageHasTheIconOfItsName();
   TestEachSectionIsAChildRowKeyedByTheClassesItShows();
+  TestTheIconsPageHasAPointerAreaAfterImage();
   return check_status();
 }

@@ -759,6 +759,40 @@ void TestTheGroupEnabledSwitchEnablesTheShippingColumn() {
   Expect(LastFor<app::SetBox>(demo.harness.Platform(), column).item.enabled);
 }
 
+// Covers: canvas-slider R28, R29: a press on the picture of the `Pointer area`
+// section says the button and the picture pixel, rounded down, in the caption.
+void TestAPressOnThePointerAreaIsSaidInItsCaption() {
+  Shown probe(kIcons);
+  const FakePlatform &seen = probe.Platform();
+  std::uint32_t picture = 0;
+  for (const auto &set : SentOf<app::SetSurfaceOut>(seen)) {
+    if (set.pixel_width == 320 && set.pixel_height == 200) {
+      picture = set.node;
+    }
+  }
+  const std::uint32_t area = ParentOf(seen, picture, kWindow);
+  const std::uint32_t caption =
+      solibre::demo::testing::TextNode(seen, "Pointer: none");
+  Expect(picture != 0 && area != 0 && caption != 0);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kIcons).has_value());
+  Expect(demo.harness.Run(
+             {Messages(app::BoxPointer{.window = kWindow,
+                                       .node = area,
+                                       .kind = app::BoxPointerKind::kPress,
+                                       .button = app::BoxButton::kRight,
+                                       .x = -896,
+                                       .y = 2624,
+                                       .width = 320 * 256,
+                                       .height = 200 * 256,
+                                       .modifiers = 0,
+                                       .time = 0})}) == 1);
+
+  Expect(LastTextOf(demo.harness.Platform(), caption) ==
+         "Pointer: right at -4, 10");
+}
+
 // Covers: toolkit-showcase R32, R42: switching `Placeholder icon` off clears
 // the image, and on shows the icon again.
 void TestThePlaceholderIconSwitchClearsAndShowsTheImage() {
@@ -1376,6 +1410,7 @@ int main() {
   TestTheCheckboxLineHasADisabledOffAndADisabledOnCheckbox();
   TestTheFieldEnabledSwitchDisablesTheLinkedLabelsField();
   TestTheGroupEnabledSwitchEnablesTheShippingColumn();
+  TestAPressOnThePointerAreaIsSaidInItsCaption();
   TestThePlaceholderIconSwitchClearsAndShowsTheImage();
   TestTheHoverMeButtonCarriesItsTooltip();
   TestTheDemoSaysWhenThereIsNoDisplayToConnectTo();

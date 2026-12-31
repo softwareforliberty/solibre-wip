@@ -49,7 +49,8 @@ std::vector<PageSpec> WidgetPages() {
        .header = kWidgets,
        .sections = {{.title = "App icon", .keywords = {"AppIcon"}},
                     {.title = "Icon tile", .keywords = {"IconTile"}},
-                    {.title = "Image", .keywords = {"Image"}}}},
+                    {.title = "Image", .keywords = {"Image"}},
+                    {.title = "Pointer area", .keywords = {"PointerArea"}}}},
   };
 }
 
