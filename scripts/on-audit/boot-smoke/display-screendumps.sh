@@ -110,6 +110,11 @@ readonly DEMO_RESIZE_STEP_X=20
 readonly DEMO_RESIZE_STEP_Y=20
 readonly DEMO_LEAST_STEP_X=88
 readonly DEMO_LEAST_STEP_Y=12
+# A slider's knob is this many units long, and the pointer area's drag starts
+# this far in from its left and ends this far right of it.
+readonly DEMO_KNOB_UNITS=16
+readonly DEMO_POINTER_IN=40
+readonly DEMO_POINTER_OUT=50
 # The prefix of the demo box set in use: none until the window is resized, then
 # `resized-`. The page the demo shows: `text`, `controls`, `collections`,
 # `windows` or `behavior`, each the name of its `row-` box. And when the last
@@ -1037,6 +1042,102 @@ smoke::demo_clear_search() {
   sleep "${MOVE_SETTLE}"
   smoke::click_demo_middle row-expand-controls || return 1
   sleep "${MOVE_SETTLE}"
+}
+
+#######################################
+# Wait until the demo's named box shows on screen as the reference has it, so
+# that what a click changes is drawn before the next input goes to it. The
+# window record is not waited for: it is rewritten only once a second.
+# Globals:
+#   DEMO_SECONDS
+# Arguments:
+#   The reference's name, the box's name and any other compare options.
+#######################################
+smoke::demo_shows() {
+  local region
+  region="$(smoke::demo_box "$2" | tr ' ' ,)" || return 1
+  smoke::demo_matches "$1" "${DEMO_SECONDS}" --region "${region}" "${@:3}"
+}
+
+#######################################
+# Drag with the left button from one pixel to another. The end point and the
+# release go in one command, so one report: the tablet merges an unread report
+# into the next with the same buttons, so a move sent alone could take the
+# place of an unread press. Nothing else is waited for: the row's screen match
+# is the check.
+# Globals:
+#   SMOKE_SCREEN_H
+#   SMOKE_SCREEN_W
+# Arguments:
+#   The x and y of the press, then of the release.
+#######################################
+smoke::demo_drag() {
+  local x y
+  smoke::point_at "$1" "$2" || return 1
+  sleep "${MOVE_SETTLE}"
+  qmp::button true || return 1
+  x="$(qmp::axis_value "$3" "${SMOKE_SCREEN_W}")"
+  y="$(qmp::axis_value "$4" "${SMOKE_SCREEN_H}")"
+  qmp::send "{\"type\":\"abs\",\"data\":{\"axis\":\"x\",\"value\":${x}}},\
+{\"type\":\"abs\",\"data\":{\"axis\":\"y\",\"value\":${y}}},\
+{\"type\":\"btn\",\"data\":{\"down\":false,\"button\":\"left\"}}" || return 1
+  smoke::input_done
+}
+
+# Canvas-slider R35: with the Controls page at its Slider section, a drag of
+# the first slider's knob from its place at 40 to its place at 80 moves it,
+# and the caption says so.
+step_demo_slider() {
+  local x y w h progress knob=$((DEMO_KNOB_UNITS * SMOKE_FACTOR))
+  local from to
+  # The demo relaunched since the resize row, so its window has its first size.
+  DEMO_SET=""
+  smoke::windows || return 1
+  smoke::click_demo_middle row-expand-controls || return 1
+  smoke::demo_shows demo-slider-open row-slider || return 1
+  smoke::click_demo_middle row-slider || return 1
+  DEMO_PAGE=controls
+  progress="$(smoke::demo_box controls-slider-progress | tr ' ' ,)" || return 1
+  smoke::demo_shows demo-slider-before controls-volume --ignore "${progress}" \
+    || return 1
+  read -r x y w h < <(smoke::demo_box controls-slider) || return 1
+  from=$((x + knob / 2 + (w - knob) * 40 / 100))
+  to=$((x + knob / 2 + (w - knob) * 80 / 100))
+  smoke::demo_drag "${from}" $((y + h / 2)) "${to}" $((y + h / 2)) || return 1
+  smoke::demo_shows demo-slider controls-volume --ignore "${progress}" \
+    || return 1
+  smoke::click_demo_middle row-expand-controls || return 1
+  # The closed row puts the Icons & images row back, where the next row clicks.
+  smoke::demo_shows demo-slider-closed row-icons --ignore "${progress}"
+}
+
+# Canvas-slider R35: with the Icons & images page at its Pointer area section,
+# a left drag from inside the picture to right of its view draws a line to
+# there, and the caption says where the pointer was last.
+step_demo_pointer_area() {
+  local x y w h progress
+  DEMO_SET=""
+  smoke::windows || return 1
+  # The page shown is still the Controls page, with its moving progress bar.
+  progress="$(smoke::demo_box controls-slider-progress | tr ' ' ,)" || return 1
+  smoke::click_demo_middle row-expand-icons || return 1
+  smoke::demo_shows demo-pointer-open row-pointer-area --ignore "${progress}" \
+    || return 1
+  smoke::click_demo_middle row-pointer-area || return 1
+  DEMO_PAGE=icons
+  smoke::demo_shows demo-pointer-before icons-pointer-section || return 1
+  read -r x y w h < <(smoke::demo_box icons-pointer-area) || return 1
+  smoke::demo_drag $((x + DEMO_POINTER_IN * SMOKE_FACTOR)) $((y + h / 2)) \
+    $((x + w + DEMO_POINTER_OUT * SMOKE_FACTOR)) $((y + h / 2)) || return 1
+  # The release shares its report with the drag's end, so this match also shows
+  # the release was read. Only then is the next click sent: its move, read with
+  # an unread release, would draw the line on to the sidebar.
+  smoke::demo_shows demo-pointer icons-pointer-section || return 1
+  smoke::click_demo_middle row-expand-icons || return 1
+  # The next row stops the demo, so this row ends with a screen compare after
+  # its last input (steadier-speed-checks R13): the closed row puts the
+  # Behavior row back, where the next row clicks.
+  smoke::demo_shows demo-pointer-done row-behavior
 }
 
 # Toolkit-demo R44, toolkit-showcase R44: with the Controls page scrolled to

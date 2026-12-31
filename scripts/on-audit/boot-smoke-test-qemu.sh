@@ -215,6 +215,8 @@ readonly SCALE2_STEPS=(
   "sheet save|step_sheet_save"
   "sheet quit|step_sheet_quit"
   "files quit|step_files_quit"
+  "demo slider|step_demo_slider"
+  "demo pointer area|step_demo_pointer_area"
   "hung quit|step_hung_quit"
   "worker frame times|step_worker_frame_times"
   "settings open|step_settings_open|launch"

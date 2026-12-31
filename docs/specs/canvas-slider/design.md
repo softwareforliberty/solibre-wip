@@ -337,10 +337,14 @@ here.
   sleeps, nor waits by the wall clock. A test of a busy or hung app holds the
   app's turn back instead of waiting.
 - **R30:** reference cases beside the worker's.
-- **R35:** rows in `boot-smoke-test-qemu.sh` after `demo search`. After each
-  press, drag or release a row waits with `smoke::await_input`, never a sleep.
-  Neither row stops the app. A step that has to stop it settles it first, with
-  `smoke::settle` or `smoke::demo_signal STOP`.
+- **R35:** rows in `boot-smoke-test-qemu.sh` after `demo search`. A row waits
+  only where what it does next needs a changed layout, and then for the box it
+  needs to show on screen as its reference has it: the window record, rewritten
+  once a second, is too slow to wait on within R35's time. The press, the move
+  and the release of a drag follow each other with no wait between, and the
+  screen match after them is the check. Neither row stops the app. A step that
+  has to stop it settles it first, with `smoke::settle` or
+  `smoke::demo_signal STOP`.
 - **Q1, Q2:** two programs in `<D>/tests/speed/`, of the test kind
   `display-speed`, never a gate unit test:
   - `slider_speed.cc`, on the loopback as `text_app_speed.cc` is, with the

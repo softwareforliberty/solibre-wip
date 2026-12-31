@@ -63,6 +63,8 @@ constexpr SizeD kFull{.width = 900, .height = 640};
 constexpr SizeD kResized{.width = 800, .height = 540};
 constexpr SizeD kLeast{.width = 360, .height = 480};
 constexpr std::int64_t kScrolled = 2000000;
+// The Icons & images page's place among the demo's pages.
+constexpr std::size_t kIcons = 3;
 
 // The lines of one box: `<name> <x> <y> <width> <height>`, in device pixels.
 void Line(std::ostringstream &lines, const std::string &prefix,
@@ -168,8 +170,11 @@ void SidebarLines(Case &shot, std::ostringstream &lines,
   Line(lines, prefix, "row-collections", ButtonBox(shot, "Collections"));
   Line(lines, prefix, "row-windows", ButtonBox(shot, "Windows & dialogs"));
   Line(lines, prefix, "row-behavior", ButtonBox(shot, "Behavior"));
+  Line(lines, prefix, "row-icons", ButtonBox(shot, "Icons & images"));
   Line(lines, prefix, "row-expand-controls",
        ButtonBox(shot, "Expand Controls"));
+  Line(lines, prefix, "row-expand-icons",
+       ButtonBox(shot, "Expand Icons & images"));
   Line(lines, prefix, "search", FieldBox(shot, "Search"));
 }
 
@@ -190,23 +195,100 @@ RectF ListThumb(Case &shot) {
           .height = thumb.length};
 }
 
-// The progress bar as the sidebar's `Progress bar` row leaves it: the page
-// scrolled so that the section's heading is at the top, as far as the content
-// allows.
-RectF ScrolledProgress(Case &shot) {
-  const std::uint32_t bar = ProgressNode(shot.Loop());
-  const std::uint32_t heading = HeadingNode(shot.Loop(), "Progress bar");
-  const std::uint32_t scroll = ScrollOf(shot, bar);
-  Expect(bar != 0 && heading != 0 && scroll != 0);
+// The node as the sidebar's row of `section` leaves it: its page scrolled so
+// that the section's heading is at the top, as far as the content allows.
+RectF Scrolled(Case &shot, const std::string &section, std::uint32_t node) {
+  const std::uint32_t heading = HeadingNode(shot.Loop(), section);
+  const std::uint32_t scroll = ScrollOf(shot, node);
+  Expect(node != 0 && heading != 0 && scroll != 0, section);
   const auto laid = shot.Laid();
   const RectF view = Placed(shot, scroll);
   const double most =
       std::max(laid.ContentHeight(scroll).value_or(0) - view.height, 0.0);
   const double offset = std::clamp(shot.Box(heading).y, 0.0, most);
-  RectF box = Placed(shot, bar);
+  RectF box = Placed(shot, node);
   box.y -= offset;
-  Expect(box.y >= view.y && box.y + box.height <= view.y + view.height);
   return box;
+}
+
+// `Scrolled`, for a node that then shows whole.
+RectF Shown(Case &shot, const std::string &section, std::uint32_t node) {
+  const RectF box = Scrolled(shot, section, node);
+  const RectF view = Placed(shot, ScrollOf(shot, node));
+  Expect(box.y >= view.y && box.y + box.height <= view.y + view.height,
+         section);
+  return box;
+}
+
+// The smallest box that holds both.
+RectF Around(const RectF &first, const RectF &second) {
+  const double x = std::min(first.x, second.x);
+  const double y = std::min(first.y, second.y);
+  return {
+      .x = x,
+      .y = y,
+      .width = std::max(first.x + first.width, second.x + second.width) - x,
+      .height = std::max(first.y + first.height, second.y + second.height) - y};
+}
+
+std::uint32_t ParentOfNode(Case &shot, std::uint32_t node) {
+  Expect(node != 0);
+  return shot.Joined()
+      .loop->Mirror()
+      .Committed(kWindow)
+      ->tree.Find(node)
+      ->parent;
+}
+
+// The first slider, `Volume`: the node two above its filled part.
+std::uint32_t SliderNode(Case &shot) {
+  for (const auto &message : shot.Loop().Sent()) {
+    if (const auto *set = std::get_if<app::SetBox>(&message);
+        set && (set->container.fill == "slider.fill")) {
+      return ParentOfNode(shot, ParentOfNode(shot, set->node));
+    }
+  }
+  return 0;
+}
+
+// The pointer area's border: the parent of the page's last two-way view.
+std::uint32_t PointerFrameNode(Case &shot) {
+  std::uint32_t view = 0;
+  for (const auto &message : shot.Loop().Sent()) {
+    if (const auto *set = std::get_if<app::SetScroll>(&message);
+        set && (set->axes == app::ScrollAxes::kBoth)) {
+      view = set->node;
+    }
+  }
+  return ParentOfNode(shot, view);
+}
+
+// The lines the smoke test's slider row uses.
+void SliderLines(Case &shot, std::ostringstream &lines,
+                 const std::string &prefix) {
+  const std::uint32_t slider = SliderNode(shot);
+  const RectF box = Shown(shot, "Slider", slider);
+  const RectF said = Shown(
+      shot, "Slider",
+      solibre::toolkit::testing::TextNode(shot.Loop(), "Volume: 40", kWindow));
+  Line(lines, prefix, "row-slider", ButtonBox(shot, "Slider"));
+  Line(lines, prefix, "controls-slider", box);
+  Line(lines, prefix, "controls-volume", Around(box, said));
+  // The progress bar, which never stops, where it is by then.
+  Line(lines, prefix, "controls-slider-progress",
+       Scrolled(shot, "Slider", ProgressNode(shot.Loop())));
+}
+
+// The lines the smoke test's pointer area row uses.
+void PointerLines(Case &shot, std::ostringstream &lines,
+                  const std::string &prefix) {
+  const RectF frame = Shown(shot, "Pointer area", PointerFrameNode(shot));
+  const RectF said = Shown(shot, "Pointer area",
+                           solibre::toolkit::testing::TextNode(
+                               shot.Loop(), "Pointer: none", kWindow));
+  Line(lines, prefix, "row-pointer-area", ButtonBox(shot, "Pointer area"));
+  Line(lines, prefix, "icons-pointer-area", frame);
+  Line(lines, prefix, "icons-pointer-section", Around(frame, said));
 }
 
 // The boxes of the page, at the top of the page unless its line says.
@@ -217,6 +299,8 @@ std::string PageLines(std::size_t page, SizeD size, const std::string &prefix) {
     shot.Step([&shot] { PressButton(shot, "Expand Controls"); });
     shot.Step([&shot] { PressButton(shot, "Progress bar"); });
     shot.Wait(kScrolled);
+  } else if (page == kIcons) {
+    shot.Step([&shot] { PressButton(shot, "Expand Icons & images"); });
   }
   shot.Finish();
   if (page == kText) {
@@ -227,7 +311,11 @@ std::string PageLines(std::size_t page, SizeD size, const std::string &prefix) {
     // The child row, with the Controls row expanded, and the bar once it is
     // chosen.
     Line(lines, prefix, "row-progress-bar", ButtonBox(shot, "Progress bar"));
-    Line(lines, prefix, "controls-progress", ScrolledProgress(shot));
+    Line(lines, prefix, "controls-progress",
+         Shown(shot, "Progress bar", ProgressNode(shot.Loop())));
+    SliderLines(shot, lines, prefix);
+  } else if (page == kIcons) {
+    PointerLines(shot, lines, prefix);
   } else if (page == kCollections) {
     Line(lines, prefix, "collections-list",
          Placed(shot, ListNode(shot.Loop())));
@@ -248,7 +336,7 @@ std::string PageLines(std::size_t page, SizeD size, const std::string &prefix) {
 std::string AllLines(SizeD size, const std::string &prefix) {
   std::string all;
   for (const std::size_t page :
-       {kText, kControls, kCollections, kWindowsPage, kBehavior}) {
+       {kText, kControls, kCollections, kIcons, kWindowsPage, kBehavior}) {
     all += PageLines(page, size, prefix);
   }
   return all;
