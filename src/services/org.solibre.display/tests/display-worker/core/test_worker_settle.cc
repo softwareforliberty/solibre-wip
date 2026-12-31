@@ -98,7 +98,24 @@ void TestWhenTheAppIsGoneNoPingIsSentAndNoneIsHeld() {
   Expect(rig.output.Count("core settled") == 0);
 }
 
-void TestA17thSettlePingIsDroppedAndNeverAnswered() {
+// Seventeen settles reach an app that answers none, so 16 pings are held and
+// the 17th settle is covered by the newest: its pong sends two `settled`.
+void CheckThe17thSettleIsCoveredByTheNewestPing(Rig &rig) {
+  Expect(rig.output.Count("app ping") == 16);
+
+  // No ping was made for the 17th, so its serial's pong is a mistake.
+  Expect(!rig.worker.OnApp(app::Pong{16}).has_value());
+  for (std::uint32_t serial = 0; serial < 15; ++serial) {
+    PongSettles(rig, serial, static_cast<int>(serial) + 1);
+  }
+  PongSettles(rig, 15, 17);
+
+  // A settle after that is answered as usual, with the next serial.
+  Settle(rig);
+  PongSettles(rig, 16, 18);
+}
+
+void TestA17thSettleIsCoveredByTheNewestKeptPing() {
   Rig rig;
   rig.output.SetAppRoom(0);
   for (int i = 0; i < 17; ++i) {
@@ -106,17 +123,15 @@ void TestA17thSettlePingIsDroppedAndNeverAnswered() {
   }
   rig.output.SetAppRoom(-1);
   rig.worker.OnAppWritable();
-  Expect(rig.output.Count("app ping") == 16);
+  CheckThe17thSettleIsCoveredByTheNewestPing(rig);
+}
 
-  // The dropped one's serial was never sent, so its pong is a mistake.
-  Expect(!rig.worker.OnApp(app::Pong{16}).has_value());
-  for (std::uint32_t serial = 0; serial < 16; ++serial) {
-    PongSettles(rig, serial, static_cast<int>(serial) + 1);
+void TestA17thSettleIsCoveredByTheNewestSentPing() {
+  Rig rig;
+  for (int i = 0; i < 17; ++i) {
+    Settle(rig);
   }
-
-  // A settle after the drop is answered as usual.
-  Settle(rig);
-  PongSettles(rig, 17, 17);
+  CheckThe17thSettleIsCoveredByTheNewestPing(rig);
 }
 
 void TestAPingHeldWhenTheCoreRestartsSendsNoSettled() {
@@ -143,7 +158,8 @@ int main() {
   TestAPongOfNeitherKindIsAProblem();
   TestAStoppedAppsHeldPingsAreAnsweredInTurnOnceItAnswers();
   TestWhenTheAppIsGoneNoPingIsSentAndNoneIsHeld();
-  TestA17thSettlePingIsDroppedAndNeverAnswered();
+  TestA17thSettleIsCoveredByTheNewestKeptPing();
+  TestA17thSettleIsCoveredByTheNewestSentPing();
   TestAPingHeldWhenTheCoreRestartsSendsNoSettled();
   return check_status();
 }

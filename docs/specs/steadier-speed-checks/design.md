@@ -202,18 +202,26 @@ handles SIGTERM alone and is shared with config and pinned-places.
     `bool Awaits(std::uint32_t serial) const`. Its header comment says it
     owns the worker's one ping serial sequence, which settle pings share.
   - `settle_pings.h` (new, pure): `SettlePings`, the settle pings that are
-    outstanding, oldest first. `Add(serial, bool taken)`, `Taken(serial)`,
-    `bool Answer(serial)` (true, and the ping removed, when the serial is
-    the oldest's and the connection took it) and `Clear()`.
+    outstanding, oldest first, at most 16 (`kMaxSettlePings`). Each entry
+    holds the serial, whether the connection took it, whether its core has
+    restarted (orphan) and how many settles it covers. `bool Full()`,
+    `Add(serial, bool taken)` (one settle covered), `Cover()` (one more
+    settle on the newest entry), `Taken(serial)`, `Orphan()`,
+    `Answer(serial)` (the ping removed, and what it was: none, an orphan,
+    or a settle with its covered count, when the serial is the oldest's and
+    the connection took it) and `Clear()`.
   - `app_outbox.h`: `enum class SettleSend { kSent, kKept, kDropped }
     SendSettlePing(std::uint32_t serial)`. It keeps up to 16 settle pings in
-    the queue, each as an entry of its own kind, and drops a 17th. It never
+    the queue, each as an entry of its own kind; the worker holds no more
+    than 16 settle pings in all, so the outbox's own drop of a 17th is never
+    reached while the app is joined. It never
     sets `TakeGave`. `OnWritable()` returns `std::vector<std::uint32_t>`,
     the serials of every ping the connection took, in order.
   - `worker.cc`: `OnReady` takes `worker::Settle` (`OnSettle`). A pong goes
     to the watch when `pings_.Awaits(serial)`. Otherwise one that
-    `settles_.Answer(serial)` takes sends `worker::Settled` to the core, and
-    any other pong is the watch's protocol error, as today. When the app is
+    `settles_.Answer(serial)` takes sends `worker::Settled` to the core once
+    for each settle the ping covers (none for an orphan, a ping of a core
+    that has since restarted), and any other pong is the watch's protocol error, as today. When the app is
     gone, `settles_.Clear()` runs and no settle is sent.
 - **Depends on:** as today.
 - **Entry points:** `worker.h` for the worker's sys layer, as today.
@@ -305,9 +313,9 @@ handles SIGTERM alone and is shared with config and pinned-places.
   `PingWatch`'s.
 - The core's settle state is two counters for each worker and one number
   for each window, so a stopped app's unanswered settles cost nothing more.
-  The worker keeps a serial for each outstanding settle ping. That memory
-  grows only with the core's settles, and they come only from requests a
-  process with display-core's rights sends.
+  The worker keeps a serial for each outstanding settle ping, at most 16
+  (`kMaxSettlePings`); a settle past that raises the newest entry's covered
+  count, so the memory is bounded whatever the app does.
 - Each repeated figure's rig or session ends before the next is made, so
   a program's peak memory stays that of one run, as before.
 
@@ -393,4 +401,5 @@ The task adds no rule. The existing ones cover it:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | Scene worker core, State and concurrency | R19: `SettlePings` holds at most 16 entries, each with a covered count and an orphan flag; a settle past 16 is covered by the newest; a pong sends one `settled` per covered settle. | architecture-reviewer 1, security-reviewer 1 (rebuild-1). |
 | 2026-12-31 | Scene worker core | R22: `ShownField` and `FieldState` take the props' caret; `TextSet` goes. | spike/steadier-caret diagnosis of the end caret. |

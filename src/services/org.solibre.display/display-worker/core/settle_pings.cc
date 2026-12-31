@@ -5,6 +5,14 @@
 
 namespace solibre::display {
 
+bool SettlePings::Full() const { return pings_.size() >= kMaxSettlePings; }
+
+void SettlePings::Cover() {
+  if (!pings_.empty()) {
+    ++pings_.back().covered;
+  }
+}
+
 void SettlePings::Add(std::uint32_t serial, bool taken) {
   pings_.push_back(Ping{.serial = serial, .taken = taken});
 }
@@ -22,14 +30,15 @@ void SettlePings::Orphan() {
   }
 }
 
-SettlePings::Answered SettlePings::Answer(std::uint32_t serial) {
+SettlePings::Result SettlePings::Answer(std::uint32_t serial) {
   if (pings_.empty() || pings_.front().serial != serial ||
       !pings_.front().taken) {
-    return Answered::kNone;
+    return {};
   }
-  const bool orphan = pings_.front().orphan;
+  const Ping answered = pings_.front();
   pings_.pop_front();
-  return orphan ? Answered::kOrphan : Answered::kSettle;
+  return {.kind = answered.orphan ? Answered::kOrphan : Answered::kSettle,
+          .covered = answered.covered};
 }
 
 void SettlePings::Clear() { pings_.clear(); }

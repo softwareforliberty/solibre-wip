@@ -2,15 +2,21 @@
 // pings the worker sent the app for the core's settle requests, oldest first,
 // and which of them the connection took. The app answers in order, so only
 // the oldest taken one is answered. Its memory grows only with the core's
-// settles, which only a process with display-core's rights can raise (a
-// SIGUSR1); the entries clear when the app is gone. Pure.
+// settles, but holds at most kMaxSettlePings entries: a settle past that is
+// covered by the newest entry, whose answer then stands for each settle it
+// covers. The entries clear when the app is gone. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SETTLE_PINGS_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SETTLE_PINGS_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 
 namespace solibre::display {
+
+/// The most settle pings held, sent or kept, so an app that never answers
+/// costs a fixed memory. The outbox keeps no more in its queue (its own cap).
+inline constexpr std::size_t kMaxSettlePings = 16;
 
 class SettlePings {
  public:
@@ -25,8 +31,22 @@ class SettlePings {
     kSettle,
   };
 
-  /// A settle ping `serial` was sent, `taken` when the connection took it.
+  /// What the oldest entry's answer was, and how many settles it covered.
+  struct Result {
+    Answered kind = Answered::kNone;
+    std::uint32_t covered = 0;
+  };
+
+  /// Whether kMaxSettlePings pings are held: the next settle is covered by
+  /// the newest, with `Cover`, and gets no ping.
+  [[nodiscard]] bool Full() const;
+
+  /// A settle ping `serial` was sent, `taken` when the connection took it,
+  /// covering one settle. Not when `Full`.
   void Add(std::uint32_t serial, bool taken);
+
+  /// One more settle is covered by the newest ping held. None when empty.
+  void Cover();
 
   /// The connection took the settle ping `serial`, once it could.
   void Taken(std::uint32_t serial);
@@ -34,8 +54,8 @@ class SettlePings {
   /// The core restarted: every ping held belongs to the old core.
   void Orphan();
 
-  /// The app answered ping `serial`: what that did, as `Answered` says.
-  [[nodiscard]] Answered Answer(std::uint32_t serial);
+  /// The app answered ping `serial`: what that did, as `Result` says.
+  [[nodiscard]] Result Answer(std::uint32_t serial);
 
   /// The app is gone: no ping is held.
   void Clear();
@@ -45,6 +65,7 @@ class SettlePings {
     std::uint32_t serial = 0;
     bool taken = false;
     bool orphan = false;
+    std::uint32_t covered = 1;
   };
 
   std::deque<Ping> pings_;

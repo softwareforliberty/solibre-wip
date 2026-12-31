@@ -195,8 +195,9 @@ the developer through `make run` and `make smoke-test`.
   areas and grids in order, up to 1,024 messages, a drag replacing the drag
   kept last of its node.
   Now: steadier-speed-checks R19, R21: a full app connection keeps up to 16
-  settle pings, in order, each sent after every message kept before it; a
-  17th is dropped.
+  settle pings, in order, each sent after every message kept before it; the
+  worker holds at most 16 settle pings, and a settle past that is covered by
+  the newest (steadier-speed-checks R19).
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -1496,3 +1497,4 @@ None.
 | 2026-12-29 | Interfaces and messages | A `Now: file-tracking Menu protocol` line: the `app` interface is version 12 and `worker` version 11, with the menu lists in batches | file-tracking entry 33 |
 | 2026-12-29 | R6 | A `Now: file-tracking R46` line: a full connection keeps the app's input to fields, areas and grids in order, up to 1,024 | file-tracking entry 26 |
 | 2026-12-30 | R6, Interfaces and messages, Limits, Window record | `Now: steadier-speed-checks` lines: a full app connection keeps up to 16 settle pings in order; `worker` version 12 with `settle` and `settled`; a `settled` needs a `settle` outstanding to that worker; the `<input>` and `<settled>` columns of the window record | steadier-speed-checks R19, R20, R21 (build batch 10, entry 10.1) |
+| 2026-12-31 | R6 | The `Now: steadier-speed-checks` line: the worker holds at most 16 settle pings, and a settle past that is covered by the newest, not dropped | steadier-speed-checks R19 (rebuild-1 review, architecture-reviewer 1, security-reviewer 1) |

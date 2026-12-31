@@ -280,8 +280,15 @@ X11's `XSync` (the user, 2026-12-30).
     every ping the worker sends takes, behind every message it has sent
     the app. A full app connection keeps up to 16 settle pings, in order,
     each sent only after every message kept before it, unlike the watch's
-    due ping, which still goes first; a 17th is dropped and never
-    answered. A pong whose serial is the watch's outstanding ping's
+    due ping, which still goes first. The worker holds at most 16 settle
+    pings in all, sent or kept: a settle past that sends no ping and is
+    **covered** by the newest one held, which then stands for every settle
+    it covers (a ping sent for one covers one). Its pong sends `settled`
+    once for each settle the ping covers, so every settle the core counts
+    is answered exactly once and the counts never drift; the covered
+    settle's answer comes with the newest ping's, so it vouches only for
+    the messages sent before that ping, a limit that holds only while the
+    app has 16 settle pings unanswered. A pong whose serial is the watch's outstanding ping's
     answers that ping (toolkit-demo R48); one whose serial is the oldest
     settle ping's answers it, and the worker sends display-core `settled`;
     any other pong is a protocol error, as today. Settle pings are never
@@ -307,8 +314,9 @@ X11's `XSync` (the user, 2026-12-30).
   `settle` to each worker with a window, only after the messages sent
   before the request and the input events waiting at it; on a full app
   connection the worker sends its settle pings after the messages kept
-  before them, keeps 16 and drops a 17th; it sends `settled` only on a
-  settle ping's pong, the watch's not-responding state is unchanged by a
+  before them and holds 16 settle pings, covering a 17th by the newest; it
+  sends `settled` only on a settle ping's pong, once for each settle the
+  ping covers, the watch's not-responding state is unchanged by a
   settle ping, and a pong of neither kind is a protocol error; a
   `settled` raises the count of each of a two-window worker's windows by
   one; and an unexpected `settled` is a protocol error.
@@ -491,4 +499,5 @@ None.
 | 2026-12-31 | R12, R13 | The cause is `ShownField`'s caret, set while typing, not a race at the stop; the settle stays before each stop but doesn't clear the end caret. | spike/steadier-caret diagnosis: worker log of 8 boots (5 end carets) and a unit test red 5/5, green after the fix; the settle at b62d4949 left 2 end carets in 6 valid runs. |
 | 2026-12-31 | R16 | A smoke wait for a worker's restart waits for `ok` under a new pid (`smoke::await_restarted`), not `ok` then one pid check. | Whole smoke failed 2/2 at `device helper killed`: the record carries the input count, so the click writes it and the 1 s write interval holds back the kill's write (diagnosis-2). |
 | 2026-12-31 | R22 | New: the worker takes the app's caret and selection whenever the text was set since the last frame and on a field's first drawing. | The same diagnosis; ADR 0039 makes the caret the app's. |
+| 2026-12-31 | R19, R21 | The worker holds at most 16 settle pings, sent or kept; a settle past that is covered by the newest one, whose pong sends one `settled` for each settle it covers. This replaces "a 17th is dropped and never answered". | architecture-reviewer 1 (a dropped settle left the core's answer numbers one behind for good) and security-reviewer 1 (the held pings grew with the app's silence), rebuild-1; the user's coordinator accepted both. |
 | 2026-12-31 | R19 | A settle ping held when the core restarts is answered by its pong in order, but sends no `settled`. | bug-reviewer 1 (rebuild-1): a `settled` for the old core's settle reached a new core with none outstanding, a protocol error that killed the worker. |

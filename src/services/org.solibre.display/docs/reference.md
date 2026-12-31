@@ -149,7 +149,9 @@ smoke flow uses to know an app has handled what was sent before it. On
 SIGUSR1 the core reads the input waiting for it, then sends `settle` to each
 worker with a window. The worker sends its app a `ping` for it, and sends
 `settled` when the app's `pong` answers that ping. A full app connection
-keeps up to 16 of these pings, in order; a 17th is dropped and never answered.
+keeps up to 16 of these pings, in order. The worker holds at most 16 in all; a
+settle past that is covered by the newest, whose pong sends one `settled` for
+each settle it covers.
 A `settled` with no `settle` outstanding is a protocol error.
 
 Windows stack, bottom to top, as toolkit-parts R13 says: normal windows, each

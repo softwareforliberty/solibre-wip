@@ -787,18 +787,28 @@ void Worker::OnSettle() {
   if (app_gone_) {
     return;
   }
+  // The ping held last answers a settle past the cap too (R19).
+  if (settles_.Full()) {
+    settles_.Cover();
+    return;
+  }
   const std::uint32_t serial = pings_.TakeSerial();
   const AppOutbox::SettleSend sent = outbox_.SendSettlePing(serial);
-  if (sent != AppOutbox::SettleSend::kDropped) {
+  if (sent == AppOutbox::SettleSend::kDropped) {
+    settles_.Cover();
+  } else {
     settles_.Add(serial, sent == AppOutbox::SettleSend::kSent);
   }
 }
 
 std::expected<void, std::string> Worker::OnPong(const app::Pong &pong) {
   if (!pings_.Awaits(pong.serial)) {
-    switch (settles_.Answer(pong.serial)) {
+    const SettlePings::Result answered = settles_.Answer(pong.serial);
+    switch (answered.kind) {
       case SettlePings::Answered::kSettle:
-        SendToCore(worker::Settled{});
+        for (std::uint32_t settle = 0; settle < answered.covered; ++settle) {
+          SendToCore(worker::Settled{});
+        }
         return {};
       case SettlePings::Answered::kOrphan:
         return {};
