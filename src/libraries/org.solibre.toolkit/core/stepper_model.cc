@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include <solibre/toolkit/error.h>
 
@@ -33,13 +36,16 @@ std::expected<void, Error> StepperModel::SetRange(double least, double greatest,
   }
   const Decimal low = RoundTo(least, places);
   const Decimal high = RoundTo(greatest, places);
-  if (low.count > high.count || RoundTo(step, places).count <= 0) {
+  const Decimal by = RoundTo(step, places);
+  if (low.count > high.count || by.count <= 0) {
     return std::unexpected(Error::kOutOfRange);
   }
   least_ = low;
   greatest_ = high;
+  step_ = by;
   value_ = RoundTo(ValueOf(value_), places);
   value_.count = std::clamp(value_.count, least_.count, greatest_.count);
+  typed_.reset();
   return {};
 }
 
@@ -50,11 +56,48 @@ std::expected<void, Error> StepperModel::SetValue(double value) {
     return std::unexpected(Error::kOutOfRange);
   }
   value_ = rounded;
+  typed_.reset();
   return {};
 }
 
-double StepperModel::Value() const { return ValueOf(value_); }
+double StepperModel::Value() const { return ValueOf(Read()); }
 
-std::string StepperModel::Text() const { return TextOf(value_); }
+std::string StepperModel::Text() const {
+  return typed_ ? *typed_ : TextOf(value_);
+}
+
+void StepperModel::Typed(std::string text) { typed_ = std::move(text); }
+
+Decimal StepperModel::Read() const {
+  std::optional<Decimal> number =
+      typed_ ? ParseDecimal(*typed_, value_.places) : std::nullopt;
+  if (!number) {
+    return value_;
+  }
+  number->count = std::clamp(number->count, least_.count, greatest_.count);
+  return *number;
+}
+
+bool StepperModel::Commit() {
+  const Decimal before = value_;
+  value_ = Read();
+  typed_.reset();
+  return value_ != before;
+}
+
+bool StepperModel::Step(StepDirection direction) {
+  const Decimal before = value_;
+  [[maybe_unused]] const bool committed = Commit();
+  // Counts stay far inside their type, so a step can't overflow one.
+  const std::int64_t by =
+      direction == StepDirection::kUp ? step_.count : -step_.count;
+  value_.count = std::clamp(value_.count + by, least_.count, greatest_.count);
+  return value_ != before;
+}
+
+bool StepperModel::CanStep(StepDirection direction) const {
+  return direction == StepDirection::kUp ? Read().count < greatest_.count
+                                         : Read().count > least_.count;
+}
 
 }  // namespace solibre::toolkit::detail

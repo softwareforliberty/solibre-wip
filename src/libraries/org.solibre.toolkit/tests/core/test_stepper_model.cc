@@ -1,7 +1,8 @@
-// Covers: basic-widgets R20, R27
+// Covers: basic-widgets R20, R21, R22, R24, R25, R26, R27
 //
-// A stepper's range and value: the defaults, what each limit refuses, and the
-// rounding and clamping of a new range and a set value.
+// A stepper's range, value and typed text: the defaults, what each limit
+// refuses, the rounding and clamping of a new range and a set value, and what
+// reading, committing and stepping make of typed text.
 #include <limits>
 
 #include <solibre/toolkit/error.h>
@@ -16,6 +17,7 @@ namespace {
 
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
+using solibre::toolkit::detail::StepDirection;
 using solibre::toolkit::detail::StepperModel;
 
 void TestAStepperStartsAtNothing() {
@@ -136,6 +138,111 @@ void TestARangeAtEachLimitIsTaken() {
   Expect(model.SetRange(5.4, 5.1, 1, 0).has_value());
 }
 
+// A model of 0 to 100 holding `value`, committed.
+StepperModel Holding(double value) {
+  StepperModel model;
+  Expect(model.SetValue(value).has_value());
+  return model;
+}
+
+void TestTypedTextIsReadAsACommitWouldMakeItAndCommitsNothing() {
+  StepperModel model = Holding(10);
+
+  model.Typed(" 25 ");
+
+  Expect(model.Value() == 25);
+  Expect(model.Text() == " 25 ");
+  model.Typed("250");
+  Expect(model.Value() == 100);
+  model.Typed("-7.5");
+  Expect(model.Value() == 0);
+}
+
+void TestACommitTakesANumberAsTheValueAndSaysItChanged() {
+  StepperModel model = Holding(10);
+  model.Typed("25");
+
+  Expect(model.Commit());
+
+  Expect(model.Text() == "25");
+  model.Typed(" 025.4");
+  Expect(!model.Commit());
+  Expect(model.Text() == "25");
+  Expect(!model.Commit());
+}
+
+void TestTextThatIsNoNumberLeavesTheValue() {
+  StepperModel model = Holding(10);
+
+  for (const char *const text : {"", "1e3", "1,000", "5 px", "-", "."}) {
+    model.Typed(text);
+    Expect(model.Value() == 10);
+    Expect(!model.Commit());
+    Expect(model.Text() == "10");
+  }
+}
+
+void TestAStepMovesTheValueByTheStepAndStopsAtTheLimits() {
+  StepperModel model = Holding(8);
+  Expect(model.SetRange(0, 10, 5, 0).has_value());
+
+  Expect(model.Step(StepDirection::kUp));
+  Expect(model.Text() == "10");
+  Expect(!model.Step(StepDirection::kUp));
+  Expect(model.Step(StepDirection::kDown));
+  Expect(model.Value() == 5);
+  Expect(model.Step(StepDirection::kDown));
+  Expect(!model.Step(StepDirection::kDown));
+  Expect(model.Value() == 0);
+}
+
+void TestAStepCommitsTheTypedTextFirst() {
+  StepperModel model = Holding(100);
+  model.Typed("50");
+
+  Expect(model.Step(StepDirection::kUp));
+
+  Expect(model.Text() == "51");
+  // The value ends where the last commit left it, so nothing changed.
+  model.Typed("99");
+  Expect(model.Commit());
+  Expect(model.SetValue(100).has_value());
+  model.Typed("99");
+  Expect(!model.Step(StepDirection::kUp));
+  Expect(model.Text() == "100");
+}
+
+void TestAStepIsOpenWhileTheValueAsReadIsShortOfTheLimit() {
+  StepperModel model = Holding(100);
+  Expect(!model.CanStep(StepDirection::kUp));
+  Expect(model.CanStep(StepDirection::kDown));
+
+  model.Typed("50");
+  Expect(model.CanStep(StepDirection::kUp));
+  model.Typed("0");
+  Expect(!model.CanStep(StepDirection::kDown));
+  model.Typed("abc");
+  Expect(!model.CanStep(StepDirection::kUp));
+}
+
+void TestWhatTheAppSetsReplacesTypedTextAndCountsAsCommitted() {
+  StepperModel model = Holding(10);
+  model.Typed("25");
+  Expect(model.SetValue(30).has_value());
+  Expect(model.Text() == "30");
+  Expect(!model.Commit());
+
+  model.Typed("25");
+  Expect(model.SetRange(0, 20, 1, 0).has_value());
+  Expect(model.Text() == "20");
+  Expect(!model.Commit());
+
+  model.Typed("5");
+  Expect(!model.SetValue(21).has_value());
+  Expect(!model.SetRange(1, 0, 1, 0).has_value());
+  Expect(model.Text() == "5");
+}
+
 }  // namespace
 
 int main() {
@@ -147,6 +254,13 @@ int main() {
   TestANewRangeMovesAValueOutsideItToTheNearestLimit();
   TestARangeOutsideTheLimitsIsRefused();
   TestARangeAtEachLimitIsTaken();
+  TestTypedTextIsReadAsACommitWouldMakeItAndCommitsNothing();
+  TestACommitTakesANumberAsTheValueAndSaysItChanged();
+  TestTextThatIsNoNumberLeavesTheValue();
+  TestAStepMovesTheValueByTheStepAndStopsAtTheLimits();
+  TestAStepCommitsTheTypedTextFirst();
+  TestAStepIsOpenWhileTheValueAsReadIsShortOfTheLimit();
+  TestWhatTheAppSetsReplacesTypedTextAndCountsAsCommitted();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
