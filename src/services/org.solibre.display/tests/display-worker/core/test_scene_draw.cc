@@ -57,6 +57,7 @@ using solibre::display::Region;
 using solibre::display::ResolvedFrame;
 using solibre::display::ResolvedNode;
 using solibre::display::SceneTrees;
+using solibre::display::ScrollParts;
 using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
 using solibre::display::TextLayouter;
@@ -915,8 +916,8 @@ ResolvedFrame FrameWithAnIndicator() {
   scroll.visible = scroll.device;
   scroll.child_clip = scroll.device;
   scroll.fill = LightToken(3);
-  scroll.indicator = {.x = 104, .y = 15, .width = 4, .height = 24};
-  scroll.indicator_colour = LightToken(8);
+  scroll.scroll_y.indicator = {.x = 104, .y = 15, .width = 4, .height = 24};
+  scroll.scroll_y.indicator_colour = LightToken(8);
   ResolvedNode content;
   content.id = 2;
   content.kind = NodeKind::kBox;
@@ -962,12 +963,12 @@ void TestAnIndicatorIsDrawnWhenOnlyItMeetsTheDamage() {
 
 void TestNoIndicatorIsDrawnWhenItIsEmptyOrFadedOut() {
   ResolvedFrame frame = FrameWithAnIndicator();
-  frame.nodes.at(0).indicator = {};
+  frame.nodes.at(0).scroll_y.indicator = {};
   DrawList none;
   DrawFrame(none, frame, Region(frame.content));
   Expect(none.size() == 3);
   frame = FrameWithAnIndicator();
-  frame.nodes.at(0).indicator_colour.alpha = 0;
+  frame.nodes.at(0).scroll_y.indicator_colour.alpha = 0;
   DrawList faded;
   DrawFrame(faded, frame, Region(frame.content));
   Expect(faded.size() == 3);
@@ -978,12 +979,13 @@ void TestNoIndicatorIsDrawnWhenItIsEmptyOrFadedOut() {
 ResolvedFrame FrameWithAShownBar() {
   ResolvedFrame frame = FrameWithAnIndicator();
   ResolvedNode &scroll = frame.nodes.at(0);
-  scroll.indicator = {};
-  scroll.band = {.x = 98, .y = 10, .width = 12, .height = 50};
-  scroll.thumb = {.x = 100, .y = 15, .width = 8, .height = 24};
-  scroll.track_colour = LightToken(9);
-  scroll.thumb_colour = LightToken(10);
-  scroll.thumb_radius = 4;
+  ScrollParts &parts = scroll.scroll_y;
+  parts.indicator = {};
+  parts.band = {.x = 98, .y = 10, .width = 12, .height = 50};
+  parts.thumb = {.x = 100, .y = 15, .width = 8, .height = 24};
+  parts.track_colour = LightToken(9);
+  parts.thumb_colour = LightToken(10);
+  parts.thumb_radius = 4;
   return frame;
 }
 
@@ -1020,8 +1022,8 @@ void TestABarThatIsHiddenOrWholeOutsideTheDamageIsNotDrawn() {
   DrawFrame(thumb, frame,
             Region(PixelRect{.x = 101, .y = 16, .width = 2, .height = 2}));
   Expect(thumb.size() == 5);
-  frame.nodes.at(0).track_colour.alpha = 0;
-  frame.nodes.at(0).thumb_colour.alpha = 0;
+  frame.nodes.at(0).scroll_y.track_colour.alpha = 0;
+  frame.nodes.at(0).scroll_y.thumb_colour.alpha = 0;
   DrawList hidden;
   DrawFrame(hidden, frame, Region(frame.content));
   Expect(hidden.size() == 3);

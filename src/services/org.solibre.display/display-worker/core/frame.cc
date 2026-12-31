@@ -464,7 +464,7 @@ class Resolver {
     // top-left, which stays where it is.
     out.child_base =
         IsFrame(entry.id, node)
-            ? PointF{.x = out.box.x, .y = out.box.y - scroll.offset}
+            ? PointF{.x = out.box.x, .y = out.box.y - scroll.y.offset}
             : PointF{.x = base.x + shift.x, .y = base.y + shift.y};
     out.child_clip = clip;
   }
@@ -473,7 +473,7 @@ class Resolver {
   void ResolveContent(const Node &node, NodeId id, const ScrollShown &scroll,
                       ResolvedNode &out) {
     if (const auto *list = std::get_if<ListProps>(&node.props)) {
-      ResolvePlaceholders(*list, id, scroll.offset, out);
+      ResolvePlaceholders(*list, id, scroll.y.offset, out);
     } else if (const auto *text = std::get_if<TextProps>(&node.props)) {
       ResolveText(*text, out);
     } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
@@ -509,7 +509,8 @@ class Resolver {
 
   // The scroll bar's thumb colour: the role of its state, moving over
   // `motion.state` when it changes (R72, R43).
-  [[nodiscard]] Colour ThumbColour(NodeId id, const ScrollShown &scroll) const {
+  [[nodiscard]] Colour ThumbColour(NodeId id,
+                                   const ScrollAxisShown &scroll) const {
     std::string_view role = "scroll.bar.thumb";
     if (scroll.thumb_pressed) {
       role = "scroll.bar.thumb.pressed";
@@ -539,41 +540,42 @@ class Resolver {
     const double bar = ResolveSpacing(
         theme, scene::Quantity{.name = "scroll.bar.width", .number = 0});
     const double thumb_width = std::max(0.0, bar - kBarThumbLess);
-    const ThumbBox thumb = Thumb(out.box.height, *content, scroll.offset);
+    const ThumbBox thumb = Thumb(out.box.height, *content, scroll.y.offset);
     const double right = out.box.x + out.box.width;
-    out.band = Intersect(DeviceOf({.x = right - bar,
-                                   .y = out.box.y,
-                                   .width = bar,
-                                   .height = out.box.height},
-                                  scale_),
-                         out.child_clip);
-    out.thumb = Intersect(DeviceOf({.x = right - kBarThumbInset - thumb_width,
-                                    .y = out.box.y + thumb.top,
-                                    .width = thumb_width,
-                                    .height = thumb.length},
-                                   scale_),
-                          out.child_clip);
-    if (scroll.bar > 0) {
-      const std::uint8_t fade = FadeOf(scroll.bar);
-      out.track_colour = WithOpacity(
+    ScrollParts &parts = out.scroll_y;
+    parts.band = Intersect(DeviceOf({.x = right - bar,
+                                     .y = out.box.y,
+                                     .width = bar,
+                                     .height = out.box.height},
+                                    scale_),
+                           out.child_clip);
+    parts.thumb = Intersect(DeviceOf({.x = right - kBarThumbInset - thumb_width,
+                                      .y = out.box.y + thumb.top,
+                                      .width = thumb_width,
+                                      .height = thumb.length},
+                                     scale_),
+                            out.child_clip);
+    if (scroll.y.bar > 0) {
+      const std::uint8_t fade = FadeOf(scroll.y.bar);
+      parts.track_colour = WithOpacity(
           WithOpacity(
               ResolveColour(theme, inputs_->variant, "scroll.bar.track"), fade),
           out.opacity);
-      out.thumb_colour =
-          WithOpacity(WithOpacity(ThumbColour(id, scroll), fade), out.opacity);
-      out.thumb_radius = thumb_width / 2 * scale_;
-    } else if (scroll.indicator > 0) {
+      parts.thumb_colour = WithOpacity(
+          WithOpacity(ThumbColour(id, scroll.y), fade), out.opacity);
+      parts.thumb_radius = thumb_width / 2 * scale_;
+    } else if (scroll.y.indicator > 0) {
       const double left = right - kIndicatorInset - kIndicatorWidth;
-      out.indicator = Intersect(DeviceOf({.x = left,
-                                          .y = out.box.y + thumb.top,
-                                          .width = kIndicatorWidth,
-                                          .height = thumb.length},
-                                         scale_),
-                                out.child_clip);
-      out.indicator_colour = WithOpacity(
+      parts.indicator = Intersect(DeviceOf({.x = left,
+                                            .y = out.box.y + thumb.top,
+                                            .width = kIndicatorWidth,
+                                            .height = thumb.length},
+                                           scale_),
+                                  out.child_clip);
+      parts.indicator_colour = WithOpacity(
           WithOpacity(
               ResolveColour(theme, inputs_->variant, "scroll.indicator"),
-              FadeOf(scroll.indicator)),
+              FadeOf(scroll.y.indicator)),
           out.opacity);
     }
   }
@@ -660,23 +662,24 @@ class Resolver {
                                 scale_),
                        out.child_clip);
     };
+    const Colour track =
+        WithOpacity(ResolveColour(theme, inputs_->variant, "scroll.bar.track"),
+                    out.opacity);
+    const Colour thumb =
+        WithOpacity(ResolveColour(theme, inputs_->variant, "scroll.bar.thumb"),
+                    out.opacity);
+    const auto parts = [&](const GridBarShown &bar, double thickness) {
+      return ScrollParts{.band = device(bar.band),
+                         .thumb = device(bar.thumb),
+                         .track_colour = track,
+                         .thumb_colour = thumb,
+                         .thumb_radius = thickness / 2 * scale_};
+    };
     if (shown.bar_y.present) {
-      out.band = device(shown.bar_y.band);
-      out.thumb = device(shown.bar_y.thumb);
-      out.thumb_radius = shown.bar_y.thumb.width / 2 * scale_;
+      out.scroll_y = parts(shown.bar_y, shown.bar_y.thumb.width);
     }
     if (shown.bar_x.present) {
-      out.band_x = device(shown.bar_x.band);
-      out.thumb_x = device(shown.bar_x.thumb);
-      out.thumb_radius = shown.bar_x.thumb.height / 2 * scale_;
-    }
-    if (shown.bar_x.present || shown.bar_y.present) {
-      out.track_colour = WithOpacity(
-          ResolveColour(theme, inputs_->variant, "scroll.bar.track"),
-          out.opacity);
-      out.thumb_colour = WithOpacity(
-          ResolveColour(theme, inputs_->variant, "scroll.bar.thumb"),
-          out.opacity);
+      out.scroll_x = parts(shown.bar_x, shown.bar_x.thumb.height);
     }
   }
 

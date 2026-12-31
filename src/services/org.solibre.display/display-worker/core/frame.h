@@ -56,6 +56,30 @@ struct GridPart {
   friend bool operator==(const GridPart &, const GridPart &) = default;
 };
 
+/// Which way a scroll place goes: `kX` across, `kY` down.
+enum class ScrollAxis : std::uint8_t { kX, kY };
+
+/// What a node's scroll in one axis shows: the indicator's thumb (R40), and
+/// the scroll bar's band and thumb (R72).
+struct ScrollParts {
+  /// The device pixels of the indicator's thumb, cut to the node's box, and
+  /// its colour with the fade applied; empty for a node that shows none.
+  PixelRect indicator{};
+  Colour indicator_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
+  /// The bar's band, which takes the pointer whether the bar shows or not, and
+  /// its thumb, in device pixels, cut to the node's box; empty for content
+  /// that fits. While the bar shows (or fades) it has the colours of its track
+  /// and its thumb, and the radius of the thumb's ends, and there is no
+  /// indicator.
+  PixelRect band{};
+  PixelRect thumb{};
+  Colour track_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
+  Colour thumb_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
+  double thumb_radius = 0;
+
+  friend bool operator==(const ScrollParts &, const ScrollParts &) = default;
+};
+
 /// One node as it is shown. Every length is a plain value, and the text is a
 /// shared layout, so resolving a frame copies no string.
 struct ResolvedNode {
@@ -123,29 +147,15 @@ struct ResolvedNode {
   Colour caret_colour;
   std::vector<PixelRect> selection;
   Colour selection_colour;
-  /// A scroll or list's indicator (R40): the device pixels of its thumb, cut
-  /// to the node's box, and its colour with the fade applied; empty for a node
-  /// that shows none.
-  PixelRect indicator;
-  Colour indicator_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
-  /// A scroll or list's scroll bar (R72): its band, which takes the pointer
-  /// whether the bar shows or not, and its thumb, in device pixels, cut to the
-  /// node's box; empty for a node whose content fits. While the bar shows (or
-  /// fades) it has the colours of its track and its thumb, and the radius of
-  /// the thumb's ends, and the node has no indicator.
-  PixelRect band;
-  PixelRect thumb;
-  Colour track_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
-  Colour thumb_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
-  double thumb_radius = 0;
-  /// A grid's drawn parts, back to front, and its horizontal scroll bar (the
-  /// vertical one is `band` and `thumb`, with the same colours).
+  /// What a scroll, list or grid shows of its scroll across and down. A
+  /// grid's two bars have the same colours.
+  ScrollParts scroll_x;
+  ScrollParts scroll_y;
+  /// A grid's drawn parts, back to front.
   std::vector<GridPart> grid_parts;
   /// The four strips of the outline of a grid's selected cell, drawn after
   /// the nodes, over a cell editor that lies on the cell (R7).
   std::vector<GridPart> grid_outline;
-  PixelRect band_x;
-  PixelRect thumb_x;
   /// The field that holds an open grid edit, whose keys are the grid's (R20),
   /// the grid's linked field, and the cell editor of a grid while no edit is
   /// open in it, which takes no press and no traversal focus (R21).
@@ -279,12 +289,12 @@ struct FieldShown {
 using FieldsOf = std::function<std::optional<FieldShown>(
     NodeId, const TextLayout &, double)>;
 
-/// What a scroll or list node shows of its scroller (R38, R40): how far its
-/// content is moved up, in units, and how much of its indicator shows, from 0
-/// to 1.
+/// What a node shows of its scroller in one axis (R38, R40): how far its
+/// content is moved toward the start, in units, and how much of its indicator
+/// shows, from 0 to 1.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-// A plain value that one resolve reads.
-struct ScrollShown {
+// Plain values that one resolve reads.
+struct ScrollAxisShown {
   double offset = 0;
   double indicator = 0;
   /// How much of the scroll bar shows, from 0 to 1 (R72).
@@ -293,6 +303,12 @@ struct ScrollShown {
   /// a drag holds it (R72).
   bool thumb_hover = false;
   bool thumb_pressed = false;
+};
+
+/// What a scroll or list node shows of its scroll across and down.
+struct ScrollShown {
+  ScrollAxisShown x{};
+  ScrollAxisShown y{};
   /// The content's height in units when the layout can't say, as for a text
   /// area, whose text is laid out as it is shown.
   std::optional<double> content = std::nullopt;

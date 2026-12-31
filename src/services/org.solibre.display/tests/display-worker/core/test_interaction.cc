@@ -57,6 +57,7 @@ using solibre::display::PixelRect;
 using solibre::display::ResolvedFrame;
 using solibre::display::ResolvedNode;
 using solibre::display::SceneTrees;
+using solibre::display::ScrollAxis;
 using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
@@ -1165,8 +1166,10 @@ ResolvedFrame BarFrame() {
                  {.x = 15, .y = 60, .width = 60, .height = 20}),
        ShownNode(7, app::NodeKind::kScroll,
                  {.x = 90, .y = 25, .width = 40, .height = 40})});
-  frame.nodes.at(1).band = {.x = 98, .y = 10, .width = 12, .height = 80};
-  frame.nodes.at(1).thumb = {.x = 100, .y = 20, .width = 8, .height = 30};
+  frame.nodes.at(1).scroll_y.band = {
+      .x = 98, .y = 10, .width = 12, .height = 80};
+  frame.nodes.at(1).scroll_y.thumb = {
+      .x = 100, .y = 20, .width = 8, .height = 30};
   return frame;
 }
 
@@ -1264,15 +1267,15 @@ void TestTheBandTakesTheHoverFromTheNodesUnderIt() {
 void TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds() {
   const ResolvedFrame frame = BarFrame();
   Interaction interaction(1);
-  Expect(!interaction.ThumbHovered(1));
+  Expect(!interaction.ThumbHovered(1, ScrollAxis::kY));
   Expect(Move(interaction, frame, 104, 30).redraw);
-  Expect(interaction.ThumbHovered(1));
+  Expect(interaction.ThumbHovered(1, ScrollAxis::kY));
   Expect(Move(interaction, frame, 104, 70).redraw);
-  Expect(!interaction.ThumbHovered(1));
+  Expect(!interaction.ThumbHovered(1, ScrollAxis::kY));
   (void)Move(interaction, frame, 104, 30);
   (void)Press(interaction, frame, 104, 30);
   // A press holds: the thumb has its pressed colour, not its hover one.
-  Expect(!interaction.ThumbHovered(1));
+  Expect(!interaction.ThumbHovered(1, ScrollAxis::kY));
 }
 
 // Covers: toolkit-demo R73, R74: a left press on the thumb begins a drag, and
@@ -1348,7 +1351,7 @@ void TestAPressThatBeganOutsideTheBandKeepsThePointerUntilItsRelease() {
   // that was pressed still has the pointer.
   Expect(Kinds(Move(interaction, frame, 104, 35)).empty());
   Expect(interaction.States(3).pressed);
-  Expect(!interaction.ThumbHovered(1));
+  Expect(!interaction.ThumbHovered(1, ScrollAxis::kY));
   const Effects released = Release(interaction, frame, 104, 35);
   Expect(released.events.size() == 2);
   // Once it is over, the band has the pointer again.
@@ -1407,7 +1410,7 @@ void TestARemovedNodeEndsItsBarPressAndForgetsItsHover() {
   other.Retain([](NodeId id) {
     return id == 1 ? NodeState::kGone : NodeState::kEnabled;
   });
-  Expect(!other.ThumbHovered(1));
+  Expect(!other.ThumbHovered(1, ScrollAxis::kY));
   Expect(Kinds(Move(other, frame, 91, 35)).empty());
 }
 
@@ -2128,8 +2131,8 @@ ResolvedNode AreaNode(std::uint32_t id, PixelRect box, bool enabled) {
 ResolvedFrame WithAreas(ResolvedFrame frame) {
   ResolvedNode area =
       AreaNode(kArea, {.x = 100, .y = 80, .width = 80, .height = 20}, true);
-  area.band = {.x = 175, .y = 80, .width = 5, .height = 20};
-  area.thumb = {.x = 175, .y = 80, .width = 5, .height = 10};
+  area.scroll_y.band = {.x = 175, .y = 80, .width = 5, .height = 20};
+  area.scroll_y.thumb = {.x = 175, .y = 80, .width = 5, .height = 10};
   frame.nodes.push_back(area);
   frame.nodes.push_back(AreaNode(
       kDisabledArea, {.x = 180, .y = 0, .width = 20, .height = 10}, false));
@@ -3035,10 +3038,10 @@ void TestAGridIsAScrollTargetAndShowsTheArrow() {
 void TestAGridsHorizontalBarTakesAPressAndDragsHorizontally() {
   ResolvedFrame frame = GridFrame();
   ResolvedNode &grid = frame.nodes.at(1);
-  grid.band = {.x = 98, .y = 34, .width = 12, .height = 40};
-  grid.thumb = {.x = 100, .y = 40, .width = 8, .height = 10};
-  grid.band_x = {.x = 58, .y = 78, .width = 40, .height = 12};
-  grid.thumb_x = {.x = 60, .y = 80, .width = 10, .height = 8};
+  grid.scroll_y.band = {.x = 98, .y = 34, .width = 12, .height = 40};
+  grid.scroll_y.thumb = {.x = 100, .y = 40, .width = 8, .height = 10};
+  grid.scroll_x.band = {.x = 58, .y = 78, .width = 40, .height = 12};
+  grid.scroll_x.thumb = {.x = 60, .y = 80, .width = 10, .height = 8};
   Interaction interaction(1);
   const Effects pressed =
       interaction.OnPointer(At(worker::PointerKind::kPress, 65, 83), frame);

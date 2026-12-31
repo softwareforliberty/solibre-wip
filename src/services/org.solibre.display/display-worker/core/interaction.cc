@@ -143,8 +143,22 @@ const ResolvedNode *Find(const ResolvedFrame &frame, NodeId id);
 // Whether the point is in a node's scroll bar, one of a grid's two or the
 // one of a scroll.
 bool InBand(const ResolvedNode &node, double x, double y) {
-  return (!node.band.Empty() && Holds(node.band, x, y)) ||
-         (!node.band_x.Empty() && Holds(node.band_x, x, y));
+  const auto holds = [x, y](const ScrollParts &parts) {
+    return !parts.band.Empty() && Holds(parts.band, x, y);
+  };
+  return holds(node.scroll_y) || holds(node.scroll_x);
+}
+
+// Which of the node's thumbs the point is on, if either.
+std::optional<ScrollAxis> ThumbAt(const ResolvedNode &node, double x,
+                                  double y) {
+  if (Holds(node.scroll_y.thumb, x, y)) {
+    return ScrollAxis::kY;
+  }
+  if (Holds(node.scroll_x.thumb, x, y)) {
+    return ScrollAxis::kX;
+  }
+  return std::nullopt;
 }
 
 // Whether the node, if it is there, looks different in a state: a region has
@@ -274,13 +288,12 @@ Effects Interaction::BarOver(std::optional<NodeId> band,
     bar_over_ = band;
   }
   const ResolvedNode *node = band ? Find(frame, *band) : nullptr;
-  const std::optional<NodeId> thumb =
-      node != nullptr &&
-              (Holds(node->thumb, x, y) || Holds(node->thumb_x, x, y))
-          ? band
-          : std::nullopt;
-  effects.redraw = thumb != thumb_hover_;
+  const std::optional<ScrollAxis> axis =
+      node == nullptr ? std::nullopt : ThumbAt(*node, x, y);
+  const std::optional<NodeId> thumb = axis ? band : std::nullopt;
+  effects.redraw = thumb != thumb_hover_ || (thumb && axis != thumb_axis_);
   thumb_hover_ = thumb;
+  thumb_axis_ = axis.value_or(ScrollAxis::kY);
   return effects;
 }
 
@@ -302,9 +315,10 @@ Effects Interaction::PressBar(NodeId band, const ResolvedFrame &frame, double x,
                               double y) {
   Effects effects = BarOver(band, frame, x, y);
   const ResolvedNode *node = Find(frame, band);
-  bar_horizontal_ = node != nullptr && !Holds(node->band, x, y);
-  bar_drag_ = node != nullptr &&
-              Holds(bar_horizontal_ ? node->thumb_x : node->thumb, x, y);
+  bar_horizontal_ = node != nullptr && !Holds(node->scroll_y.band, x, y);
+  bar_drag_ =
+      node != nullptr &&
+      Holds((bar_horizontal_ ? node->scroll_x : node->scroll_y).thumb, x, y);
   bar_press_ = band;
   thumb_hover_.reset();
   effects.bars.push_back({.kind = bar_drag_ ? BarCall::Kind::kDragBegin

@@ -224,8 +224,8 @@ class Interaction {
 
   /// Whether the pointer is over the thumb of the node's scroll bar and no
   /// press holds, so the thumb has its hover colour (R72).
-  [[nodiscard]] bool ThumbHovered(NodeId node) const {
-    return thumb_hover_ == node && !bar_press_;
+  [[nodiscard]] bool ThumbHovered(NodeId node, ScrollAxis axis) const {
+    return thumb_hover_ == node && thumb_axis_ == axis && !bar_press_;
   }
 
   /// Where the pointer is in device pixels, while it is over the window.
@@ -412,6 +412,8 @@ class Interaction {
   /// over (R72).
   std::optional<NodeId> bar_over_;
   std::optional<NodeId> thumb_hover_;
+  /// Which of that node's thumbs, while there is one.
+  ScrollAxis thumb_axis_ = ScrollAxis::kY;
   /// The node whose scroll bar a left press holds, and whether it drags the
   /// thumb or pages (R74, R75).
   std::optional<NodeId> bar_press_;

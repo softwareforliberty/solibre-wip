@@ -1107,11 +1107,11 @@ void TestTheListCaseMatchesItsReference() {
     if (node != 1) {
       return std::nullopt;
     }
-    return solibre::display::ScrollShown{.offset = 40.0 * 32,
-                                         .indicator = 1,
-                                         .bar = 0,
-                                         .thumb_hover = false,
-                                         .thumb_pressed = false};
+    return solibre::display::ScrollShown{.y = {.offset = 40.0 * 32,
+                                               .indicator = 1,
+                                               .bar = 0,
+                                               .thumb_hover = false,
+                                               .thumb_pressed = false}};
   };
   const Image image = drawing.Whole(
       trees.Committed(1)->tree,
@@ -1144,11 +1144,11 @@ void TestTheScrollBarCaseMatchesItsReference() {
     if (node < 1 || node > 3) {
       return std::nullopt;
     }
-    return solibre::display::ScrollShown{.offset = 40.0 * 32,
-                                         .indicator = 0,
-                                         .bar = 1,
-                                         .thumb_hover = node == 2,
-                                         .thumb_pressed = node == 3};
+    return solibre::display::ScrollShown{.y = {.offset = 40.0 * 32,
+                                               .indicator = 0,
+                                               .bar = 1,
+                                               .thumb_hover = node == 2,
+                                               .thumb_pressed = node == 3}};
   };
   const Image image = drawing.Whole(
       trees.Committed(1)->tree,

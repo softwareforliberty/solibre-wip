@@ -208,29 +208,29 @@ void DrawRing(DrawList &list, const ResolvedNode &node, double scale) {
 
 // A scroll or list's indicator, a thumb over its content, clipped to its box
 // (R40).
-void DrawIndicator(DrawList &list, const ResolvedNode &node) {
-  if (node.indicator.Empty() || node.indicator_colour.alpha == 0) {
+void DrawIndicator(DrawList &list, const ResolvedNode &node,
+                   const ScrollParts &parts) {
+  if (parts.indicator.Empty() || parts.indicator_colour.alpha == 0) {
     return;
   }
-  list.emplace_back(FillRect{.rect = AsRect(node.indicator),
-                             .colour = node.indicator_colour,
+  list.emplace_back(FillRect{.rect = AsRect(parts.indicator),
+                             .colour = parts.indicator_colour,
                              .clip = node.child_clip});
 }
 
-// A scroll or list's scroll bar: its track over the band and its thumb with
+// A node's scroll bars: each one's track over its band and its thumb with
 // rounded ends over that, clipped to the node's box (R72).
 void DrawBar(DrawList &list, const ResolvedNode &node) {
-  for (const auto &[band, thumb] : {std::pair{node.band, node.thumb},
-                                    std::pair{node.band_x, node.thumb_x}}) {
-    if (band.Empty()) {
+  for (const ScrollParts *parts : {&node.scroll_y, &node.scroll_x}) {
+    if (parts->band.Empty() || parts->track_colour.alpha == 0) {
       continue;
     }
-    list.emplace_back(FillRect{.rect = AsRect(band),
-                               .colour = node.track_colour,
+    list.emplace_back(FillRect{.rect = AsRect(parts->band),
+                               .colour = parts->track_colour,
                                .clip = node.child_clip});
-    list.emplace_back(FillRoundedRect{.rect = AsRect(thumb),
-                                      .radius = node.thumb_radius,
-                                      .colour = node.thumb_colour,
+    list.emplace_back(FillRoundedRect{.rect = AsRect(parts->thumb),
+                                      .radius = parts->thumb_radius,
+                                      .colour = parts->thumb_colour,
                                       .clip = node.child_clip});
   }
 }
@@ -408,17 +408,21 @@ bool RingDrawn(const ResolvedNode &node, const Region &damage) {
 
 // Whether a node's scroll bar is drawn for a damage.
 bool BarDrawn(const ResolvedNode &node, const Region &damage) {
-  return node.track_colour.alpha > 0 &&
-         ((!node.band.Empty() && Meets(damage, node.band)) ||
-          (!node.band_x.Empty() && Meets(damage, node.band_x)));
+  const auto drawn = [&damage](const ScrollParts &parts) {
+    return parts.track_colour.alpha > 0 && !parts.band.Empty() &&
+           Meets(damage, parts.band);
+  };
+  return drawn(node.scroll_y) || drawn(node.scroll_x);
 }
 
 // An indicator or a bar is over the whole of its node's content, as it is
 // drawn last.
 void DrawOverlays(DrawList &list, const ResolvedNode &node,
                   const Region &damage) {
-  if (!node.indicator.Empty() && Meets(damage, node.indicator)) {
-    DrawIndicator(list, node);
+  for (const ScrollParts *parts : {&node.scroll_y, &node.scroll_x}) {
+    if (!parts->indicator.Empty() && Meets(damage, parts->indicator)) {
+      DrawIndicator(list, node, *parts);
+    }
   }
   for (const GridPart &strip : node.grid_outline) {
     if (Meets(damage, strip.rect)) {

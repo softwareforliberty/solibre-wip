@@ -1191,7 +1191,7 @@ void AddScroll(Scene &scene, int content) {
 solibre::display::ScrollsOf ScrollOne(double offset, double indicator = 0) {
   return [offset, indicator](std::uint32_t node) {
     return node == 1 ? std::optional(solibre::display::ScrollShown{
-                           .offset = offset, .indicator = indicator})
+                           .y = {.offset = offset, .indicator = indicator}})
                      : std::nullopt;
   };
 }
@@ -1237,10 +1237,11 @@ void TestNestedScrollsAddTheirOffsets() {
   scene.Scrolls(
       [](std::uint32_t node) -> std::optional<solibre::display::ScrollShown> {
         if (node == 1) {
-          return solibre::display::ScrollShown{.offset = 10, .indicator = 0};
+          return solibre::display::ScrollShown{
+              .y = {.offset = 10, .indicator = 0}};
         }
         return node == 4 ? std::optional(solibre::display::ScrollShown{
-                               .offset = 20, .indicator = 0})
+                               .y = {.offset = 20, .indicator = 0}})
                          : std::nullopt;
       });
   const ResolvedFrame frame = scene.Resolved();
@@ -1271,8 +1272,9 @@ void TestTheIndicatorIsTheThumbOfTheOffsetInTheNodesColourFaded() {
   const ResolvedFrame shown = scene.Resolved();
   const ResolvedNode &node = Node(shown, 1);
   // 24 units long (the least), 5.2 below the top: (50 - 24) * 30 / 150.
-  Expect(Is(node.indicator, {.x = 104, .y = 15, .width = 4, .height = 24}));
-  Expect(node.indicator_colour ==
+  Expect(Is(node.scroll_y.indicator,
+            {.x = 104, .y = 15, .width = 4, .height = 24}));
+  Expect(node.scroll_y.indicator_colour ==
          solibre::display::testing::SampleColour(
              solibre::display::ColourRole::kScrollIndicator, Variant::kLight));
   Scene half;
@@ -1280,16 +1282,18 @@ void TestTheIndicatorIsTheThumbOfTheOffsetInTheNodesColourFaded() {
   half.Scrolls(ScrollOne(30, 0.5));
   const ResolvedFrame faded = half.Resolved();
   const ResolvedNode &fading = Node(faded, 1);
-  Expect(Is(fading.indicator, {.x = 104, .y = 15, .width = 4, .height = 24}));
-  Expect(fading.indicator_colour.alpha == 128);
-  Expect(fading.indicator_colour.red == node.indicator_colour.red);
+  Expect(Is(fading.scroll_y.indicator,
+            {.x = 104, .y = 15, .width = 4, .height = 24}));
+  Expect(fading.scroll_y.indicator_colour.alpha == 128);
+  Expect(fading.scroll_y.indicator_colour.red ==
+         node.scroll_y.indicator_colour.red);
 }
 
 void TestTheIndicatorIsInDevicePixelsAtScaleTwo() {
   Scene scene(2);
   AddScroll(scene, 200);
   scene.Scrolls(ScrollOne(30, 1));
-  Expect(Is(Node(scene.Resolved(), 1).indicator,
+  Expect(Is(Node(scene.Resolved(), 1).scroll_y.indicator,
             {.x = 208, .y = 30, .width = 8, .height = 48}));
 }
 
@@ -1297,14 +1301,14 @@ void TestNoIndicatorShowsFadedOutOrOverContentThatFits() {
   Scene gone;
   AddScroll(gone, 200);
   gone.Scrolls(ScrollOne(30, 0));
-  Expect(Node(gone.Resolved(), 1).indicator.Empty());
+  Expect(Node(gone.Resolved(), 1).scroll_y.indicator.Empty());
   Scene fits;
   AddScroll(fits, 50);
   fits.Scrolls(ScrollOne(0, 1));
-  Expect(Node(fits.Resolved(), 1).indicator.Empty());
+  Expect(Node(fits.Resolved(), 1).scroll_y.indicator.Empty());
   Scene none;
   AddScroll(none, 200);
-  Expect(Node(none.Resolved(), 1).indicator.Empty());
+  Expect(Node(none.Resolved(), 1).scroll_y.indicator.Empty());
 }
 
 void TestAMovedScrollDamagesItsBoxAndAFadedIndicatorDoesToo() {
@@ -1328,11 +1332,11 @@ solibre::display::ScrollsOf BarOne(double offset, double bar,
                                    bool hover = false, bool pressed = false) {
   return [=](std::uint32_t node) {
     return node == 1 ? std::optional(solibre::display::ScrollShown{
-                           .offset = offset,
-                           .indicator = 0.7,
-                           .bar = bar,
-                           .thumb_hover = hover,
-                           .thumb_pressed = pressed})
+                           .y = {.offset = offset,
+                                 .indicator = 0.7,
+                                 .bar = bar,
+                                 .thumb_hover = hover,
+                                 .thumb_pressed = pressed}})
                      : std::nullopt;
   };
 }
@@ -1345,11 +1349,12 @@ void TestTheBandAndThumbAreTheBarsWidthAtTheRightEdgeWhetherTheBarShowsOrNot() {
   scene.Scrolls(BarOne(30, 0));
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &node = Node(frame, 1);
-  Expect(Is(node.band, {.x = 98, .y = 10, .width = 12, .height = 50}));
-  Expect(Is(node.thumb, {.x = 100, .y = 15, .width = 8, .height = 24}));
+  Expect(Is(node.scroll_y.band, {.x = 98, .y = 10, .width = 12, .height = 50}));
+  Expect(
+      Is(node.scroll_y.thumb, {.x = 100, .y = 15, .width = 8, .height = 24}));
   // Hidden: no track and no colours, and the indicator waits for the bar.
-  Expect(node.thumb_radius == 0);
-  Expect(!node.indicator.Empty());
+  Expect(node.scroll_y.thumb_radius == 0);
+  Expect(!node.scroll_y.indicator.Empty());
 }
 
 void TestTheBandAndThumbAreInDevicePixelsAndHaveRoundedEnds() {
@@ -1358,10 +1363,12 @@ void TestTheBandAndThumbAreInDevicePixelsAndHaveRoundedEnds() {
   scene.Scrolls(BarOne(30, 1));
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &node = Node(frame, 1);
-  Expect(Is(node.band, {.x = 196, .y = 20, .width = 24, .height = 100}));
-  Expect(Is(node.thumb, {.x = 200, .y = 30, .width = 16, .height = 48}));
+  Expect(
+      Is(node.scroll_y.band, {.x = 196, .y = 20, .width = 24, .height = 100}));
+  Expect(
+      Is(node.scroll_y.thumb, {.x = 200, .y = 30, .width = 16, .height = 48}));
   // Half its width, 8 units, as device pixels.
-  Expect(node.thumb_radius == 8);
+  Expect(node.scroll_y.thumb_radius == 8);
 }
 
 void TestAShownBarHasTheColoursOfItsTrackAndItsThumbInItsState() {
@@ -1372,13 +1379,13 @@ void TestAShownBarHasTheColoursOfItsTrackAndItsThumbInItsState() {
     AddScroll(scene, 200);
     scene.Scrolls(BarOne(30, 1, hover, pressed));
     const ResolvedFrame frame = scene.Resolved();
-    return Node(frame, 1).thumb_colour;
+    return Node(frame, 1).scroll_y.thumb_colour;
   };
   Scene scene;
   AddScroll(scene, 200);
   scene.Scrolls(BarOne(30, 1));
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Node(frame, 1).track_colour ==
+  Expect(Node(frame, 1).scroll_y.track_colour ==
          SampleColour(ColourRole::kScrollBarTrack, Variant::kLight));
   Expect(thumb_in(false, false) ==
          SampleColour(ColourRole::kScrollBarThumb, Variant::kLight));
@@ -1395,17 +1402,17 @@ void TestAFadingBarFadesItsTrackAndThumbAndTheBarReplacesTheIndicator() {
   AddScroll(scene, 200);
   scene.Scrolls(BarOne(30, 0.5));
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Node(frame, 1).track_colour.alpha == 128);
-  Expect(Node(frame, 1).thumb_colour.alpha == 128);
+  Expect(Node(frame, 1).scroll_y.track_colour.alpha == 128);
+  Expect(Node(frame, 1).scroll_y.thumb_colour.alpha == 128);
   // The indicator was given as shown, and is not drawn while the bar is.
-  Expect(Node(frame, 1).indicator.Empty());
+  Expect(Node(frame, 1).scroll_y.indicator.Empty());
   Scene gone;
   AddScroll(gone, 200);
   gone.Scrolls(BarOne(30, 0));
   const ResolvedFrame hidden = gone.Resolved();
-  Expect(Node(hidden, 1).track_colour.alpha == 0);
-  Expect(Node(hidden, 1).thumb_colour.alpha == 0);
-  Expect(!Node(hidden, 1).indicator.Empty());
+  Expect(Node(hidden, 1).scroll_y.track_colour.alpha == 0);
+  Expect(Node(hidden, 1).scroll_y.thumb_colour.alpha == 0);
+  Expect(!Node(hidden, 1).scroll_y.indicator.Empty());
 }
 
 void TestContentThatFitsHasNoBandNoThumbAndNoBar() {
@@ -1413,9 +1420,9 @@ void TestContentThatFitsHasNoBandNoThumbAndNoBar() {
   AddScroll(scene, 50);
   scene.Scrolls(BarOne(0, 1));
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Node(frame, 1).band.Empty());
-  Expect(Node(frame, 1).thumb.Empty());
-  Expect(Node(frame, 1).track_colour.alpha == 0);
+  Expect(Node(frame, 1).scroll_y.band.Empty());
+  Expect(Node(frame, 1).scroll_y.thumb.Empty());
+  Expect(Node(frame, 1).scroll_y.track_colour.alpha == 0);
 }
 
 void TestTheBandIsCutToTheScrollsClip() {
@@ -1429,9 +1436,10 @@ void TestTheBandIsCutToTheScrollsClip() {
   const ResolvedFrame frame = scene.Resolved();
   // The box that clips ends at 105: the band is 98 to 110, the thumb 100 to
   // 108.
-  Expect(Is(Node(frame, 1).band, {.x = 98, .y = 10, .width = 7, .height = 50}));
-  Expect(
-      Is(Node(frame, 1).thumb, {.x = 100, .y = 15, .width = 5, .height = 24}));
+  Expect(Is(Node(frame, 1).scroll_y.band,
+            {.x = 98, .y = 10, .width = 7, .height = 50}));
+  Expect(Is(Node(frame, 1).scroll_y.thumb,
+            {.x = 100, .y = 15, .width = 5, .height = 24}));
 }
 
 void TestResolvingAgainKeepsTheFramesStorageAndSharesTheTexts() {
@@ -2101,21 +2109,21 @@ void TestAnAreasScrollBarComesFromTheContentTheScrollGives() {
   scene.Scrolls([](std::uint32_t) {
     ScrollShown shown;
     shown.content = 200;
-    shown.offset = 20;
-    shown.bar = 1;
+    shown.y.offset = 20;
+    shown.y.bar = 1;
     return std::optional(shown);
   });
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &area = Node(frame, 5);
-  Expect(!area.band.Empty());
-  Expect(!area.thumb.Empty());
-  Expect(area.track_colour.alpha > 0);
+  Expect(!area.scroll_y.band.Empty());
+  Expect(!area.scroll_y.thumb.Empty());
+  Expect(area.scroll_y.track_colour.alpha > 0);
   scene.Scrolls([](std::uint32_t) {
     ScrollShown shown;
     shown.content = 30;
     return std::optional(shown);
   });
-  Expect(Node(scene.Resolved(), 5).band.Empty());
+  Expect(Node(scene.Resolved(), 5).scroll_y.band.Empty());
 }
 
 void TestAChangedLineDamagesTheAreaAndASameFrameDoesNot() {

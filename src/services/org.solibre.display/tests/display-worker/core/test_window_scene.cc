@@ -835,7 +835,7 @@ void ScrollableListWithTheIndicatorShown(Rig &rig) {
   ScrollableList(rig);
   ScrollBy(rig, ScrollSourceKind::kWheel, 120);
   (void)rig.Frame(kNow + 100 * kMs);
-  Expect(!Resolved(rig, 1).indicator.Empty());
+  Expect(!Resolved(rig, 1).scroll_y.indicator.Empty());
 }
 
 // A scroll or list of kind `kind` at (x, y) of `width` by `height`.
@@ -1372,7 +1372,7 @@ void TestScrollingAfterAScrollToARowMovesTheListAsBefore() {
 void TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds() {
   Rig rig;
   ScrollableListWithTheIndicatorShown(rig);
-  Expect(Resolved(rig, 1).indicator_colour.alpha == 255);
+  Expect(Resolved(rig, 1).scroll_y.indicator_colour.alpha == 255);
   // At rest and held: nothing moves, a deadline at the start of the fade.
   (void)rig.Frame(kNow + 300 * kMs);
   Expect(!rig.Scene().WantsFrame(kNow + 400 * kMs));
@@ -1381,10 +1381,10 @@ void TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds
          std::optional<std::int64_t>(kNow + 960 * kMs));
   Expect(rig.Scene().WantsFrame(kNow + 960 * kMs));
   (void)rig.Frame(kNow + 1060 * kMs);
-  Expect(Resolved(rig, 1).indicator_colour.alpha == 128);
+  Expect(Resolved(rig, 1).scroll_y.indicator_colour.alpha == 128);
   Expect(rig.Scene().Animating(kNow + 1060 * kMs));
   (void)rig.Frame(kNow + 1200 * kMs);
-  Expect(Resolved(rig, 1).indicator.Empty());
+  Expect(Resolved(rig, 1).scroll_y.indicator.Empty());
   Expect(!rig.Scene().Animating(kNow + 1200 * kMs));
   Expect(!rig.Scene().WantsFrame(kNow + 1300 * kMs));
   Expect(!rig.Scene().NextDeadline(kNow + 1300 * kMs).has_value());
@@ -1495,44 +1495,44 @@ void TestDraggingTheThumbAtAScaleOf2MovesTheListByTheSameShare() {
 void TestTheBarShowsWhileThePointerIsOverItWithTheStatesColoursAndThenFades() {
   Rig rig;
   ScrollableList(rig);
-  Expect(Resolved(rig, 1).track_colour.alpha == 0);
+  Expect(Resolved(rig, 1).scroll_y.track_colour.alpha == 0);
   Pointer(rig, PointerKind::kMotion, 92, 40, kNow);
   (void)rig.Frame(kNow + 10 * kMs);
-  Expect(Resolved(rig, 1).track_colour ==
+  Expect(Resolved(rig, 1).scroll_y.track_colour ==
          SampleColour(solibre::display::ColourRole::kScrollBarTrack,
                       Variant::kLight));
-  Expect(Resolved(rig, 1).thumb_colour ==
+  Expect(Resolved(rig, 1).scroll_y.thumb_colour ==
          SampleColour(solibre::display::ColourRole::kScrollBarThumb,
                       Variant::kLight));
-  Expect(Resolved(rig, 1).indicator.Empty());
+  Expect(Resolved(rig, 1).scroll_y.indicator.Empty());
   // On the thumb, its hover colour, moving there over `motion.state`.
   Pointer(rig, PointerKind::kMotion, 94, 10, kNow + 1000 * kMs);
   (void)rig.Frame(kNow + 1000 * kMs);
-  Expect(Resolved(rig, 1).thumb_colour ==
+  Expect(Resolved(rig, 1).scroll_y.thumb_colour ==
          SampleColour(solibre::display::ColourRole::kScrollBarThumb,
                       Variant::kLight));
   Expect(rig.Scene().Animating(kNow + 1060 * kMs));
   (void)rig.Frame(kNow + 1200 * kMs);
-  Expect(Resolved(rig, 1).thumb_colour ==
+  Expect(Resolved(rig, 1).scroll_y.thumb_colour ==
          SampleColour(solibre::display::ColourRole::kScrollBarThumbHover,
                       Variant::kLight));
   // Pressed, the pressed colour.
   Pointer(rig, PointerKind::kPress, 94, 10, kNow + 1300 * kMs);
   (void)rig.Frame(kNow + 1500 * kMs);
-  Expect(Resolved(rig, 1).thumb_colour ==
+  Expect(Resolved(rig, 1).scroll_y.thumb_colour ==
          SampleColour(solibre::display::ColourRole::kScrollBarThumbPressed,
                       Variant::kLight));
   Pointer(rig, PointerKind::kRelease, 94, 10, kNow + 1600 * kMs);
   // The pointer leaves the band: shown 800 ms more, then faded over 200.
   Pointer(rig, PointerKind::kMotion, 20, 40, kNow + 2000 * kMs);
   (void)rig.Frame(kNow + 2700 * kMs);
-  Expect(Resolved(rig, 1).track_colour.alpha == 255);
+  Expect(Resolved(rig, 1).scroll_y.track_colour.alpha == 255);
   Expect(rig.Scene().NextDeadline(kNow + 2700 * kMs) ==
          std::optional<std::int64_t>(kNow + 2800 * kMs));
   (void)rig.Frame(kNow + 2900 * kMs);
-  Expect(Resolved(rig, 1).track_colour.alpha == 128);
+  Expect(Resolved(rig, 1).scroll_y.track_colour.alpha == 128);
   (void)rig.Frame(kNow + 3100 * kMs);
-  Expect(Resolved(rig, 1).track_colour.alpha == 0);
+  Expect(Resolved(rig, 1).scroll_y.track_colour.alpha == 0);
   Expect(!rig.Scene().Animating(kNow + 3100 * kMs));
 }
 
@@ -1541,8 +1541,8 @@ void TestTheBarHasNoRowOrNodeHoverUnderItsBandAndAShownBarReplacesTheIndicator()
   ScrollableListWithTheIndicatorShown(rig);
   Pointer(rig, PointerKind::kMotion, 92, 40, kNow + 100 * kMs);
   (void)rig.Frame(kNow + 200 * kMs);
-  Expect(Resolved(rig, 1).indicator.Empty());
-  Expect(Resolved(rig, 1).track_colour.alpha == 255);
+  Expect(Resolved(rig, 1).scroll_y.indicator.Empty());
+  Expect(Resolved(rig, 1).scroll_y.track_colour.alpha == 255);
 }
 
 // Covers: toolkit-demo R75: a press in the track pages toward it, and held
@@ -2714,7 +2714,7 @@ void TestATallTextScrollsByTheWheelEvenWhenTheAreaIsDisabled() {
     ScrollBy(rig, ScrollSourceKind::kWheel, 120);
     (void)rig.Frame(kNow + 200 * kMs);
     Expect(Resolved(rig, 5).area_lines.at(0).origin.y < before);
-    Expect(!Resolved(rig, 5).band.Empty());
+    Expect(!Resolved(rig, 5).scroll_y.band.Empty());
   }
 }
 

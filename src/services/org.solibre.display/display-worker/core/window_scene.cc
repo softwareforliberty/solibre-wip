@@ -917,11 +917,12 @@ std::optional<ScrollShown> WindowScene::ShownScroll(NodeId id,
     return std::nullopt;
   }
   const Scroller &scroller = found->second;
-  ScrollShown shown{.offset = scroller.Offset(now),
-                    .indicator = scroller.IndicatorOpacity(now),
-                    .bar = scroller.BarOpacity(now),
-                    .thumb_hover = interaction_.ThumbHovered(id),
-                    .thumb_pressed = scroller.Dragging()};
+  ScrollShown shown{
+      .y = {.offset = scroller.Offset(now),
+            .indicator = scroller.IndicatorOpacity(now),
+            .bar = scroller.BarOpacity(now),
+            .thumb_hover = interaction_.ThumbHovered(id, ScrollAxis::kY),
+            .thumb_pressed = scroller.Dragging()}};
   if (const auto area = areas_.find(id); area != areas_.end()) {
     shown.content = area->second.content;
   }
