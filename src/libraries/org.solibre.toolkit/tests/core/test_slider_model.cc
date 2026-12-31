@@ -4,6 +4,7 @@
 // and the user's input make of the value.
 #include "core/slider_model.h"
 
+#include <cmath>
 #include <expected>
 #include <limits>
 #include <optional>
@@ -331,6 +332,34 @@ void TestAPageKeyMovesByTheStepWhenThatIsMore() {
   Expect(slider.Value() == 75);
 }
 
+// A range wider than the largest double, whose width overflows.
+SliderModel Widest(double value) {
+  return *SliderModel::Make(-1e308, 1e308, value);
+}
+
+void TestKeysStepThroughARangeWiderThanADouble() {
+  SliderModel slider = Widest(0);
+  Expect(slider.Key(keysym::kRight) == true);
+  Expect(slider.Value() == 2e306);
+  SliderModel paged = Widest(0);
+  Expect(paged.Key(keysym::kPageUp) == true);
+  Expect(paged.Value() == 2e307);
+}
+
+void TestAStepHoldsInARangeWiderThanADouble() {
+  SliderModel slider = Widest(0);
+  Expect(slider.SetStep(1e307).has_value());
+  Expect(slider.SetValue(9e307).has_value());
+  Expect(std::abs(slider.Value() - 9e307) < 1e293);
+}
+
+// Steps far finer than a double tells apart, so their count overflows.
+void TestAStepTooFineToCountKeepsTheValue() {
+  SliderModel slider = *SliderModel::Make(0, 1, 0.5);
+  Expect(slider.SetStep(1e-320).has_value());
+  Expect(slider.Value() == 0.5);
+}
+
 void TestHomeAndEndSetTheEnds() {
   SliderModel slider = Stepped(25, 50);
   Expect(slider.Key(keysym::kEnd) == true);
@@ -397,6 +426,9 @@ int main() {
   TestWithNoStepAnArrowMovesByAHundredthOfTheRange();
   TestAPageKeyMovesByATenthOfTheRange();
   TestAPageKeyMovesByTheStepWhenThatIsMore();
+  TestKeysStepThroughARangeWiderThanADouble();
+  TestAStepHoldsInARangeWiderThanADouble();
+  TestAStepTooFineToCountKeepsTheValue();
   TestHomeAndEndSetTheEnds();
   TestAnyOtherKeyIsNotTheSliders();
   TestAKeyAtAnEndIsTheSlidersThoughNothingChanges();

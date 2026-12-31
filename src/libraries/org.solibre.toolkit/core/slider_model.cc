@@ -18,6 +18,11 @@ namespace keysym = display::keysym;
 
 namespace {
 
+// How many of a key's amounts with no step make up the range: the small
+// amount's 1% and the large one's 10% (R16).
+constexpr double kSmallSteps = 100;
+constexpr double kLargeSteps = 10;
+
 // Whether `minimum` to `maximum` is a range a slider can have.
 bool IsRange(double minimum, double maximum) {
   return std::isfinite(minimum) && std::isfinite(maximum) && minimum < maximum;
@@ -64,9 +69,10 @@ std::expected<void, Error> SliderModel::SetStep(std::optional<double> step) {
 }
 
 std::optional<bool> SliderModel::Key(std::uint32_t keysym) {
-  const double range = maximum_ - minimum_;
-  const double small = step_.value_or(range / 100);
-  const double large = std::max(range / 10, step_.value_or(0));
+  // Half the range, as a whole one may be wider than the largest double.
+  const double half = (maximum_ / 2) - (minimum_ / 2);
+  const double small = step_.value_or(half / (kSmallSteps / 2));
+  const double large = std::max(half / (kLargeSteps / 2), step_.value_or(0));
   switch (keysym) {
     case keysym::kLeft:
     case keysym::kDown:
@@ -149,9 +155,18 @@ double SliderModel::Nearest(double number) const {
     return number;
   }
   // The whole steps either side of `number`; above the last, the maximum.
-  const double steps = std::floor((number - minimum_) / *step_);
-  const double below = std::min(minimum_ + (steps * *step_), maximum_);
-  const double above = std::min(minimum_ + ((steps + 1) * *step_), maximum_);
+  // Worked in halves, so that no difference overflows.
+  const double half_step = *step_ / 2;
+  const double steps = std::floor(((number / 2) - (minimum_ / 2)) / half_step);
+  // Too many steps to count are finer than a double tells apart here.
+  if (!std::isfinite(steps)) {
+    return number;
+  }
+  const auto allowed = [this, half_step](double count) {
+    return std::min(2 * ((minimum_ / 2) + (count * half_step)), maximum_);
+  };
+  const double below = allowed(steps);
+  const double above = allowed(steps + 1);
   return number - below < above - number ? below : above;
 }
 

@@ -16,6 +16,7 @@ namespace solibre::toolkit::detail {
 /// which the core doesn't include.
 enum class SliderAxis : std::uint8_t { kHorizontal, kVertical };
 
+/// A slider's range, step and value, and the press on it that holds.
 class SliderModel {
  public:
   /// The knob's length along the slider, in units (R19).
