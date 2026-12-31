@@ -106,6 +106,17 @@ struct Look {
   bool moves = false;
 };
 
+// Where a grid's open cell editor is resolved in place of its own box, while
+// it is: the grown box the grid draws the cell in, and the cell area in device
+// pixels, which clips it. The `end_box`, in device pixels, is the box its text
+// ends in, at the end text place, when the cell is right-aligned and the text
+// fits it (grid-editor-follow-ups R19).
+struct CellEditorOverride {
+  RectF box;
+  PixelRect clip;
+  std::optional<PixelRect> end_box;
+};
+
 // The slots of a node's colours that follow its control's states.
 constexpr int kFillSlot = 0;
 constexpr int kBorderSlot = 1;
@@ -401,11 +412,9 @@ class Resolver {
                .y = base.y + entry.box.y + shift.y,
                .width = entry.box.width,
                .height = entry.box.height};
-    if (box_override_) {
-      out.box = *box_override_;
-    }
-    if (clip_override_) {
-      clip = Intersect(clip, *clip_override_);
+    if (override_) {
+      out.box = override_->box;
+      clip = Intersect(clip, override_->clip);
     }
     out.device = DeviceOf(out.box, scale_);
     out.clip = clip;
@@ -702,15 +711,18 @@ class Resolver {
     const PixelRect cell =
         CellDeviceBox(place.shown.cell_editor->box,
                       {.x = grid.box.x, .y = grid.box.y}, scale_);
-    box_override_ = RectF{.x = cell.x / scale_,
-                          .y = cell.y / scale_,
-                          .width = cell.width / scale_,
-                          .height = cell.height / scale_};
-    clip_override_ = DeviceOf({.x = grid.box.x + area.x,
-                               .y = grid.box.y + area.y,
-                               .width = area.width,
-                               .height = area.height},
-                              scale_);
+    override_ = CellEditorOverride{.box = {.x = cell.x / scale_,
+                                           .y = cell.y / scale_,
+                                           .width = cell.width / scale_,
+                                           .height = cell.height / scale_},
+                                   .clip = DeviceOf({.x = grid.box.x + area.x,
+                                                     .y = grid.box.y + area.y,
+                                                     .width = area.width,
+                                                     .height = area.height},
+                                                    scale_),
+                                   .end_box = place.shown.cell_editor->at_end
+                                                  ? std::optional(cell)
+                                                  : std::nullopt};
     frame.nodes.at(at) = ResolvedNode{};
     ResolveOne(entries.at(at), at, frame, frame.nodes.at(at));
     ResolvedNode &field = frame.nodes.at(at);
@@ -727,8 +739,7 @@ class Resolver {
     }
     std::erase_if(field.selection,
                   [](const PixelRect &shown) { return shown.Empty(); });
-    box_override_.reset();
-    clip_override_.reset();
+    override_.reset();
   }
 
   [[nodiscard]] static std::size_t IndexOf(
@@ -1022,6 +1033,16 @@ class Resolver {
   }
 
   // A field's text laid out, where it is drawn and what its editing adds.
+  // Where a field's text of `width` device pixels starts: `x`, the text
+  // place, unless it is a cell editor's text that ends at the end text place,
+  // as a right-aligned cell's does while it fits (R19).
+  [[nodiscard]] double TextStartX(double x, double width) const {
+    if (override_ && override_->end_box) {
+      return EndTextX(*override_->end_box, width, scale_);
+    }
+    return x;
+  }
+
   void LayField(const FieldProps &props, bool placeholder, bool shows_text,
                 bool edited, ResolvedNode &out) const {
     const Theme &theme = *inputs_->theme;
@@ -1040,6 +1061,7 @@ class Resolver {
             : out.text;
     PointF origin = Centred((out.box.x + left) * scale_,
                             (out.box.y + top) * scale_, height * scale_, *own);
+    origin.x = TextStartX(origin.x, own->width);
     if (edited) {
       if (const auto shown = (*inputs_->fields)(out.id, *own, inner)) {
         origin.x = Clamped(origin.x - shown->scroll);
@@ -1201,8 +1223,7 @@ class Resolver {
   /// What each grid of the frame shows, by node, and where the open edit
   /// field is, while it is resolved over its cell.
   std::map<NodeId, GridPlace> places_;
-  std::optional<RectF> box_override_;
-  std::optional<PixelRect> clip_override_;
+  std::optional<CellEditorOverride> override_;
 };
 
 }  // namespace
