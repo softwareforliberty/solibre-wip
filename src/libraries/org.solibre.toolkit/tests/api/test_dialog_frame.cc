@@ -1,17 +1,21 @@
-// Covers: basic-widgets R30, R32, R35, R36, R38, R40
+// Covers: basic-widgets R30, R32, R33, R35, R36, R37, R38, R39, R40
 //
 // The frame every dialog is made in, through a small dialog of the test's own,
 // over a fake worker: the content between the text and the buttons, the
 // window's height and close button, no button at all, a text and a button the
-// dialog changes while it is open, and content the window refuses.
+// dialog changes while it is open, content the window refuses, the hooks for a
+// press and a way out, and closing once.
+// jscpd:ignore-start (each test names the headers it uses)
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
+// jscpd:ignore-end
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -24,6 +28,7 @@
 #include "solibre/toolkit/dialog.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
+#include "solibre/toolkit/window.h"
 
 // The numbers are node ids, keysyms and sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -39,8 +44,10 @@ using solibre::toolkit::Dialog;
 using solibre::toolkit::Error;
 using solibre::toolkit::Ignore;
 using solibre::toolkit::Label;
+using solibre::toolkit::Window;
 using solibre::toolkit::detail::DialogFrame;
 using solibre::toolkit::detail::DialogShape;
+using solibre::toolkit::detail::WayOut;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
@@ -49,6 +56,7 @@ using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
 constexpr std::uint32_t kReturn = 0xff0d;
+constexpr std::uint32_t kEscape = 0xff1b;
 
 // A dialog with nothing of its own: what the frame makes of a shape.
 class Framed final : public Dialog {
@@ -63,6 +71,34 @@ app::Key Press(std::uint32_t keysym) {
                   .text = "",
                   .pressed = true,
                   .repeat = false};
+}
+
+// The node of the second of two buttons, when there is no content.
+constexpr std::uint32_t kSecondButton = 6;
+
+app::Region Click(std::uint32_t node) {
+  return app::Region{.window = 1,
+                     .region = node,
+                     .kind = app::RegionKind::kClicked,
+                     .count = 1};
+}
+
+// Records each press `dialog`'s button hook hears.
+std::shared_ptr<std::vector<std::size_t>> PressesOf(Framed &dialog) {
+  auto pressed = std::make_shared<std::vector<std::size_t>>();
+  DialogFrame::State(dialog).on_button_ = [pressed](std::size_t index) {
+    pressed->push_back(index);
+  };
+  return pressed;
+}
+
+// Records each way out `dialog`'s hook hears.
+std::shared_ptr<std::vector<WayOut>> WaysOutOf(Framed &dialog) {
+  auto ways = std::make_shared<std::vector<WayOut>>();
+  DialogFrame::State(dialog).on_way_out_ = [ways](WayOut way) {
+    ways->push_back(way);
+  };
+  return ways;
 }
 
 // Records each answer of `dialog`.
@@ -81,10 +117,12 @@ struct Opened {
   std::expected<void, Error> result;
 };
 
-Opened Open(Harness &harness, DialogShape shape) {
+Opened Open(
+    Harness &harness, DialogShape shape,
+    std::optional<std::reference_wrapper<Window>> owner = std::nullopt) {
   auto dialog = std::make_shared<Framed>(harness.App());
-  const auto result = DialogFrame::Open(harness.App(), dialog, std::nullopt,
-                                        "Title", "The text", std::move(shape));
+  const auto result = DialogFrame::Open(harness.App(), dialog, owner, "Title",
+                                        "The text", std::move(shape));
   return {.dialog = std::move(dialog), .result = result};
 }
 
@@ -251,6 +289,134 @@ void TestContentTheWindowRefusesShowsNothing() {
   Expect(harness.Platform().Count<app::CreateWindow>() == 0);
 }
 
+void TestAButtonsPressGoesToItsHookAndNotToTheAnswer() {
+  Harness harness;
+  const Opened opened = Open(harness, TwoButtons());
+  const auto answers = AnswersOf(*opened.dialog);
+  const auto pressed = PressesOf(*opened.dialog);
+
+  Expect(harness.Run({Messages(Click(kSecondButton))}) == 1);
+
+  Expect(*pressed == std::vector<std::size_t>{1});
+  Expect(answers->empty());
+  Expect(opened.dialog->Handle().IsOpen());
+}
+
+void TestEnterPressesTheDefaultButtonThroughItsHook() {
+  Harness harness;
+  const Opened opened = Open(harness, TwoButtons());
+  const auto pressed = PressesOf(*opened.dialog);
+
+  Expect(harness.Run({Messages(Press(kReturn))}) == 1);
+
+  Expect(*pressed == std::vector<std::size_t>{1});
+}
+
+void TestEscapeGoesToTheWayOutHookAsEscape() {
+  Harness harness;
+  const Opened opened = Open(harness, TwoButtons());
+  const auto answers = AnswersOf(*opened.dialog);
+  const auto ways = WaysOutOf(*opened.dialog);
+
+  Expect(harness.Run({Messages(Press(kEscape))}) == 1);
+
+  Expect(*ways == std::vector<WayOut>{WayOut::kEscape});
+  Expect(answers->empty());
+  Expect(opened.dialog->Handle().IsOpen());
+}
+
+void TestTheCloseButtonGoesToTheWayOutHookAsItsOwn() {
+  Harness harness;
+  const Opened opened = Open(harness, TwoButtons());
+  const auto ways = WaysOutOf(*opened.dialog);
+
+  Expect(harness.Run({Messages(app::Close{1})}) == 1);
+
+  Expect(*ways == std::vector<WayOut>{WayOut::kCloseButton});
+  Expect(opened.dialog->Handle().IsOpen());
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
+}
+
+// A dialog owned by a window of an earlier turn, which hears its ways out.
+struct Owned {
+  Opened opened;
+  std::shared_ptr<std::vector<WayOut>> ways;
+};
+
+// Opens `owned` in the third turn of the run, owned by `owner`.
+void OpenOwnedLater(Harness &harness, Window &owner, Owned &owned) {
+  harness.App().Post([&harness, &owner, &owned] {
+    harness.App().Post([&harness, &owner, &owned] {
+      owned.opened = Open(harness, TwoButtons(), std::ref(owner));
+      owned.ways = WaysOutOf(*owned.opened.dialog);
+    });
+  });
+}
+
+void TestTheOwnerClosingGoesToTheWayOutHookAsItsOwn() {
+  Harness harness;
+  Window &owner = harness.MakeWindow();
+  Owned owned;
+  OpenOwnedLater(harness, owner, owned);
+
+  Expect(harness.Run({Messages(), Messages(), Messages(app::Close{1}),
+                      Messages(), Messages()}) == 1);
+
+  Expect(owned.ways && *owned.ways == std::vector{WayOut::kOwnerClosed});
+}
+
+void TestADialogTheAppClosedCallsNoWayOutHook() {
+  Harness harness;
+  Window &owner = harness.MakeWindow();
+  Owned owned;
+  OpenOwnedLater(harness, owner, owned);
+  owner.OnFocused([&owner, &owned](bool /*focused*/) {
+    owned.opened.dialog->Close();
+    owner.Close();
+  });
+
+  Expect(harness.Run({Messages(), Messages(), Messages(),
+                      Messages(app::Focus{.window = 1, .focused = true}),
+                      Messages()}) == 1);
+
+  Expect(owned.ways && owned.ways->empty());
+}
+
+void TestAFinishedDialogCallsNoButtonHook() {
+  Harness harness;
+  const Opened opened = Open(harness, TwoButtons());
+  auto pressed = 0;
+  auto &state = DialogFrame::State(*opened.dialog);
+  state.on_button_ = [&](std::size_t /*index*/) {
+    ++pressed;
+    state.Finish([] {});
+  };
+
+  Expect(harness.Run({Messages(Click(kSecondButton), Click(kSecondButton))}) ==
+         1);
+
+  Expect(pressed == 1);
+}
+
+void TestFinishClosesOnceAndRunsItsFunctionInALaterTurn() {
+  Harness harness;
+  const Opened opened = Open(harness, TwoButtons());
+  auto ran = 0;
+  auto during_press = -1;
+  auto &state = DialogFrame::State(*opened.dialog);
+  state.on_button_ = [&](std::size_t /*index*/) {
+    state.Finish([&ran] { ++ran; });
+    state.Finish([&ran] { ran += 10; });
+    during_press = ran;
+  };
+
+  Expect(harness.Run({Messages(Click(kSecondButton))}) == 1);
+
+  Expect(during_press == 0);
+  Expect(ran == 1);
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -264,5 +430,13 @@ int main() {
   TestAButtonIsDisabledByItsPlaceInTheRow();
   TestEnterPressesNothingWhileTheDefaultButtonIsDisabled();
   TestContentTheWindowRefusesShowsNothing();
+  TestAButtonsPressGoesToItsHookAndNotToTheAnswer();
+  TestEnterPressesTheDefaultButtonThroughItsHook();
+  TestEscapeGoesToTheWayOutHookAsEscape();
+  TestTheCloseButtonGoesToTheWayOutHookAsItsOwn();
+  TestTheOwnerClosingGoesToTheWayOutHookAsItsOwn();
+  TestADialogTheAppClosedCallsNoWayOutHook();
+  TestAFinishedDialogCallsNoButtonHook();
+  TestFinishClosesOnceAndRunsItsFunctionInALaterTurn();
   return check_status();
 }

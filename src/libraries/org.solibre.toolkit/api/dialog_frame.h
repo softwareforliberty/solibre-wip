@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <solibre/toolkit/application.h>
@@ -26,6 +27,16 @@
 
 namespace solibre::toolkit::detail {
 
+/// How the user leaves a dialog without pressing a button.
+enum class WayOut : std::uint8_t {
+  /// The Escape key.
+  kEscape,
+  /// The title bar's close button, or Super+W, which the display sends alike.
+  kCloseButton,
+  /// The dialog's owner closed.
+  kOwnerClosed,
+};
+
 /// What a dialog is made of and does: its window, what answers it and its
 /// buttons. The dialog object owns it, and the dialog's window owns the
 /// object.
@@ -40,7 +51,24 @@ class DialogState {
   std::optional<std::size_t> cancel_;
   std::optional<std::size_t> default_;
   std::function<void(std::optional<std::size_t>)> on_answer_;
+  /// Hears a button's press by its place in the row, in place of the answer
+  /// it would give; unset, a press answers.
+  std::function<void(std::size_t)> on_button_ = nullptr;
+  /// Hears a way out, in place of the cancel button's answer; unset, a way
+  /// out answers.
+  std::function<void(WayOut)> on_way_out_ = nullptr;
   bool done_ = false;
+
+  /// Closes the window, then, in a later turn, runs `then`; a dialog already
+  /// closed does neither.
+  void Finish(std::function<void()> then) {
+    if (done_) {
+      return;
+    }
+    done_ = true;
+    window_->Close();
+    application_->Post(std::move(then));
+  }
 
   /// Sets the dialog's text: the label's refusal, and then the old text stays.
   [[nodiscard]] std::expected<void, Error> SetText(const std::string &text) {
@@ -59,27 +87,43 @@ class DialogState {
 
   /// An answer: closes the window, then, in a later turn, calls the handler.
   void Answer(std::optional<std::size_t> index) {
-    if (done_) {
-      return;
-    }
-    done_ = true;
-    window_->Close();
     // The handler is copied: the dialog may be gone by the time it runs.
-    application_->Post([handler = on_answer_, index] {
+    Finish([handler = on_answer_, index] {
       if (handler) {
         handler(index);
       }
     });
   }
 
-  /// Escape, the close button, Super+W or the owner closing: the cancel
-  /// button's answer, or none.
-  void Escaped() { Answer(cancel_); }
+  /// Escape, the close button, Super+W or the owner closing: its hook's, or
+  /// the cancel button's answer, or none.
+  void LeftBy(WayOut way) {
+    if (done_) {
+      return;
+    }
+    if (on_way_out_) {
+      on_way_out_(way);
+    } else {
+      Answer(cancel_);
+    }
+  }
 
-  /// Enter: the default button's answer while it is enabled, or nothing.
+  /// A press of the button at `index`: its hook's, or its answer.
+  void Pressed(std::size_t index) {
+    if (done_) {
+      return;
+    }
+    if (on_button_) {
+      on_button_(index);
+    } else {
+      Answer(index);
+    }
+  }
+
+  /// Enter: a press of the default button while it is enabled, or nothing.
   void Entered() {
     if (default_ && buttons_.at(*default_).get().IsEnabled()) {
-      Answer(default_);
+      Pressed(*default_);
     }
   }
 

@@ -85,7 +85,7 @@ std::expected<void, Error> AddButtons(Column &column,
     if (specs[index].role == ButtonRole::kDestructive) {
       Ignore(button->SetFill("button.destructive.fill"));
     }
-    button->OnClicked([&state, index] { state.Answer(index); });
+    button->OnClicked([&state, index] { state.Pressed(index); });
     const auto placed = row.Add(std::move(button));
     if (!placed) {
       return std::unexpected(placed.error());
@@ -98,7 +98,7 @@ std::expected<void, Error> AddButtons(Column &column,
 // Has the window answer for Return, Escape, the close button and Super+W.
 void WatchWindow(Window &window, DialogState &state) {
   window.OnClose([&state] {
-    state.Escaped();
+    state.LeftBy(WayOut::kCloseButton);
     // The dialog closes its window itself, once it has answered.
     return false;
   });
@@ -109,7 +109,7 @@ void WatchWindow(Window &window, DialogState &state) {
     if (key.keysym == kReturn || key.keysym == kKeypadEnter) {
       state.Entered();
     } else if (key.keysym == kEscape) {
-      state.Escaped();
+      state.LeftBy(WayOut::kEscape);
     }
   });
 }
@@ -196,7 +196,7 @@ std::expected<void, Error> DialogFrame::Open(
   if (owner) {
     // The dialog answers none when its owner closes, whichever way.
     CoreAccess::NodeOf(owner->get()).OnClosing(dialog, [&state] {
-      state.Escaped();
+      state.LeftBy(WayOut::kOwnerClosed);
     });
   }
   return {};
