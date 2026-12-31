@@ -1,0 +1,126 @@
+// Covers: basic-widgets R2, R5, R6, R7
+//
+// A progress bar's value through the public API, and what the app sends for
+// it.
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <utility>
+
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "harness.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/error.h"
+#include "solibre/toolkit/progress_bar.h"
+
+// The numbers are the spec's: a bar's grow shares out 1,000 thousandths.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::Error;
+using solibre::toolkit::ProgressBar;
+using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::SentOf;
+
+// The nodes of a progress bar that is the window's content, after its root.
+constexpr std::uint32_t kBar = 3;
+constexpr std::uint32_t kRest = 4;
+
+// Runs `change` in a turn after the first, so that what it changes goes in a
+// transaction of its own.
+void RunWithALaterChange(Harness &harness, std::function<void()> change) {
+  harness.App().Post(
+      [&harness, change = std::move(change)] { harness.App().Post(change); });
+  Expect(harness.Run({Messages(), Messages()}) == 1);
+}
+
+void TestAValueSharesTheTrackOutByThousandthsAndStopsTheBar() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+
+  RunWithALaterChange(
+      harness, [&progress] { Expect(progress.SetValue(0.25).has_value()); });
+
+  Expect(LastFor<app::SetBox>(harness.Platform(), kBar).item.grow == 250);
+  Expect(LastFor<app::SetBox>(harness.Platform(), kRest).item.grow == 750);
+  const auto stops = SentOf<app::StopAnimation>(harness.Platform());
+  Expect(stops.size() == 1);
+  Expect(stops.size() == 1 && stops.at(0).node == kBar &&
+         stops.at(0).property == app::Property::kOffset);
+}
+
+void TestTheValueReadsBackAndIsNoneUntilItIsSet() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+
+  Expect(!progress.Value().has_value());
+  Expect(progress.SetValue(0.25).has_value());
+  Expect(progress.Value() == 0.25);
+}
+
+void TestAValueThatIsNoShareIsRefusedAndChangesNothing() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+  Expect(progress.SetValue(0.5).has_value());
+
+  RunWithALaterChange(harness, [&progress] {
+    for (const double value :
+         {-0.1, 1.1, std::numeric_limits<double>::quiet_NaN()}) {
+      Expect(Is(progress.SetValue(value), Error::kOutOfRange));
+    }
+  });
+
+  Expect(progress.Value() == 0.5);
+  Expect(LastFor<app::SetBox>(harness.Platform(), kBar).item.grow == 500);
+  Expect(harness.Platform().Count<app::Commit>() == 1);
+}
+
+// Covers: basic-widgets R7
+void TestAClearedValueRestoresTheSharesAndStartsTheBarAgain() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+  Expect(progress.SetValue(1).has_value());
+
+  RunWithALaterChange(harness, [&progress] {
+    Expect(progress.SetValue(std::nullopt).has_value());
+  });
+
+  Expect(!progress.Value().has_value());
+  Expect(LastFor<app::SetBox>(harness.Platform(), kBar).item.grow == 3);
+  Expect(LastFor<app::SetBox>(harness.Platform(), kRest).item.grow == 7);
+  const auto animates = SentOf<app::Animate>(harness.Platform());
+  Expect(animates.size() == 1);
+  Expect(animates.size() == 1 && animates.at(0).node == kBar);
+}
+
+// A running bar is left running: clearing it again does not start it over.
+void TestClearingABarWithNoValueSendsNothing() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+
+  RunWithALaterChange(harness, [&progress] {
+    Expect(progress.SetValue(std::nullopt).has_value());
+  });
+
+  Expect(harness.Platform().Count<app::Commit>() == 1);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestAValueSharesTheTrackOutByThousandthsAndStopsTheBar();
+  TestTheValueReadsBackAndIsNoneUntilItIsSet();
+  TestAValueThatIsNoShareIsRefusedAndChangesNothing();
+  TestAClearedValueRestoresTheSharesAndStartsTheBarAgain();
+  TestClearingABarWithNoValueSendsNothing();
+  return check_status();
+}

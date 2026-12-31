@@ -213,9 +213,18 @@ Properties ListRowLook() {
 
 Properties ProgressLook() {
   Properties properties = WithRole("progress");
+  properties.direction = app::Direction::kRow;
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
+Properties ProgressTrackLook() {
+  Properties properties = WithRole(kGroup);
   properties.container.fill = "progress.track";
   properties.direction = app::Direction::kRow;
   properties.align_items = app::Align::kStretch;
+  properties.item.width = 0;
+  properties.item.grow = 1;
   return properties;
 }
 

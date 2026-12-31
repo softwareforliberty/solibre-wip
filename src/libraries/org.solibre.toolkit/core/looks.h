@@ -58,8 +58,10 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties ListLook();
 /// The box a list puts each row's widget in.
 [[nodiscard]] Properties ListRowLook();
-/// A progress bar's track.
+/// A progress bar: a row of role `progress` that holds its track.
 [[nodiscard]] Properties ProgressLook();
+/// A progress bar's track, which takes the bar's width.
+[[nodiscard]] Properties ProgressTrackLook();
 /// The part of the track that moves.
 [[nodiscard]] Properties ProgressBarLook();
 /// The rest of the track, which holds the bar's place.

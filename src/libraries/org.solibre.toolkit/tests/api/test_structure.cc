@@ -437,31 +437,38 @@ void TestABuilderThatBreaksARuleBuildsNoRow() {
   Expect(harness.Platform().Count<app::NodeRemove>() == 0);
 }
 
-void TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated() {
+// Covers: basic-widgets R2, R5
+void TestAProgressBarIsARowHoldingATrackWithABarAndARestAndTheBarAnimated() {
   Harness harness;
   (void)ContentOf<ProgressBar>(harness);
 
   Expect(harness.Run() == 1);
 
-  const auto track = LastFor<app::SetBox>(harness.Platform(), 1);
-  Expect(track.item.role == "progress");
+  const auto root = LastFor<app::SetBox>(harness.Platform(), 1);
+  Expect(root.item.role == "progress");
+  Expect(root.container.fill.empty());
+  Expect(root.direction == app::Direction::kRow);
+  Expect(root.align == app::Align::kStretch);
+  const auto track = LastFor<app::SetBox>(harness.Platform(), 2);
   Expect(track.container.fill == "progress.track");
   Expect(track.direction == app::Direction::kRow);
   Expect(track.align == app::Align::kStretch);
+  Expect(track.item.width == 0 && track.item.grow == 1);
   Expect(track.container.padding_top.empty() &&
          track.container.padding_left.empty());
-  const auto bar = LastFor<app::SetBox>(harness.Platform(), 2);
+  const auto bar = LastFor<app::SetBox>(harness.Platform(), 3);
   Expect(bar.container.fill == "progress.bar");
   Expect(bar.item.width == 0 && bar.item.grow == 3);
-  const auto rest = LastFor<app::SetBox>(harness.Platform(), 3);
+  const auto rest = LastFor<app::SetBox>(harness.Platform(), 4);
   Expect(rest.item.width == 0 && rest.item.grow == 7);
   Expect(rest.container.fill.empty());
   const auto adds = SentOf<app::NodeAdd>(harness.Platform());
-  Expect(adds.size() == 3);
-  Expect(adds.at(1).parent == 1 && adds.at(2).parent == 1);
+  Expect(adds.size() == 4);
+  Expect(adds.at(1).parent == 1);
+  Expect(adds.at(2).parent == 2 && adds.at(3).parent == 2);
   const auto animates = SentOf<app::Animate>(harness.Platform());
   Expect(animates.size() == 1);
-  Expect(animates.at(0).node == 2);
+  Expect(animates.at(0).node == 3);
   ExpectOffsetSweep(animates.at(0), 0);
 }
 
@@ -551,7 +558,7 @@ int main() {
   TestDestroyingAListTellsTheAppOfNoRow();
   TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
   TestABuilderThatBreaksARuleBuildsNoRow();
-  TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();
+  TestAProgressBarIsARowHoldingATrackWithABarAndARestAndTheBarAnimated();
   TestASelectedRowIsARowOfTheListAndGoesWithItsCount();
   TestOnlyOneListOfAWindowHasItsKeysOn();
   TestAPageMovesByAThirdOfTheRowsTheWorkerWants();
