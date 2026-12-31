@@ -31,7 +31,8 @@ enum class PointerPhase : std::uint8_t {
   kDrag,
   kRelease,
   /// The press ended with no release: the area was disabled, hidden or taken
-  /// out of its window, its window closed, or its worker was replaced.
+  /// out of its window, its window closed, its worker was replaced, or the
+  /// display's core restarted.
   kCancel,
 };
 
@@ -54,9 +55,10 @@ struct PointerEvent {
 
 /// A box holding one widget or none, as large as it unless given a size,
 /// that draws nothing of its own. A press of the left, right or middle button
-/// on it, or on anything in it that isn't a control, and each move and the
-/// release with that button, run `OnPointer`; with one area inside another,
-/// only the innermost hears. It takes no keyboard focus.
+/// on it, or on anything in it that isn't a control or a linked label, made
+/// with no other button held, and each move and the release with that button,
+/// run `OnPointer`; with one area inside another, only the innermost hears.
+/// It takes no keyboard focus.
 class SOLIBRE_TOOLKIT_EXPORT PointerArea final : public Widget {
  public:
   /// A pointer area with no content.
