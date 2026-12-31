@@ -338,6 +338,54 @@ cxx_includers_by_name() {
     -- 'src/*.cc' 'tests/*.cc') | LC_ALL=C sort -u
 }
 
+# Prints the sources c++ lint lints natively that include the header given:
+# those whose last build read it, or, for a header no build has read yet,
+# those that name it (W108).
+# Arguments:
+#   The header, as a path from the checkout's root.
+cxx_header_includers() {
+  local includers=()
+  mapfile -t includers < <(cxx_includers_of "$1")
+  ((${#includers[@]} > 0)) \
+    || mapfile -t includers < <(cxx_includers_by_name "$1")
+  cxx_host_only "${includers[@]}"
+}
+
+# Prints the one source to lint a header through, of its includers given
+# (cxx_header_includers): one outside the render tests, as those take the
+# most time and memory (W93), and of those the source of the header's own
+# name beside it, else its test, else the shortest, whose lint is likely the
+# quickest. The first by name had been an app's integration test: 80% of
+# header writes ran into the time a write's lint is given, at 52 to 62 s,
+# where the header's own source took 22 s (2026-12-28).
+# Arguments:
+#   The header, then its includers.
+cxx_lint_through() {
+  local header="$1" base includer light=()
+  shift
+  mapfile -t light < <(printf '%s\n' "$@" | grep -v '/render/')
+  ((${#light[@]} == 0)) || set -- "${light[@]}"
+  base="${header##*/}"
+  base="${base%.h}"
+  for includer; do
+    [[ "${includer}" != "${header%.h}.cc" ]] || {
+      printf '%s\n' "${includer}"
+      return
+    }
+  done
+  for includer; do
+    [[ "${includer##*/}" != "test_${base}.cc" ]] || {
+      printf '%s\n' "${includer}"
+      return
+    }
+  done
+  for includer; do
+    [[ ! -f "${includer}" ]] || printf '%s %s\n' \
+      "$(wc -c <"${includer}")" "${includer}"
+  done | LC_ALL=C sort -n | sed -n '1s/^ *[0-9]* //p' | grep . \
+    || printf '%s\n' "$1"
+}
+
 # Prints the relative path given with its "." and "dir/.." parts folded
 # away, as the compiler finds the file.
 # Arguments:

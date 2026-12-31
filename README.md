@@ -163,7 +163,10 @@ includers are linted in the background as well, two clang-tidy jobs at a
 time, and `--only quick` reports what they found when they are done, never
 waiting for them. `--only quick` also lints again each source the gate's
 `c++ lint` refused, written or not, until one of its lints finds it clean
-(the gate's `refused c++ lint`, kept in `build/lint-refused`). What needs the whole project, such as compiling, cppcheck,
+(the gate's `refused c++ lint`, kept in `build/lint-refused`), and each
+changed C++ file no lint has seen as it is now, as one changed by git or a
+shell rather than written (the gate's `unlinted c++ lint`, with the clean
+content kept in `build/late-lint/clean`). What needs the whole project, such as compiling, cppcheck,
 mypy, the boundary rules and the tests, is left to
 `scripts/on-commit/gate.bash`.
 

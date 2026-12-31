@@ -305,41 +305,10 @@ lint_includers_later() {
   printf '%s\n' "$!" >"${record}/pid"
 }
 
-# Prints the includer of a header to lint it through: the source of its own
-# name beside it, else its test, else the shortest of the others, whose lint
-# is likely the quickest. The first by name had been an app's integration
-# test: 80% of header writes ran into the time a write's lint is given, at
-# 52 to 62 s, where the header's own source took 22 s (2026-12-28).
-# Arguments:
-#   The header, then its includers.
-nearest_includer() {
-  local header="$1" base includer
-  shift
-  base="${header##*/}"
-  base="${base%.h}"
-  for includer; do
-    [[ "${includer}" != "${header%.h}.cc" ]] || {
-      printf '%s\n' "${includer}"
-      return
-    }
-  done
-  for includer; do
-    [[ "${includer##*/}" != "test_${base}.cc" ]] || {
-      printf '%s\n' "${includer}"
-      return
-    }
-  done
-  for includer; do
-    [[ ! -f "${includer}" ]] || printf '%s %s\n' \
-      "$(wc -c <"${includer}")" "${includer}"
-  done | LC_ALL=C sort -n | sed -n '1s/^ *[0-9]* //p' | grep . \
-    || printf '%s\n' "$1"
-}
-
 # Lints the C++ files written as c++ lint does (W95), so a finding shows soon
 # after the file is written rather than minutes into the gate: a source
 # itself, and a header through one source whose last build read it
-# (nearest_includer), a source outside the render tests first, as those take
+# (cxx_lint_through), a source outside the render tests first, as those take
 # the most time and memory (W93). It prints only the findings in the files
 # given. A source c++ lint doesn't lint natively, and a header no build has
 # read yet, are left to the gate. The lint runs apart
@@ -356,26 +325,20 @@ nearest_includer() {
 # Arguments:
 #   The C++ sources and headers written, as paths from the checkout's root.
 cxx_lint_written() {
-  local file sources=() includers=() lint=() light=() headers=() others=()
+  local file sources=() includers=() lint=() headers=() others=()
   local reaching=() nearest=()
   for file; do
     case "${file}" in
       *.cc) sources+=("${file}") ;;
       *.h)
-        mapfile -t includers < <(cxx_includers_of "${file}")
-        # A header no build has read yet, by the sources that name it (W108).
-        ((${#includers[@]} > 0)) \
-          || mapfile -t includers < <(cxx_includers_by_name "${file}")
-        mapfile -t includers < <(cxx_host_only "${includers[@]}")
+        mapfile -t includers < <(cxx_header_includers "${file}")
         ((${#includers[@]} == 0)) || headers+=("${file}")
         reaching+=("${includers[@]}")
         mapfile -t nearest < <(cxx_includers_by_names --nearest "${file}")
         mapfile -t nearest < <(cxx_host_only "${nearest[@]}")
         others+=("${nearest[@]}")
-        mapfile -t light < <(printf '%s\n' "${includers[@]}" | grep -v '/render/')
-        ((${#light[@]} == 0)) || includers=("${light[@]}")
         ((${#includers[@]} == 0)) \
-          || sources+=("$(nearest_includer "${file}" "${includers[@]}")")
+          || sources+=("$(cxx_lint_through "${file}" "${includers[@]}")")
         ;;
       *) ;;
     esac

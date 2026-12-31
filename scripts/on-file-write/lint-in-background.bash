@@ -146,6 +146,9 @@ write_findings() {
     fi
   else
     : >"${record}/findings" || return 0
+    # Clean as written, which the quick checks read once the record is gone
+    # (late_lint_unlinted).
+    late_lint_mark_clean <"${record}/files" || true
   fi
   printf '%s\n' "${status}" >"${record}/status.new" \
     && mv -- "${record}/status.new" "${record}/status" || true

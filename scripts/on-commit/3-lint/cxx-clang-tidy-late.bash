@@ -14,6 +14,9 @@
 # an --only quick run fails when one still runs at the end of its wait. A
 # header's other includers, linted in the background too (W105), are
 # reported the same way, but never waited for, and never by a write's check.
+# An --only quick run also lints each C++ file the change touches that no
+# lint has seen as it is now (check_unlinted_lint), as when git or a shell
+# changed it rather than a write.
 #
 # When:    on every commit, and in --all, --static and --only quick runs.
 # How:     sourced by scripts/on-commit/gate.bash, which runs it.
@@ -21,6 +24,7 @@
 #
 # Guides: languages/BASH
 # Gate check: late c++ lint
+# Gate check: unlinted c++ lint
 
 # The folder of the records of lints that ran past their time, from the
 # checkout's root: one folder each, holding `files` (each written file's
@@ -38,6 +42,72 @@ readonly LATE_LINT_WAIT_SECONDS="${LATE_LINT_WAIT_SECONDS:-300}"
 # by the record's path. A long report once buried, in the quick checks' log,
 # the one line that said a rule failed (2026-12-26).
 readonly LATE_LINT_LINES=60
+
+# The file in LATE_LINT_DIR of the content each C++ file had when a lint last
+# found it clean: one line a file, its SHA-256 and path, as shasum prints
+# them. A clean lint's record is removed once reported, so without it the
+# quick checks could not tell a file linted clean from one no lint has seen.
+readonly LATE_LINT_CLEAN='clean'
+
+# Marks files clean as they were linted: reads shasum's lines on stdin, and
+# keeps each in place of its file's older mark. Two marking at once may lose
+# one's lines, which costs only a lint again.
+late_lint_mark_clean() {
+  local file="${LATE_LINT_DIR}/${LATE_LINT_CLEAN}" new lines
+  lines="$(grep -E '^[0-9a-f]{64}  .' || true)"
+  [[ -n "${lines}" ]] || return 0
+  mkdir -p -- "${LATE_LINT_DIR}" && new="$(mktemp "${file}.XXXXXX")" \
+    || return 1
+  {
+    # A shasum line's path starts at its 67th character.
+    [[ ! -f "${file}" ]] || awk -v marked="${lines}" '
+      BEGIN { n = split(marked, list, "\n")
+        for (i = 1; i <= n; i++) gone[substr(list[i], 67)] = 1 }
+      !(substr($0, 67) in gone)' "${file}"
+    printf '%s\n' "${lines}"
+  } >"${new}" && mv -f -- "${new}" "${file}"
+}
+
+# Succeeds when a write's lint covers the file whose shasum line is given:
+# its record names that content and has ended, whose findings the late lint
+# reports, or its lint still runs, which it waits for. A record whose lint
+# was stopped before it ended covers nothing: the late lint removes it.
+# Arguments:
+#   The shasum line.
+late_lint_covers() {
+  local record pid
+  for record in "${LATE_LINT_DIR}"/lint.*/; do
+    record="${record%/}"
+    grep -qxF -- "$1" "${record}/files" 2>/dev/null || continue
+    [[ ! -e "${record}/status" ]] || return 0
+    pid="$(late_lint_process "${record}")"
+    [[ -z "${pid}" ]] || ! kill -0 "${pid}" 2>/dev/null || return 0
+  done
+  return 1
+}
+
+# Prints the C++ files the change touches that no lint has seen as they are
+# now: none marked clean with this content (LATE_LINT_CLEAN), and no write's
+# lint covers it (late_lint_covers). A file changed by anything but a write,
+# as git or a shell does, starts no lint, and the late lint drops its old
+# record unreported: the quick checks passed such a commit, and the batch's
+# full gate refused it at a missing include 452 s in (files-app, 2026-12-30).
+# Globals:
+#   LATE_LINT_DIR, LATE_LINT_CLEAN
+late_lint_unlinted() {
+  local file line
+  while IFS= read -r file; do
+    case "${file}" in
+      *.cc | *.h) ;;
+      *) continue ;;
+    esac
+    [[ -f "${file}" ]] || continue
+    line="$(shasum -a 256 -- "${file}")" || continue
+    ! grep -qxF -- "${line}" "${LATE_LINT_DIR}/${LATE_LINT_CLEAN}" \
+      2>/dev/null || continue
+    late_lint_covers "${line}" || printf '%s\n' "${file}"
+  done < <(changed_files)
+}
 
 # Prints the process that lints a record: the one whose lint took it into its
 # own (`leader`, scripts/on-file-write/lint-in-background.bash), or else its
@@ -327,4 +397,51 @@ late_lint() {
 # Checks the late lints' findings, on the host, beside the other checks.
 check_late_lint() {
   host_check 'late c++ lint' late_lint
+}
+
+# Lints, in an --only quick run, the C++ files the change touches that no
+# lint has seen as they are now (late_lint_unlinted): a source itself, and a
+# header through one includer (cxx_lint_through), as a write's lint would
+# have. Nothing unlinted, as when every change came by a write, it runs no
+# container. A run of every check lints them as c++ lint.
+# Globals:
+#   ONLY_CHECK
+check_unlinted_lint() {
+  [[ "${ONLY_CHECK}" == quick ]] && runs_check 'unlinted c++ lint' || return 0
+  local file files=() sources=() includers=()
+  mapfile -t files < <(late_lint_unlinted)
+  ((${#files[@]} > 0)) || return 0
+  for file in "${files[@]}"; do
+    case "${file}" in
+      *.cc) sources+=("${file}") ;;
+      *)
+        mapfile -t includers < <(cxx_header_includers "${file}")
+        ((${#includers[@]} == 0)) \
+          || sources+=("$(cxx_lint_through "${file}" "${includers[@]}")")
+        ;;
+    esac
+  done
+  mapfile -t sources < <(cxx_host_only "${sources[@]}")
+  ((${#sources[@]} > 0)) || return 0
+  check 'unlinted c++ lint' unlinted_lint "${files[@]}" -- "${sources[@]}"
+}
+
+# Lints the sources given after "--" as check_unlinted_lint does, keeping
+# those it refuses for the next quick runs (lint_note_refused), and marks
+# the files given before it clean as they are now when it finds nothing.
+# Arguments:
+#   The files no lint had seen, "--", then the sources to lint.
+unlinted_lint() {
+  local files=()
+  while (($# > 0)) && [[ "$1" != -- ]]; do
+    files+=("$1")
+    shift
+  done
+  shift
+  # shellcheck disable=SC2034 # cxx_lint_files and lint_note_refused read them.
+  local TIDY_OWNER='' LINT_NOTES_REFUSED=1
+  printf 'unlinted c++ lint: %s\n' \
+    "no lint has seen these as they are now: ${files[*]}"
+  cxx_lint_files "$@" || return 1
+  shasum -a 256 -- "${files[@]}" | late_lint_mark_clean
 }

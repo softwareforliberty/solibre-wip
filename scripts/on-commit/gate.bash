@@ -999,6 +999,7 @@ run_fast_checks() {
   check_api_docs "${docs_files[@]}"
   check_late_lint
   check_refused_lint
+  check_unlinted_lint
   check_yaml_lint "${yaml_files[@]}"
   check_opengrep
   check_python_format "${py_files[@]}"
@@ -1086,6 +1087,7 @@ fast_checks_failed() {
 main() {
   read_mode "$@" || script_fail 'the arguments do not match the usage' 2
   cd -- "$(git rev-parse --show-toplevel)"
+  git_lists_with_excludes || script_fail 'this git drops files from listings' 1
   remember_changes || script_fail 'git cannot list the change' 1
   note_quick_passed
   note_quick_start

@@ -71,6 +71,23 @@ normalized_path() {
   printf '%s\n' "${kept[*]}"
 }
 
+# Fails, saying why, when git lists no file in a folder for a pathspec that
+# also excludes some, as Apple's git 2.54 (Apple Git-157) does: every rule
+# over such a listing (files, source_files) then read no file and passed,
+# and rules-bite missed seven breaches on that Mac (2026-12-31). A file in a
+# folder, as a top-level one lists right; one git call, a few ms. Run it in
+# the top of the checkout.
+git_lists_with_excludes() {
+  local probe='scripts/on-commit/gate.bash'
+  [[ "$(git ls-files -- "${probe}" ':(exclude)no-such-path/*')" == "${probe}" ]] \
+    && return 0
+  printf '%s\n' "this git ($(command -v git), $(git --version)) lists no" \
+    "file in a folder for a pathspec with an exclude, so the gate's rules" \
+    "would check nothing: install Homebrew's git (brew install git) and put" \
+    '/opt/homebrew/bin before /usr/bin on PATH.' >&2
+  return 1
+}
+
 # Lists the project's own files matching the given pathspecs, tracked or
 # not, leaving out ignored ones such as the vendor sources.
 files() {
