@@ -109,6 +109,8 @@ void TestAStepOutsideItsRangeIsRefusedAndChangesNothing() {
   Expect(Refused(slider.SetStep(101)));
   Expect(Refused(slider.SetStep(kInfinity)));
   Expect(Refused(slider.SetStep(kNotANumber)));
+  // The smallest double has no half, which the steps are counted in.
+  Expect(Refused(slider.SetStep(std::numeric_limits<double>::denorm_min())));
   // The step of 25 stays.
   Expect(slider.SetValue(30).has_value());
   Expect(slider.Value() == 25);

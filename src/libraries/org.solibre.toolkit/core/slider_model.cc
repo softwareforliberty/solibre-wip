@@ -58,8 +58,9 @@ std::expected<void, Error> SliderModel::SetRange(double minimum,
 }
 
 std::expected<void, Error> SliderModel::SetStep(std::optional<double> step) {
-  if (step &&
-      (!std::isfinite(*step) || *step <= 0 || *step > maximum_ - minimum_)) {
+  // `Nearest` counts in half steps, which the smallest double doesn't have.
+  if (step && (!std::isfinite(*step) || *step / 2 <= 0 ||
+               *step > maximum_ - minimum_)) {
     return std::unexpected(Error::kOutOfRange);
   }
   step_ = step;

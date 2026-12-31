@@ -129,7 +129,8 @@ glossary's.
   isn't below the maximum, or the value is outside them.
   - `SetStep(step)` sets the step, or removes it with none. It gives
     `kOutOfRange` for a step that isn't finite, isn't above 0, or is above
-    the maximum less the minimum.
+    the maximum less the minimum, and for the smallest double above 0, whose
+    half is 0.
   - `SetRange(minimum, maximum)` gives `kOutOfRange` only when a number isn't
     finite, the minimum isn't below the maximum, or the range is smaller than
     the step. A value outside the new range isn't refused: it moves.
@@ -486,3 +487,4 @@ None.
 | 2026-12-31 | R33 | Names toolkit-demo's Thumb definition | rebuild-1 project-docs-reviewer 3 |
 | 2026-12-31 | R8 | Excepts a core restart or a new worker from the wait for every button to be up | rebuild-2 spec-reviewer 1: no release arrives for a button held through one |
 | 2026-12-31 | R9 | A core restart also ends a press on a scroll bar, a divider, a button or text | rebuild-2 bug-reviewer 1: its release is lost too, so a thumb went on being dragged with no button down |
+| 2026-12-31 | R12 | `SetStep` refuses the smallest double above 0 | rebuild-2 bug-reviewer 2: its half is 0, so the value became NaN |
