@@ -6,6 +6,7 @@
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <expected>
+#include <functional>
 #include <memory>
 
 #include <solibre/toolkit/error.h>
@@ -58,6 +59,12 @@ class SOLIBRE_TOOLKIT_EXPORT Stepper final : public Widget {
   /// The value, or what a commit of the typed text would make it, committing
   /// nothing.
   [[nodiscard]] double Value() const;
+  /// Sets what runs, on the thread of the event loop, with the new value after
+  /// Enter, the field losing focus, or a click or key that steps leaves a value
+  /// different from the last one committed; the app setting the value or the
+  /// range calls nothing. The handler may set the value or destroy the
+  /// stepper.
+  void OnChanged(std::function<void(double)> handler);
   /// Asks that the field take its window's keyboard focus, as
   /// `TextField::Focus` does.
   void Focus();

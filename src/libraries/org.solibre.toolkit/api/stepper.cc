@@ -2,9 +2,11 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
@@ -66,6 +68,27 @@ struct Stepper::State {
   // The buttons, which `buttons` owns.
   Button *up = nullptr;
   Button *down = nullptr;
+  std::function<void(double)> on_changed;
+
+  // Shows what a commit or a step left, and tells the app when `changed` says
+  // the value is new. The app's handler comes last, since it may destroy the
+  // stepper, and this with it.
+  void Report(bool changed) const {
+    Refresh();
+    const auto handler = on_changed;
+    if (changed && handler) {
+      handler(model.Value());
+    }
+  }
+
+  // Steps the way of `button`, on a click of it. The app doesn't check that a
+  // clicked button is enabled, so a click sent before it was disabled still
+  // arrives.
+  void Click(const Button &button, detail::StepDirection direction) {
+    if (button.IsEnabledInWindow()) {
+      Report(model.Step(direction));
+    }
+  }
 
   // Shows what the model holds, and lets each button step while it can.
   void Refresh() const {
@@ -94,6 +117,17 @@ Stepper::Stepper()
   state_->down =
       &state_->buttons->Add(StepButton("\xE2\x96\xBC", "Decrease"))->get();
   state_->Refresh();
+  state_->field->OnSubmitted(
+      [this] { state_->Report(state_->model.Commit()); });
+  state_->field->OnFocusChanged([this](bool focused) {
+    if (!focused) {
+      state_->Report(state_->model.Commit());
+    }
+  });
+  state_->up->OnClicked(
+      [this] { state_->Click(*state_->up, detail::StepDirection::kUp); });
+  state_->down->OnClicked(
+      [this] { state_->Click(*state_->down, detail::StepDirection::kDown); });
   // The field's edits are the typed text, which the field keeps as typed.
   detail::Parts::Node(*state_->field)
       .OnEdited([this](const std::string &text) -> std::optional<std::string> {
@@ -131,6 +165,10 @@ std::expected<void, Error> Stepper::SetValue(double value) {
 }
 
 double Stepper::Value() const { return state_->model.Value(); }
+
+void Stepper::OnChanged(std::function<void(double)> handler) {
+  state_->on_changed = std::move(handler);
+}
 
 void Stepper::Focus() { state_->field->Focus(); }
 

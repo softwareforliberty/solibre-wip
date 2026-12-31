@@ -1,8 +1,9 @@
-// Covers: basic-widgets R2, R4, R20, R24, R26, R27, R29
+// Covers: basic-widgets R2, R4, R20, R21, R22, R24, R25, R26, R27, R29
 //
 // The stepper through the public API: a field with an up and a down button at
 // its end, what the app sets and reads, what the buttons and typed text show,
-// the field's names and focus, and the stepper disabled as a whole.
+// what commits and clicks tell the app, the field's names and focus, and the
+// stepper disabled as a whole.
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <cstdint>
@@ -13,6 +14,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../region_click.h"
 #include "edit_field.h"
 #include "harness.h"
 #include "in_turns.h"
@@ -21,6 +23,7 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/stepper.h"
+#include "solibre/toolkit/window.h"
 // jscpd:ignore-end
 
 // The numbers are ids and sizes: the row is node 1, its field node 2, the
@@ -43,7 +46,10 @@ using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::RegionClicked;
 using solibre::toolkit::testing::SentOf;
+using solibre::toolkit::testing::SubmitField;
 // jscpd:ignore-end
 
 constexpr std::uint32_t kRow = 1;
@@ -247,6 +253,140 @@ void TestTheFieldTakesTheFirstFocusUnlessTheAppSaysNot() {
   Expect(!LastFor<app::SetField>(second.Platform(), kField).first_focus);
 }
 
+// Keeps every value `stepper` tells its handler of in `heard`.
+void Listen(Stepper &stepper, std::vector<double> &heard) {
+  stepper.OnChanged([&heard](double value) { heard.push_back(value); });
+}
+
+// Covers: basic-widgets R21, R25
+void TestEnterCommitsTheTypedTextAndTellsTheHandlerOnce() {
+  Harness harness;
+  Stepper &stepper = ContentOf<Stepper>(harness);
+  std::vector<double> heard;
+  Listen(stepper, heard);
+  Expect(stepper.SetValue(10).has_value());
+
+  InTurns(harness, {[] {}, [&] { EditField(harness, 1, kField, "10", "250"); },
+                    [&] { SubmitField(harness, 1, kField); },
+                    [&] { SubmitField(harness, 1, kField); }, [] {}});
+
+  Expect(heard == std::vector<double>{100});
+  Expect(LastFor<app::SetField>(harness.Platform(), kField).text == "100");
+  Expect(stepper.Value() == 100);
+}
+
+// The field given the focus, and losing it.
+solibre::toolkit::testing::Batch FieldFocus(bool focused) {
+  return Messages(
+      app::FieldFocus{.window = 1, .node = kField, .focused = focused});
+}
+
+// Covers: basic-widgets R21, R25
+void TestLosingTheFocusCommitsTheTypedText() {
+  for (const bool disabled : {false, true}) {
+    Harness harness;
+    Stepper &stepper = ContentOf<Stepper>(harness);
+    std::vector<double> heard;
+    Listen(stepper, heard);
+
+    InTurns(harness,
+            {[] {}, [&] { EditField(harness, 1, kField, "0", "7"); },
+             [&] { Expect(stepper.SetEnabled(!disabled).has_value()); }, [] {}},
+            {Messages(), FieldFocus(true), Messages(), FieldFocus(false)});
+
+    Expect(heard == std::vector<double>{7});
+    Expect(stepper.Value() == 7);
+  }
+}
+
+// Covers: basic-widgets R22, R24, R25
+void TestAClickCommitsThenStepsAndTellsTheHandlerOnceWithTheFinalValue() {
+  Harness harness;
+  Stepper &stepper = ContentOf<Stepper>(harness);
+  std::vector<double> heard;
+  Listen(stepper, heard);
+  Expect(stepper.SetValue(100).has_value());
+
+  InTurns(harness,
+          {[] {}, [&] { EditField(harness, 1, kField, "100", "50"); }, [] {},
+           [] {}},
+          {Messages(), Messages(), Messages(RegionClicked(1, kUp))});
+
+  Expect(heard == std::vector<double>{51});
+  Expect(LastFor<app::SetField>(harness.Platform(), kField).text == "51");
+  Expect(LastFor<app::SetButton>(harness.Platform(), kUp).item.enabled);
+}
+
+// Covers: basic-widgets R24, R25
+void TestAClickThatLeavesTheValueAsItWasCallsNothing() {
+  Harness harness;
+  Stepper &stepper = ContentOf<Stepper>(harness);
+  std::vector<double> heard;
+  Listen(stepper, heard);
+  Expect(stepper.SetValue(100).has_value());
+
+  // At the limit, and then typing 99 and stepping back up to it.
+  InTurns(harness,
+          {[] {}, [] {}, [&] { EditField(harness, 1, kField, "100", "99"); },
+           [] {}},
+          {Messages(), Messages(RegionClicked(1, kUp)), Messages(),
+           Messages(RegionClicked(1, kUp))});
+
+  Expect(heard.empty());
+  Expect(stepper.Value() == 100);
+  Expect(LastFor<app::SetField>(harness.Platform(), kField).text == "100");
+}
+
+// Covers: basic-widgets R4: a click sent before the app disabled the stepper
+// still arrives, and does nothing.
+void TestAClickOnADisabledStepperDoesNothing() {
+  Harness harness;
+  Stepper &stepper = ContentOf<Stepper>(harness);
+  std::vector<double> heard;
+  Listen(stepper, heard);
+  Expect(stepper.SetValue(5).has_value());
+  Expect(stepper.SetEnabled(false).has_value());
+
+  Expect(harness.Run({Messages(RegionClicked(1, kUp)),
+                      Messages(RegionClicked(1, kDown))}) == 1);
+
+  Expect(heard.empty());
+  Expect(stepper.Value() == 5);
+}
+
+// Covers: basic-widgets R25: the handler runs last, so it may set the value or
+// destroy the stepper.
+void TestTheHandlerMaySetTheValueOrDestroyTheStepper() {
+  Harness harness;
+  Stepper &stepper = ContentOf<Stepper>(harness);
+  stepper.OnChanged(
+      [&stepper](double) { Expect(stepper.SetValue(3).has_value()); });
+  Expect(harness.Run({Messages(RegionClicked(1, kUp))}) == 1);
+  Expect(LastFor<app::SetField>(harness.Platform(), kField).text == "3");
+
+  // Each way the handler is reached, with the stepper gone after it.
+  for (const bool by_click : {true, false}) {
+    Harness other;
+    solibre::toolkit::Window &window = other.MakeWindow();
+    auto content = window.SetContent(std::make_unique<Stepper>());
+    Expect(content.has_value());
+    Stepper &doomed = content->get();
+    int heard = 0;
+    doomed.OnChanged([&window, &heard](double) {
+      ++heard;
+      Expect(window.SetContent(std::make_unique<Box>()).has_value());
+    });
+    if (by_click) {
+      Expect(other.Run({Messages(RegionClicked(1, kUp))}) == 1);
+    } else {
+      InTurns(other,
+              {[] {}, [&] { EditField(other, 1, kField, "0", "7"); }, [] {}},
+              {Messages(), FieldFocus(true), FieldFocus(false)});
+    }
+    Expect(heard == 1);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -261,6 +401,12 @@ int main() {
   TestADisabledStepperIsDisabledAsAWholeAndKeepsItsLimits();
   TestFocusAsksForTheFieldsFocus();
   TestTheFieldTakesTheFirstFocusUnlessTheAppSaysNot();
+  TestEnterCommitsTheTypedTextAndTellsTheHandlerOnce();
+  TestLosingTheFocusCommitsTheTypedText();
+  TestAClickCommitsThenStepsAndTellsTheHandlerOnceWithTheFinalValue();
+  TestAClickThatLeavesTheValueAsItWasCallsNothing();
+  TestAClickOnADisabledStepperDoesNothing();
+  TestTheHandlerMaySetTheValueOrDestroyTheStepper();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
