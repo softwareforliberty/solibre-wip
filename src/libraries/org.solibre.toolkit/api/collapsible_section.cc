@@ -21,6 +21,7 @@
 
 #include "content_slot.h"
 #include "core/display_text.h"
+#include "core/edits.h"
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
@@ -35,6 +36,8 @@ namespace {
 constexpr std::size_t kMostTitle = 128;
 // The header is padded as a sidebar list's row is.
 constexpr int kRowPadding = 8;
+// The space between the header and the content.
+constexpr int kContentGap = 8;
 
 bool TitleOk(const std::string &title) {
   return !title.empty() && title.size() <= kMostTitle &&
@@ -50,6 +53,8 @@ CollapsibleSection::CollapsibleSection(Application &application)
       header_(detail::MakeRowButton(kRowPadding)),
       slot_(std::make_unique<detail::ContentSlot>()) {
   NameClass("CollapsibleSection");
+  Ignore(detail::edit::SetGap(Node().State(), Metric::Units(kContentGap)));
+  Ignore(detail::edit::SetAlign(Node().State(), Align::kStretch));
   Ignore(detail::Parts::Join(*this, *header_));
   header_->OnClicked([this] { Click(); });
   Box &frame = slot_->Box();
