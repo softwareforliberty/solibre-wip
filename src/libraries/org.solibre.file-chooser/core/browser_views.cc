@@ -85,14 +85,22 @@ void Browser::Leave(const std::string &folder, const std::string &to) {
 }
 
 std::vector<Crumb> Browser::Crumbs() const {
-  const bool trash = ShowsTrash();
-  const std::string root =
-      trash ? fileoperations::TrashItems(places_) : places_.home;
-  std::vector<Crumb> crumbs{
-      {.label = trash ? "Trash" : "Home", .folder = root}};
-  std::string folder = root;
+  // The first crumb is the Trash's `items/`, the home folder, or else `/`, the
+  // first character of every absolute path (R5).
+  Crumb first{.label = std::string(kComputerName),
+              .folder = Path().substr(0, 1)};
+  if (ShowsTrash()) {
+    first = {.label = "Trash", .folder = fileoperations::TrashItems(places_)};
+  } else if (fileoperations::AtOrBelow(Path(), places_.home)) {
+    first = {.label = "Home", .folder = places_.home};
+  }
+  const std::string &root = first.folder;
+  const bool at_root = fileoperations::BaseName(root).empty();
+  std::vector<Crumb> crumbs{first};
+  // `/` is its own separator: a folder below it is `/name`, not `//name`.
+  std::string folder = at_root ? std::string() : root;
   const std::string below = Path().size() > root.size()
-                                ? Path().substr(root.size() + 1)
+                                ? Path().substr(root.size() + (at_root ? 0 : 1))
                                 : std::string();
   std::size_t start = 0;
   while (start < below.size()) {

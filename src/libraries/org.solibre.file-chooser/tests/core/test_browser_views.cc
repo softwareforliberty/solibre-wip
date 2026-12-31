@@ -31,6 +31,7 @@ namespace {
 using solibre::filechooser::Browser;
 using solibre::filechooser::Column;
 using solibre::filechooser::Crumb;
+using solibre::filechooser::Extent;
 using solibre::fileoperations::Entry;
 // jscpd:ignore-start (the usings of a test program)
 using solibre::filechooser::SidebarButton;
@@ -400,6 +401,33 @@ void TestACrumbIsNamedLikeATitleAndAFolderOfBadBytesIsNotLost() {
   Expect(browser.Crumbs().at(1).folder == kHome + "/bad\xFF");
 }
 
+// Covers: files-whole-filesystem R5, R3: outside the home folder the path bar
+// starts at Computer, which is `/` itself; at or below the home folder it
+// starts at Home, however the folder was reached.
+void TestAFolderOutsideHomeHasCrumbsFromComputer() {
+  Tree tree;
+  const std::string root(1, '/');
+  tree.Set(root, {});
+  tree.Set("/system", {});
+  tree.Set("/system/current", {});
+  Browser browser(PlacesOf(kHome), tree, tree.selection,
+                  {.extent = Extent::kWhole, .with_trash = true});
+
+  browser.ShowFolder("/system/current");
+  const std::vector<Crumb> crumbs = browser.Crumbs();
+  Expect(Labels(crumbs) == Names{"Computer", "system", "current"});
+  Expect(crumbs.at(0).folder == root);
+  Expect(crumbs.at(1).folder == "/system");
+  Expect(crumbs.at(2).folder == "/system/current");
+
+  browser.ShowFolder(root);
+  Expect(Labels(browser.Crumbs()) == Names{"Computer"});
+  Expect(browser.Crumbs().at(0).folder == root);
+
+  browser.ShowFolder(kHome + "/docs");
+  Expect(Labels(browser.Crumbs()) == Names{"Home", "docs"});
+}
+
 void TestTheTrashStartsTheCrumbsInPlaceOfHome() {
   Tree tree;
   tree.Set(kTrash + "/items", {Folder("f")});
@@ -630,6 +658,7 @@ int main() {
   TestAFolderBelowHomeHasACrumbForEachFolderFromHome();
   TestEveryFolderOfAFarPathHasACrumb();
   TestACrumbIsNamedLikeATitleAndAFolderOfBadBytesIsNotLost();
+  TestAFolderOutsideHomeHasCrumbsFromComputer();
   TestTheTrashStartsTheCrumbsInPlaceOfHome();
   TestAFolderRowsSizeIsItsEntriesWithoutHiddenOnes();
   TestOneEntryIsOneItem();

@@ -174,7 +174,8 @@ class Browser {
   void Leave(const std::string &folder, const std::string &to);
 
   /// The crumbs of the path bar for the shown folder (R14): `Home` or
-  /// `Trash`, then a folder each.
+  /// `Trash`, or `Computer` for a folder outside the home folder, then a
+  /// folder each.
   [[nodiscard]] std::vector<Crumb> Crumbs() const;
   /// The text of the Size column for the folder at `row`: `<n> items` (`1
   /// item`), `10,000+ items` or `—` when it can't be read, counting what the
