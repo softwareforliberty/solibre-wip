@@ -169,7 +169,47 @@ void TestAPendingEditStartedByF2IsDrawnAfterTheShownText() {
   sheet.drawn.SetPending("4", false, false);
   const GridShown shown = sheet.Shown();
   Expect(TextAt(shown, 0, 0) == "34");
-  Expect(!shown.cells[0].at_end);
+  // It fits the cell, so it stays at the end (grid-editor-follow-ups R25).
+  Expect(shown.cells[0].at_end);
+}
+
+// Whether the pending text in a cell of `kind` is drawn at the end.
+bool PendingEndsAt(app::CellKind kind, std::string_view text) {
+  Sheet sheet;
+  sheet.Set(0, 0, "7", kind);
+  sheet.drawn.SetPending(text, true, false);
+  return sheet.Shown().cells[0].at_end;
+}
+
+// Whether the commit text in a cell of `kind` is drawn at the end.
+bool CommitEndsAt(app::CellKind kind, std::string_view text) {
+  Sheet sheet;
+  sheet.Set(0, 0, "7", kind);
+  sheet.drawn.SetCommit({.row = 0, .column = 0}, text, false);
+  return sheet.Shown().cells[0].at_end;
+}
+
+// Covers: grid-editor-follow-ups R25
+void TestARightAlignedCellsPendingAndCommitTextsFollowTheFitRule() {
+  // 8 units a character and 4 of padding each side: 11 characters fit the
+  // cell's 100 units, 12 need 104.
+  for (const app::CellKind kind : {kNumber, app::CellKind::kEnd}) {
+    Expect(PendingEndsAt(kind, "12345678901"));
+    Expect(!PendingEndsAt(kind, "123456789012"));
+    Expect(CommitEndsAt(kind, "12345678901"));
+    Expect(!CommitEndsAt(kind, "123456789012"));
+  }
+}
+
+// Covers: grid-editor-follow-ups R25
+void TestAStartCellAndAnEmptyCellDrawPendingAndCommitTextsAtTheStart() {
+  Expect(!PendingEndsAt(kStart, "12"));
+  Expect(!CommitEndsAt(kStart, "12"));
+  Sheet empty;
+  empty.drawn.SetPending("12", true, false);
+  empty.drawn.SetCommit({.row = 1, .column = 0}, "12", false);
+  const GridShown shown = empty.Shown();
+  Expect(!shown.cells[0].at_end && !shown.cells[1].at_end);
 }
 
 void TestAnEmptyTypedPendingEditDrawsNothing() {
@@ -382,6 +422,8 @@ int main() {
   TestANumberIsFittedToTheCellLessItsPadding();
   TestATypedPendingTextIsDrawnInPlaceOfTheShownText();
   TestAPendingEditStartedByF2IsDrawnAfterTheShownText();
+  TestARightAlignedCellsPendingAndCommitTextsFollowTheFitRule();
+  TestAStartCellAndAnEmptyCellDrawPendingAndCommitTextsAtTheStart();
   TestAnEmptyTypedPendingEditDrawsNothing();
   TestWhatTheAppDrewSelectsAndShowsTheSelectedCell();
   TestACommitIsDrawnUntilTheCellIsSet();

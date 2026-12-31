@@ -403,6 +403,32 @@ void TestTheCellEditorFollowsTheGridsRoundingWhileScrolled(double scale) {
   Expect(SameOrigins(rig.CellEditorTextOrigins(), before));
 }
 
+// Covers: grid-editor-follow-ups R25: in a number's cell, a pending text and a
+// commit text that fit end at the end text place, at the device pixel the
+// grid draws the cell's own text.
+void TestAFittingPendingAndCommitTextEndWhereTheCellsTextDoes(double scale) {
+  Rig rig(scale);
+  rig.SetCell(0, 0, "5", app::CellKind::kNumber);
+  const auto cell = rig.CellTextOrigins();
+  Expect(!cell.empty());
+  rig.Ask(app::GridDrawPending{.window = 1,
+                               .node = kGrid,
+                               .present = true,
+                               .by_typing = true,
+                               .in_linked_field = false,
+                               .text = "5"});
+  Expect(SameOrigins(rig.CellTextOrigins(), cell));
+  rig.Ask(app::GridDrawPending{
+      .window = 1, .node = kGrid, .present = false, .text = ""});
+  rig.Ask(app::GridDrawCommit{.window = 1,
+                              .node = kGrid,
+                              .row = 0,
+                              .column = 0,
+                              .after_input = false,
+                              .text = "5"});
+  Expect(SameOrigins(rig.CellTextOrigins(), cell));
+}
+
 // Covers: grid-cell-editor R3: the cell editor is hidden from the first frame
 // while no edit is open, shown over its cell while one is, and hidden again
 // when it ends.
@@ -567,6 +593,8 @@ int main() {
   TestTheCellEditorDrawsAnOpenedTextWhereTheGridDid(2);
   TestTheCellEditorFollowsTheGridsRoundingWhileScrolled(1);
   TestTheCellEditorFollowsTheGridsRoundingWhileScrolled(2);
+  TestAFittingPendingAndCommitTextEndWhereTheCellsTextDoes(1);
+  TestAFittingPendingAndCommitTextEndWhereTheCellsTextDoes(2);
   TestTheCellEditorIsHiddenWhileNoEditIsOpen();
   TestTheCellEditorIsHiddenWhileTheEditIsInTheLinkedField();
   TestTheCellEditorFollowsItsCellWhileTheGridScrolls();

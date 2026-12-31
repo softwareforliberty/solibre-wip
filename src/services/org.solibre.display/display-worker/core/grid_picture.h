@@ -49,6 +49,13 @@ struct GridCanvas {
 [[nodiscard]] PixelRect CellDeviceBox(const scene::GridBox &box,
                                       const PointF &origin, double scale);
 
+/// Where a text `text_width` wide starts, in device pixels, when it ends at
+/// the end text place of `box`: the cell's right padding in from its right
+/// edge. The grid draws a right-aligned cell's text there, and the cell
+/// editor starts its own text at the same pixel (R19).
+[[nodiscard]] double EndTextX(const PixelRect &box, double text_width,
+                              double scale);
+
 /// What a grid draws: its parts, and the selection's outline apart, as it is
 /// drawn over the cell editor when one lies on the selected cell (R7).
 struct GridPicture {

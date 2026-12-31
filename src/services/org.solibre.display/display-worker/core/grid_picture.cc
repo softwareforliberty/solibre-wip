@@ -99,7 +99,7 @@ class Painter {
     if (centred) {
       left = box.x + (box.width - width) / 2;
     } else if (at_end) {
-      left = box.x + box.width - pad - width;
+      left = EndTextX(box, width, canvas_->scale);
     }
     part.origin = {.x = left,
                    .y = box.y + (box.height - part.text->height) / 2};
@@ -218,6 +218,10 @@ PixelRect CellDeviceBox(const GridBox &box, const PointF &origin,
   const int right = Round((origin.x + box.x + box.width) * scale);
   const int bottom = Round((origin.y + box.y + box.height) * scale);
   return FromEdges(left, top, right, bottom);
+}
+
+double EndTextX(const PixelRect &box, double text_width, double scale) {
+  return box.x + box.width - kGridCellPadding * scale - text_width;
 }
 
 GridPicture PictureOf(const GridShown &shown, const GridColours &colours,

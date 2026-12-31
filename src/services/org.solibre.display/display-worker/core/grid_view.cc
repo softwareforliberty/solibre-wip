@@ -59,6 +59,12 @@ GridHeaderShown RowHeader(std::uint32_t row, double scroll_y, bool selected) {
   return {.text = std::to_string(row + 1), .box = box, .selected = selected};
 }
 
+// Whether a right-aligned cell's `text` is drawn at the end of the cell: its
+// needed width is at most the cell's width (grid-editor-follow-ups R19, R25).
+bool FitsTheCell(const TextMeasure &measure, std::string_view text) {
+  return measure(text) + 2 * kGridCellPadding <= kGridColumnWidth;
+}
+
 }  // namespace
 
 GridView::Bars GridView::BarsShown() const {
@@ -137,21 +143,23 @@ std::string GridView::TextOf(CellPos cell, const GridCells &cells,
                              const TextMeasure &measure, bool &at_end) {
   std::string text;
   at_end = false;
+  bool right_aligned = false;
   if (const auto held = cells.At(cell)) {
     text = held->kind == CellKind::kNumber ? FitOf(held->text, measure)
                                            : std::string(held->text);
-    at_end = held->kind != CellKind::kStart;
+    right_aligned = held->kind != CellKind::kStart;
+    at_end = right_aligned;
   }
   if (const auto commit = source.CommitText(cell)) {
     text = commit->after_input ? text + std::string(commit->text)
                                : std::string(commit->text);
-    at_end = false;
+    at_end = right_aligned && FitsTheCell(measure, text);
   }
   if (const auto pending = source.Pending();
       pending.has_value() && source.Selected() == cell) {
     text = pending->by_typing ? std::string(pending->text)
                               : text + std::string(pending->text);
-    at_end = false;
+    at_end = right_aligned && FitsTheCell(measure, text);
   }
   return text;
 }
