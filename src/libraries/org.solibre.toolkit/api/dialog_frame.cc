@@ -22,6 +22,7 @@
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/looks.h"
@@ -38,7 +39,8 @@ constexpr std::uint32_t kKeypadEnter = 0xff8d;
 constexpr std::uint32_t kEscape = 0xff1b;
 
 // Adds the text, which grows to fill what the buttons leave.
-std::expected<void, Error> AddText(Column &column, const std::string &text) {
+std::expected<void, Error> AddText(Column &column, const std::string &text,
+                                   DialogState &state) {
   auto label = Label::Body(text, "text.body");
   if (!label) {
     return std::unexpected(label.error());
@@ -49,6 +51,20 @@ std::expected<void, Error> AddText(Column &column, const std::string &text) {
   if (!added) {
     return std::unexpected(added.error());
   }
+  state.Keep(added->get());
+  return {};
+}
+
+// Adds the dialog's own content, if it has any.
+std::expected<void, Error> AddContent(Column &column,
+                                      std::unique_ptr<Widget> content) {
+  if (!content) {
+    return {};
+  }
+  const auto added = column.Add(std::move(content));
+  if (!added) {
+    return std::unexpected(added.error());
+  }
   return {};
 }
 
@@ -56,6 +72,9 @@ std::expected<void, Error> AddText(Column &column, const std::string &text) {
 std::expected<void, Error> AddButtons(Column &column,
                                       const std::vector<ButtonSpec> &specs,
                                       DialogState &state) {
+  if (specs.empty()) {
+    return {};
+  }
   const auto added = AddButtonRow(column);
   if (!added) {
     return std::unexpected(added.error());
@@ -71,6 +90,7 @@ std::expected<void, Error> AddButtons(Column &column,
     if (!placed) {
       return std::unexpected(placed.error());
     }
+    state.Keep(placed->get());
   }
   return {};
 }
@@ -95,13 +115,15 @@ void WatchWindow(Window &window, DialogState &state) {
 }
 
 // Whether the buttons are one to three of 1 to 64 bytes, with at most one
-// cancel and one default.
-bool ButtonsFit(const std::vector<ButtonSpec> &buttons) {
+// cancel and one default, or none where the shape allows it.
+bool ButtonsFit(const DialogShape &shape) {
+  const std::vector<ButtonSpec> &buttons = shape.buttons;
   const auto with = [&buttons](ButtonRole role) {
     return std::ranges::count(buttons, role, &ButtonSpec::role);
   };
-  if (buttons.empty() || buttons.size() > kMostDialogButtons ||
-      with(ButtonRole::kCancel) > 1 || with(ButtonRole::kDefault) > 1) {
+  if ((buttons.empty() && !shape.may_be_buttonless) ||
+      buttons.size() > kMostDialogButtons || with(ButtonRole::kCancel) > 1 ||
+      with(ButtonRole::kDefault) > 1) {
     return false;
   }
   return std::ranges::all_of(buttons, [](const ButtonSpec &button) {
@@ -124,17 +146,17 @@ std::optional<std::size_t> IndexOfRole(const std::vector<ButtonSpec> &buttons,
 std::expected<void, Error> DialogFrame::Open(
     Application &application, const std::shared_ptr<Dialog> &dialog,
     std::optional<std::reference_wrapper<Window>> owner,
-    const std::string &title, const std::string &text,
-    const DialogShape &shape) {
-  if (!ButtonsFit(shape.buttons)) {
+    const std::string &title, const std::string &text, DialogShape shape) {
+  if (!ButtonsFit(shape)) {
     return std::unexpected(Error::kOutOfRange);
   }
-  const Size size{.width = kDialogWidth, .height = kDialogHeight};
+  const Size size{.width = kDialogWidth, .height = shape.height};
   WindowSpec spec{.title = title,
                   .size = size,
                   .minimum = size,
                   .resizable = false,
-                  .kind = WindowKind::kNormal};
+                  .kind = WindowKind::kNormal,
+                  .buttons = static_cast<std::uint8_t>(shape.close_button)};
   if (owner) {
     if (!CoreAccess::OwnsShownNormalWindow(application, owner->get())) {
       return std::unexpected(Error::kOutOfRange);
@@ -157,9 +179,13 @@ std::expected<void, Error> DialogFrame::Open(
   WatchWindow(window, state);
   const auto card = SetCardContent(window);
   const auto built =
-      card ? AddText(card->get(), text).and_then([&] {
-        return AddButtons(card->get(), shape.buttons, state);
-      })
+      card ? AddText(card->get(), text, state)
+                 .and_then([&] {
+                   return AddContent(card->get(), std::move(shape.content));
+                 })
+                 .and_then([&] {
+                   return AddButtons(card->get(), shape.buttons, state);
+                 })
            : std::expected<void, Error>(std::unexpected(card.error()));
   if (!built) {
     // Nothing was sent of the window yet: it closes unseen.

@@ -92,15 +92,11 @@ class SOLIBRE_TOOLKIT_EXPORT DialogHandle {
   std::weak_ptr<Dialog> dialog_;
 };
 
-/// The base of `PromptDialog` and `MessageDialog`: a short exchange with the
-/// user in an ordinary window of the app, 420 by 160 units, which can't be
-/// resized, kept above its owner, a window of the app, or an ordinary window
-/// when it has none. The window holds its text, wrapping in `font.body`, then
-/// its buttons in a row aligned at the end. Escape, the close button and
-/// Super+W press the cancel button, or with none answer none; Enter presses
-/// the default button, or with none does nothing. An answer closes the
-/// dialog, then calls its handler, always in a later turn than `Show`. The
-/// owner closing answers none; `Close` closes the dialog calling no handler.
+/// The base of the dialogs: a short exchange with the user in an ordinary
+/// window of the app, which can't be resized, kept above its owner, a window
+/// of the app, or an ordinary window when it has none. The window shows the
+/// dialog's text, wrapping in `font.body`; each dialog says its size, what
+/// else it shows and how it ends.
 ///
 /// The application owns a dialog as it owns its window: a reference to one is
 /// not used after it closes.
@@ -162,6 +158,13 @@ struct SOLIBRE_TOOLKIT_EXPORT DialogMaker {
 
 /// A dialog that asks, and waits for an answer: the app's value of the button
 /// pressed, or none for nothing chosen.
+///
+/// Its window is 420 by 160 units, and holds its text, then its buttons in a
+/// row aligned at the end. Escape, the close button and Super+W press the
+/// cancel button, or with none answer none; Enter presses the default button,
+/// or with none does nothing. An answer closes the dialog, then calls its
+/// handler, always in a later turn than `Show`. The owner closing answers
+/// none; `Close` closes the dialog calling no handler.
 template <typename T>
 class PromptDialog final : public Dialog {
  public:
@@ -216,6 +219,12 @@ class PromptDialog final : public Dialog {
 };
 
 /// A dialog that tells something.
+///
+/// Its window is 420 by 160 units, and holds its text, then its one button at
+/// the end of a row. The button, Enter, Escape, the close button, Super+W and
+/// the owner closing each dismiss it: the dialog closes, then calls its
+/// handler, always in a later turn than `Show`. `Close` closes the dialog
+/// calling no handler.
 class SOLIBRE_TOOLKIT_EXPORT MessageDialog final : public Dialog {
  public:
   /// Shows a dialog as `PromptDialog::Show` does, with the one `button`, 1 to
