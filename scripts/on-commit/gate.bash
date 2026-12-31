@@ -777,6 +777,20 @@ check_rules() {
   host_check 'the worker has the thirteen node kinds and no other' \
     scripts/on-commit/1-rules/lib/check-lines.sh node-kinds \
     "${DISPLAY_DIR}/protocol/app.kdl"
+  local no_slider_files
+  mapfile -t no_slider_files < <(source_files "${DISPLAY_DIR}/protocol/*")
+  no_slider_files+=("${worker_files[@]}" "${scene_files[@]}")
+  host_check 'the worker, wire and scene rules name no slider' \
+    scripts/on-commit/1-rules/lib/check-lines.sh worker-no-slider "${no_slider_files[@]}"
+  host_check 'the box pointer message carries no seen or value' \
+    scripts/on-commit/1-rules/lib/check-lines.sh box-pointer-no-seen \
+    "${DISPLAY_DIR}/protocol/app.kdl"
+  host_check 'the slider model stays in its home' \
+    scripts/on-commit/1-rules/lib/check-lines.sh slider-value-home "${toolkit_files[@]}"
+  host_check 'the box press stays in its home' \
+    scripts/on-commit/1-rules/lib/check-lines.sh worker-box-press-home "${worker_files[@]}"
+  host_check 'the box presses stay in their home' \
+    scripts/on-commit/1-rules/lib/check-lines.sh toolkit-box-presses-home "${toolkit_files[@]}"
   host_check 'toolkit layers include only what their layer allows' \
     scripts/on-commit/1-rules/lib/check-lines.sh toolkit-escape "${toolkit_layer_files[@]}"
   host_check 'the apps use only the public toolkit API' \

@@ -1,0 +1,12 @@
+Rule: the box pointer message carries no seen or value
+Fails with: ==> the box pointer message carries no seen or value failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.display/protocol/app.kdl b/src/services/org.solibre.display/protocol/app.kdl
+--- a/src/services/org.solibre.display/protocol/app.kdl
++++ b/src/services/org.solibre.display/protocol/app.kdl
+@@ -888,4 +888,5 @@
+     field "modifiers" "u8" max=15
++    field "seen" "u32"
+     field "time" "u64" max=9223372036854775807
+   }
+ }

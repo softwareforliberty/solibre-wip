@@ -1,0 +1,9 @@
+Rule: only the worker's input includes the box press
+Fails with: ==> the box press stays in its home failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.display/display-worker/core/breach_box_press.cc b/src/services/org.solibre.display/display-worker/core/breach_box_press.cc
+new file mode 100644
+--- /dev/null
++++ b/src/services/org.solibre.display/display-worker/core/breach_box_press.cc
+@@ -0,0 +1 @@
++#include "box_press.h"

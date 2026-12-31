@@ -45,7 +45,9 @@
 #            pinned-places-chooser-include|
 #            file-operations-no-toolkit|file-chooser-no-services|
 #            library-core-include|file-chooser-views-include|
-#            library-public-include
+#            library-public-include|worker-no-slider|box-pointer-no-seen|
+#            slider-value-home|worker-box-press-home|
+#            toolkit-box-presses-home
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -93,7 +95,9 @@ USAGE+=$'pinned-places-probe-include|pinned-places-service-escape|'
 USAGE+=$'\n\tpinned-places-chooser-include'
 USAGE+=$'|\n\tfile-operations-no-toolkit|file-chooser-no-services|'
 USAGE+=$'library-core-include|file-chooser-views-include|'
-USAGE+=$'library-public-include'
+USAGE+=$'library-public-include|\n\tworker-no-slider|box-pointer-no-seen|'
+USAGE+=$'slider-value-home|worker-box-press-home|\n\t'
+USAGE+=$'toolkit-box-presses-home'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -436,6 +440,27 @@ rule_regex() {
       local literal='Colour[{]|[{][[:space:]]*0x[0-9a-fA-F]{2}[[:space:]]*,'
       literal+='|0x[0-9a-fA-F]{6}|"#[0-9a-fA-F]{6}'
       printf '[Dd]isabled.*(%s)|(%s).*[Dd]isabled' "${literal}" "${literal}"
+      ;;
+    # The worker holds no value of a slider and never learns what one is, so
+    # its sources, the wire and the scene rules don't name it, in any case
+    # (canvas-slider R1). rule_allowed takes out the role's name.
+    worker-no-slider) printf '[Ss][Ll][Ii][Dd][Ee][Rr]' ;;
+    # The fields a box's pointer message never carries; main reads that one
+    # message apart from the other rules.
+    box-pointer-no-seen) printf 'seen|value' ;;
+    # One home each for the slider model, the worker's box press and the
+    # toolkit's box presses: rule_allowed takes out their own files.
+    slider-value-home)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      printf '([^>"]*/)?slider_model\\.h[>"]'
+      ;;
+    worker-box-press-home)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      printf '([^>"]*/)?box_press\\.h[>"]'
+      ;;
+    toolkit-box-presses-home)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      printf '([^>"]*/)?box_presses\\.h[>"]'
       ;;
     # One reader of a node's own enabled setting in the worker (ADR 0037):
     # the item part's `enabled`, after `.` or `->`; a menu record named
@@ -989,6 +1014,49 @@ rule_allowed() {
       case "$2" in
         */core/node_state.h | */core/node_state.cc | */core/edits.cc | \
           */core/window_model.cc)
+          printf '.'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # The role list of scene/rules.cc alone names the slider: a line of
+    # nothing but role names (canvas-slider R1).
+    worker-no-slider)
+      case "$2" in
+        */scene/rules.cc)
+          local name='"[a-z-]+"'
+          printf '^[^:]*:[0-9]+:[[:space:]]*(%s,[[:space:]]*)*' "${name}"
+          printf '"slider"(,[[:space:]]*%s)*(\\};|,)?$' "${name}"
+          ;;
+        *) ;;
+      esac
+      ;;
+    # The slider's widget and its model alone include the model.
+    slider-value-home)
+      case "$2" in
+        */api/slider.cc | */core/slider_model.cc | */core/slider_model.h)
+          printf '.'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # The worker's input, which drives the box press, alone includes it.
+    worker-box-press-home)
+      case "$2" in
+        */display-worker/core/box_press.cc | \
+          */display-worker/core/box_press.h | \
+          */display-worker/core/interaction.cc | \
+          */display-worker/core/interaction.h)
+          printf '.'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # The toolkit's event path alone includes the box presses.
+    toolkit-box-presses-home)
+      case "$2" in
+        */core/box_presses.cc | */core/box_presses.h | */core/dispatch.cc | \
+          */core/dispatch.h | */core/toolkit_core.cc | */core/toolkit_core.h)
           printf '.'
           ;;
         *) ;;
@@ -1833,12 +1901,19 @@ service_lines() {
   ' "$@"
 }
 
-# Prints each `value` of an enum "node-kind" block in the given KDL files whose
-# name is none of the thirteen kinds, as `<file>:<line>:<text>`, and fails with
-# status 1 when it prints one and 0 when it prints none (toolkit-showcase
-# design, Boundary rules). Other enums' values are not read.
-node_kinds() {
-  local file
+#######################################
+# Prints each line of one kind of KDL block whose quoted name is, or is not,
+# one of the names, as `<file>:<line>:<text>`. A block ends at its first `}`.
+# Arguments:
+#   The regex of the block's opening line, the keyword that starts a line to
+#   read, the regex of the names, 1 to print the names that match it or 0 for
+#   those that don't, and the KDL files.
+# Returns:
+#   1 when it prints a line, 0 when none, 2 when a file can't be read.
+#######################################
+kdl_block_lines() {
+  local block="$1" keyword="$2" names="$3" matching="$4" file
+  shift 4
   for file in "$@"; do
     [[ -f "${file}" && -r "${file}" ]] || {
       printf '%s: cannot read %s\n' "${0##*/}" "${file}" >&2
@@ -1846,21 +1921,38 @@ node_kinds() {
     }
   done
   ((${#} > 0)) || return 0
-  LC_ALL=C awk -v kinds="^($(rule_regex node-kinds))$" '
+  LC_ALL=C awk -v block="${block}" -v names="^(${names})$" \
+    -v line="^[[:space:]]*${keyword}[[:space:]]+\"" -v matching="${matching}" '
     FNR == 1 { inside = 0 }
-    /^[[:space:]]*enum[[:space:]]+"node-kind"/ { inside = 1; next }
+    $0 ~ block { inside = 1; next }
     inside && /^[[:space:]]*}/ { inside = 0; next }
-    inside && match($0, /^[[:space:]]*value[[:space:]]+"[^"]*"/) {
+    inside && match($0, line "[^\"]*\"") {
       name = substr($0, RSTART, RLENGTH)
-      sub(/^[[:space:]]*value[[:space:]]+"/, "", name)
+      sub(line, "", name)
       sub(/"$/, "", name)
-      if (name !~ kinds) {
+      if ((name ~ names) == matching) {
         printf "%s:%d:%s\n", FILENAME, FNR, $0
         found = 1
       }
     }
     END { exit found ? 1 : 0 }
   ' "$@"
+}
+
+# Fails when an enum "node-kind" of the given KDL files has a value that is
+# none of the thirteen kinds (toolkit-showcase design, Boundary rules). Other
+# enums' values are not read.
+node_kinds() {
+  kdl_block_lines '^[[:space:]]*enum[[:space:]]+"node-kind"' value \
+    "$(rule_regex node-kinds)" 0 "$@"
+}
+
+# Fails when the message "box-pointer" of the given KDL files has a `seen` or
+# a `value` field: the app holds every value and counts no version of one
+# (canvas-slider R1). A file without the message passes.
+box_pointer_no_seen() {
+  kdl_block_lines '^[[:space:]]*message[[:space:]]+"box-pointer"' field \
+    "$(rule_regex box-pointer-no-seen)" 1 "$@"
 }
 
 # Prints each flag assignment of the given Makefiles that breaks the cross
@@ -2056,6 +2148,10 @@ main() {
   fi
   if [[ "${rule}" == node-kinds ]]; then
     node_kinds "$@"
+    return
+  fi
+  if [[ "${rule}" == box-pointer-no-seen ]]; then
+    box_pointer_no_seen "$@"
     return
   fi
   if [[ "${rule}" == cross-tests ]]; then

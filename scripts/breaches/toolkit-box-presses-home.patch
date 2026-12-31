@@ -1,0 +1,9 @@
+Rule: only the toolkit's event path includes the box presses
+Fails with: ==> the box presses stay in their home failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.toolkit/api/breach_box_presses.cc b/src/libraries/org.solibre.toolkit/api/breach_box_presses.cc
+new file mode 100644
+--- /dev/null
++++ b/src/libraries/org.solibre.toolkit/api/breach_box_presses.cc
+@@ -0,0 +1 @@
++#include "core/box_presses.h"
