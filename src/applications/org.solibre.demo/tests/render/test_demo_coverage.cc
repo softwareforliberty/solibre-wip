@@ -59,6 +59,12 @@ constexpr const char *kPublicHeaders =
 const std::set<std::string> kExplicit{"PopUpMenu", "Menu", "MenuItem",
                                       "FileChooser"};
 
+// The classes no page shows yet, each until its section comes (basic-widgets
+// R41). A listed class that a page shows fails, so no name outlives that.
+const std::set<std::string> kNotShownYet{"CollapsibleSection", "GroupBox",
+                                         "InputDialog", "ProgressDialog",
+                                         "Stepper"};
+
 // The classes of every public header of the toolkit.
 std::vector<solibre::demo::testing::ScannedClass> ScannedClasses() {
   std::vector<std::filesystem::path> headers;
@@ -89,6 +95,25 @@ std::vector<std::string> Missing(const std::set<std::string> &expected,
       expected, std::back_inserter(missing),
       [&shown](const std::string &name) { return !shown.contains(name); });
   return missing;
+}
+
+// What the check finds wrong: each class of `expected` on no page, but for
+// those `not_yet` lists, and each listed one that a page does show.
+std::vector<std::string> Faults(const std::set<std::string> &expected,
+                                const std::set<std::string> &shown,
+                                const std::set<std::string> &not_yet) {
+  std::vector<std::string> faults;
+  for (const std::string &name : Missing(expected, shown)) {
+    if (!not_yet.contains(name)) {
+      faults.push_back(name + " appears on no page");
+    }
+  }
+  for (const std::string &name : not_yet) {
+    if (shown.contains(name)) {
+      faults.push_back(name + " is on a page, so leaves kNotShownYet");
+    }
+  }
+  return faults;
 }
 
 // The demo's window made on a harness, as the app makes it, with its menus.
@@ -185,6 +210,28 @@ void TestAClassOnNoPageIsNamed() {
   Expect(missing == (std::vector<std::string>{"Checkbox", "Switch"}));
 }
 
+// Covers: basic-widgets R41
+void TestAClassOnNoPageAndNotListedIsAFault() {
+  const auto faults = Faults({"Row", "Switch"}, {"Row"}, {});
+
+  Expect(faults == (std::vector<std::string>{"Switch appears on no page"}));
+}
+
+// Covers: basic-widgets R41
+void TestAListedClassOnNoPageIsAccepted() {
+  const auto faults = Faults({"Row", "Switch"}, {"Row"}, {"Switch"});
+
+  Expect(faults.empty());
+}
+
+// Covers: basic-widgets R41
+void TestAListedClassThatAPageShowsIsAFault() {
+  const auto faults = Faults({"Row", "Switch"}, {"Row", "Switch"}, {"Switch"});
+
+  Expect(faults == (std::vector<std::string>{
+                       "Switch is on a page, so leaves kNotShownYet"}));
+}
+
 void TestEveryPublicWidgetClassAppearsOnAPage() {
   Rig rig;
   std::set<std::string> expected = WidgetClassesAmong(ScannedClasses());
@@ -215,8 +262,8 @@ void TestEveryPublicWidgetClassAppearsOnAPage() {
     shown.insert("MenuItem");
   }
 
-  for (const std::string &name : Missing(expected, shown)) {
-    Expect(false, name + " appears on no page");
+  for (const std::string &fault : Faults(expected, shown, kNotShownYet)) {
+    Expect(false, fault);
   }
 }
 
@@ -235,6 +282,9 @@ void TestSomeWidgetOfAPageHasATooltip() {
 int main() {
   TestTheScannerFindsTheLeafWidgetsAndDialogsButNoBase();
   TestAClassOnNoPageIsNamed();
+  TestAClassOnNoPageAndNotListedIsAFault();
+  TestAListedClassOnNoPageIsAccepted();
+  TestAListedClassThatAPageShowsIsAFault();
   TestEveryPublicWidgetClassAppearsOnAPage();
   TestSomeWidgetOfAPageHasATooltip();
   return check_status();
