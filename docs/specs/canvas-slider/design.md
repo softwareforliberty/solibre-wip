@@ -70,10 +70,22 @@ list of controls; its logic is no example for new state.
 - **Interface, `worker.kdl` version 13:** `pointer` and `scroll` gain
   `modifiers` (`u8`, the bits `key` uses). No new message.
 - **Merging with `steadier-speed-checks`,** which reserved version 12 and ids
-  54 and 55: if it lands first, this rebases onto 12 and stays 13. If this
-  lands first, master goes from 11 to 13 with ids 54 and 55 unused, and that
-  branch keeps its ids and becomes version 14. Protogen needs neither to be
-  contiguous. Both schemas are checked again before the first change.
+  54 and 55. This branch goes from 11 straight to 13, before 12 is in master.
+  Protogen needs neither versions nor ids to be contiguous. Both schemas are
+  checked again before the first change.
+  - **It lands first,** as the speed checks need. This branch rebases onto it:
+    - In `worker.kdl`, keep both sides: master's new messages with their ids,
+      and this task's `modifiers` fields. The version stays 13, or becomes one
+      above master's if master's is 13 or more. Never take master's 12: it
+      names a protocol without `modifiers`.
+    - In `app.kdl`, if master moved past version 12 or took id 104, this takes
+      the next free version or id.
+    - Keep both sides' cases in the codec and session tests, and make every
+      version named in a test, `gui.md` and the display's `docs/reference.md`
+      the one the schema ends with. Take master's fuzz seeds, then run
+      `make update-fuzz-seeds`; never merge them by hand.
+  - **This lands first:** ids 54 and 55 stay unused in master, and that branch
+    keeps them and becomes version 14.
 - **Entry points:** the generated `protocol/app.h` and `protocol/worker.h`.
 
 ### Scene rules (`<D>/scene/`)
@@ -293,7 +305,10 @@ box's id, so `BoxPresses` uses its weak reference instead.
 
 ## Dependencies
 
-None.
+No new ones. The timed checks and the smoke rows use helpers of
+`steadier-speed-checks`, so they are built once it is in master and this
+branch is rebased on it. Its helpers are reused, never copied. One that
+doesn't fit is changed there, not doubled here.
 
 ## Testing
 
@@ -321,11 +336,29 @@ None.
   each zoom and scale and compares every device pixel with its source pixel.
 - **R26:** a toolkit test counts the pixels sent on a zoom (none) and on one
   piece's change (one); a sandboxed worker test shows and zooms all 256.
-- **R30, R35:** reference cases beside the worker's; rows in
-  `boot-smoke-test-qemu.sh` after `demo search`.
-- **Q1, Q2:** `<D>/tests/speed/slider_speed.cc`, on the loopback as
-  `text_app_speed.cc` is, and `image_pieces_speed.cc`, on the worker's core as
-  `text_area_speed.cc` is, each with a check in `audit.bash`.
+- **Anything that depends on time** (glides, eases, bars that fade, deadlines):
+  the test passes the time in, or uses `FakeClock` and its `Sleeps()`. It never
+  sleeps, nor waits by the wall clock. A test of a busy or hung app holds the
+  app's turn back instead of waiting.
+- **R30:** reference cases beside the worker's.
+- **R35:** rows in `boot-smoke-test-qemu.sh` after `demo search`. After each
+  press, drag or release a row waits with `smoke::await_input`, never a sleep.
+  Neither row stops the app. A step that has to stop it settles it first, with
+  `smoke::settle` or `smoke::demo_signal STOP`.
+- **Q1, Q2:** two programs in `<D>/tests/speed/`, of the test kind
+  `display-speed`, never a gate unit test:
+  - `slider_speed.cc`, on the loopback as `text_app_speed.cc` is, with the
+    goals `_slider-speed-build` and `_slider-speed`;
+  - `image_pieces_speed.cc`, on the worker's core as `text_area_speed.cc` is,
+    with `_image-pieces-speed-build` and `_image-pieces-speed`. It gives a
+    figure for each zoom.
+
+  Each times with `speed::Repeat`, every run from a fresh rig or session, and
+  reports with `speed::ReportRuns` and `speed::ReportFigure`. It names only its
+  target, `kSliderDragTargetMs` or `kImagePiecesTargetMs`, 16.7; the limit is
+  the shared `FailingLimit`'s. `audit.bash` gains the checks `slider speed` and
+  `image pieces speed`, each through `build_for_timing` and `timed_run`, which
+  bring the quiet wait and the one retry.
 - **Q3:** checked once, at the last batch: the demo built at 12fe01f4 runs with
   the new library, and `nm -DC` of the two libraries shows no name lost. The
   headers' diff shows no member or virtual added to an existing class.
@@ -353,7 +386,7 @@ None.
 | R22 | Display core; Worker scrolling |
 | R23 | Worker scrolling; Widgets |
 | R24 | Protocol; Scene rules; Toolkit node state |
-| R25 | Worker scrolling (`frame.*`); the renderer, unchanged |
+| R25 | Worker scrolling (`frame.*`); the renderer, whose scaling loop in `cpu_renderer.cc` may be made faster with the same pixels drawn |
 | R26 | Protocol; Scene rules; Toolkit node state |
 | R27, R28, R29 | Demo |
 | R30, R35 | Testing; Demo |
@@ -391,3 +424,6 @@ as the worker's and toolkit's do today.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | Testing; Dependencies | The timed checks use `steadier-speed-checks`' helpers and limit, and wait for its merge; smoke rows wait with its helpers, and no test sleeps | The user decided that speed tests must not flake |
+| 2026-12-31 | Protocol | Says how this branch rebases onto `steadier-speed-checks`, keeping version 13 | The branch takes 13 before 12 is in master |
+| 2026-12-31 | Traceability | R25's row lets the scaling loop be made faster, drawing the same pixels | It called the renderer unchanged, while Q2 may need the loop faster |

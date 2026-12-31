@@ -378,18 +378,26 @@ Both are checked again before the first change to a schema.
 
 ## Quality requirements
 
-Q1 and Q2 are timed checks of the audit, as `text area speed` is, so a failed
-one runs once more on a quieter engine and the second run decides
-(timed-checks R1, R2). No commit gate runs them.
+Q1 and Q2 are timed checks of the audit; no commit gate runs them. They are
+judged by the shared rules of `docs/specs/steadier-speed-checks/spec.md`,
+which owns the headroom, the number of runs, the wait for a quiet engine and
+the one retry; this task sets only the targets.
+
+- Each check does one warm-up, then five runs, each from a fresh start. The
+  p95 below is one run's figure, and the fastest run's is the check's.
+- The check prints its figure. It fails above the target times the shared
+  headroom (1.10 there, so 18.37 ms), and says so when the figure is over the
+  target but within the headroom.
+
+The targets:
 
 - **Q1:** With the app and the worker running together and the app idle, the
   time from a slider drag's arrival at the worker to the frame showing the
   knob at its new place has a p95 of at most 16.7 ms over 200 drags, one
-  frame at 60 Hz. The figure is printed, and a higher one fails.
+  frame at 60 Hz.
 - **Q2:** With R26's 256 image pieces in a two-way view of 1,280 × 800 units at
   scale 1, at 100% and at 800%, the worker draws each of 200 scrolled frames
-  with a p95 of at most 16.7 ms. The figure is printed, and a higher one
-  fails.
+  with a p95 of at most 16.7 ms. Each zoom has a figure of its own.
 - **Q3:** An app built against master 12fe01f4's toolkit runs unchanged
   against the new one: no exported name is removed and no public class or
   struct changes layout, unless a decision record says why (ADR 0016).
@@ -458,3 +466,4 @@ None.
 | 2026-12-31 | Interfaces | The worker interface does change, to version 13, with new fields and no new message | The design found in the code that the worker can't know the modifiers R6 and R22 need |
 | 2026-12-31 | R33 | Names four further rows the design changes: `grow`, `set-surface`, `pointer` and `scroll` | R33 left them for the design to find |
 | 2026-12-31 | R33 | Names five more toolkit-demo statements: the Control and Focusable definitions, the `box` row, Tree rules and the Limits row on kept input | design-1 project-docs-reviewer 1, spec-3 spec-reviewer 1 |
+| 2026-12-31 | Q1, Q2 | Judged by the fastest of five runs after a warm-up, with the headroom, quiet wait and retry of `steadier-speed-checks`; the 16.7 ms targets stay | The user decided that speed tests must not flake |
