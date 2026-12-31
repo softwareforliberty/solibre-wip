@@ -17,12 +17,12 @@
 # Guides: languages/BASH
 
 # The window record as the guest printed it, one line per window, bottom to
-# top: pid, id, x, y, width, height, focused, state, title (the spec's Window
-# record).
+# top: pid, id, x, y, width, height, focused, state, input count, settled
+# count, title (the spec's Window record).
 WINDOWS=""
 # The record's columns before the title, and a line that is a record line.
-readonly WINDOW_COLUMNS=8
-readonly WINDOW_LINE='^[0-9]+ [0-9]+ -?[0-9]+ -?[0-9]+ [0-9]+ [0-9]+ [01] (ok|not-responding|unresponsive) '
+readonly WINDOW_COLUMNS=10
+readonly WINDOW_LINE='^[0-9]+ [0-9]+ -?[0-9]+ -?[0-9]+ [0-9]+ [0-9]+ [01] (ok|not-responding|unresponsive) [0-9]+ [0-9]+ '
 # A part of a test client window, in logical units from its content box's top
 # left (the spec's Test client window and Decorations): the centres of the
 # button, the field and the close button, a title bar point, and the blank
@@ -100,7 +100,7 @@ smoke::titles() {
 #   WINDOWS
 # Arguments:
 #   The title, and the column (1 pid, 2 id, 3 x, 4 y, 5 width, 6 height,
-#   7 focused, 8 state).
+#   7 focused, 8 state, 9 input count, 10 settled count).
 #######################################
 smoke::wfield() {
   awk -v title="$1" -v column="$2" -v n="${WINDOW_COLUMNS}" '{

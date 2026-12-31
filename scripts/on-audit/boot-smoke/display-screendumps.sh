@@ -1245,7 +1245,7 @@ step_idle_core() {
   line+=' for p in $(pidof_ display-worker); do'
   line+=' case "$named" in *" $p "*) ;; *) worker=$p;; esac; done;'
   line+=' settings=$(pidof_ system-settings); sw=;'
-  line+=" while read -r p _ _ _ _ _ _ _ t; do"
+  line+=" while read -r p _ _ _ _ _ _ _ _ _ t; do"
   line+=' [ "$t" = "System Settings" ] && sw=$p;'
   line+=" done <${DISPLAY_RUNTIME}/core/windows;"
   line+=' sleep 2; ca=$(cpu_ $core); da=$(cpu_ $desktop); wa=$(cpu_ $worker);'
