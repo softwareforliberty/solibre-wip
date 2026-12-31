@@ -305,7 +305,8 @@ box's id, so `BoxPresses` uses its weak reference instead.
   as today. That includes a `set-surface` with no pixels that `KeepsPixels`
   refuses: the surface holds none, or its pixel size differs.
 - A `box-pointer` for a node the app no longer has is dropped: it is a race,
-  not an error.
+  not an error. The one press it can't tell apart is one already on its way
+  when the app removes its box and gives the id to a new one, which hears it.
 
 ## Dependencies
 
@@ -434,3 +435,4 @@ as the worker's and toolkit's do today.
 | 2026-12-31 | Worker input | A new core channel ends the box press and forgets the held buttons | R9: the release never arrives after a core restart |
 | 2026-12-31 | Scene rules; Toolkit node state | `CheckPointerBox` decides from the buttons and the focus, for both sides; the three edits only tests used are gone, and `Button::Place` is named no more | rebuild-1: the toolkit and worker barred different boxes from a button; `Button::Place` needs no check of its own |
 | 2026-12-31 | Scene rules | `kMaxLengthUnits` is gone | rebuild-1 architecture-reviewer 5: only a test read it; the schema's bounds are the limit |
+| 2026-12-31 | Errors | Names the press on a reused node id, which the new box hears | rebuild-1 bug-reviewer 6: telling it apart needs a protocol change, left for later |
