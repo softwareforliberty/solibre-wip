@@ -2,6 +2,9 @@
 
 Amends 0021 and 0030.
 
+Status: amended by 0045 (the toolkit's public `CutAtCharacter` is one
+exception to it).
+
 0021's rule now covers widgets and UI parts apps share; what apps share
 that isn't UI goes in the app framework or a library of its own, such as
 the undo, memory and file-operations libraries (ADR 0034). The

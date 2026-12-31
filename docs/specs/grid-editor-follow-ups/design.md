@@ -144,8 +144,9 @@ below).
       `std::optional<CellEditorOverride>`: the box, the clip and an
       optional end box. `PlaceCellEditor` sets it once for the one field
       it resolves and resets it once after: the box is the grown box's
-      `CellDeviceBox`, the clip is that box less its side paddings, and
-      the end box is that device box when `at_end`.
+      `CellDeviceBox`, the clip stays the cell area, the field's
+      `text_clip` is that box less its side paddings, and the end box is
+      that device box when `at_end`.
     - `LayField` starts the text at `EndTextX(end box, own->width,
       scale_)` when the override has an end box, in place of the left
       padding. The
@@ -328,3 +329,4 @@ None new.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | `frame.cc`, `grid_view.cc` | The override's clip stays the cell area and the field's `text_clip` is the grown box less its paddings, as built; the grown width rounds up to a whole device pixel | Fix round 1: spec-reviewer 3, bug-reviewer 1 |

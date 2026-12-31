@@ -111,6 +111,9 @@ always; `frame` overrides its box and clip with `GridView::EditFieldBox`,
 the edited cell's box moved by the grid's scroll and clipped to its cell
 area, before its text is laid out, and the worker draws it, and lets it
 take presses, only while an edit is open in it (R21).
+Now: grid-editor-follow-ups R9, R14: `GridView::CellEditorBox` places it, on
+a box grown right to its text's width up to the limit edge, and the
+clip stays the cell area.
 
 **Cell sets.** The toolkit sends one turn's changed cells of a grid as one
 group of `set-cells`, at most 256 cells each, in that turn's transaction,
@@ -345,7 +348,8 @@ Windows (W), Qt (Q) and SerenityOS LibGUI (S), as
     texts (pending and commit texts over the cells' own, an `after_input`
     commit's as the shown text then its text (R19), numbers through
     `FitNumber`), selection and bars; `EditFieldBox(cell, now)`, the
-    cell's box moved and clipped (R21).
+    cell's box moved and clipped (R21). Now: grid-editor-follow-ups R9,
+    R14: `CellEditorBox`, whose box grows to the text's width.
   - `scene_tree`: the `grid` kind and its `GridProps` (`container`, rows,
     columns, enabled, bar); `set-grid`, a shrink as Approach says;
     `set-cells` checked on receipt (Approach), kept in the grid's

@@ -1,6 +1,6 @@
 # 45. The cell editor grows to its text
 
-Amends 0043's look.
+Amends 0043's look, and 0035 for one function (`CutAtCharacter`).
 
 ADR 0043 gave the grid's cell editor the cell's box, so text longer than
 its cell scrolled inside the cell's width while it was typed. Excel,

@@ -901,7 +901,7 @@ before `System Settings`.
 | Case | Draws |
 | --- | --- |
 | `grid` | 400 × 240 at scales 1 and 2: headers, a number, a text, an error (`#DIV/0!`), a clipped text, the selection, both scroll bars; no `###`, which a 100-unit column never needs (R15; `number_fit`'s own tests cover it) |
-| `sheet window` | a document window with a committed cell, editing a formula, the field over its cell and the same text in the formula bar (Now: grid-cell-editor R11: the cell editor over its cell, styled as the cell) |
+| `sheet window` | a document window with a committed cell, editing a formula, the field over its cell and the same text in the formula bar (Now: grid-cell-editor R11: the cell editor over its cell, styled as the cell; Now: grid-editor-follow-ups R22: at scales 1 and 2, the formula longer than its cell and the editor grown past it, outlined whole) |
 | `desktop scale 2` | as before, with five tiles |
 
 ### Smoke test
@@ -1189,3 +1189,4 @@ None.
 | 2026-12-30 | Definitions (Edit field), R19, R20, R21, R34, R46, Toolkit API (`Grid`), Scene nodes, Tree rules, Document window, Limits, Reference cases | `Now: grid-cell-editor` lines: the edit field is the grid's own cell editor, styled as its cell; the formula bar is its linked field (`SetLinkedField`); `OpenEdit` takes an `EditPlace`; the grid has no other child; the window makes no edit field; `sheet window` is retaken | grid-cell-editor R14, build batch 5, entry 5.1 |
 | 2026-12-30 | Q3 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |
 | 2026-12-31 | R19, R20, R21, R46, Tree rules, Assumptions | `Now: grid-editor-follow-ups` lines: the cell editor grows to its text's width up to the limit edge, a right-aligned cell's pending, open and commit texts follow the fit rule, presses in the grown part are the editor's, and `sheet-window` is retaken at scales 1 and 2 | grid-editor-follow-ups R23 |
+| 2026-12-31 | Reference cases | A `Now: grid-editor-follow-ups R22` note on the `sheet window` row: it draws the editor grown past its cell, outlined whole, at scales 1 and 2 | Fix round 1: project-docs-reviewer 2 |

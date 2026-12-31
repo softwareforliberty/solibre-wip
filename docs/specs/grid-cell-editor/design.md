@@ -20,7 +20,8 @@ cell (R3), not only after the first `open-edit`. A new toolkit look,
 `CellEditorLook`, gives it the cell's look (R5). The worker places it on
 the cell's box, rounded to device pixels exactly as the grid's picture
 rounds that box, so its text lands where the grid draws the cell's text
-(R6). The grid's selection outline moves to the worker's overlay pass, so
+(R6). Now: grid-editor-follow-ups R14: the box grows right to its text's
+width, up to the limit edge, and `EditFieldBox` is `CellEditorBox`. The grid's selection outline moves to the worker's overlay pass, so
 it is drawn over the cell editor (R7). The toolkit's grid core keeps the
 edit's fields in step after each user edit of either (R8, R9). See
 ADR 0043.

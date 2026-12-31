@@ -198,7 +198,8 @@ wider than the limit edge (never less than the cell), clipped to the cell area,
 with no frame and the cell's fill, and its text at the cell's own text place, or
 at the end text place in a right-aligned cell while it fits. The selected cell's
 outline goes around the grown box. A pending or commit text in a right-aligned
-cell follows the same fit rule. No message changes (grid-editor-follow-ups). Its colors are the `grid.*` roles.
+cell follows the same fit rule. No message changes (grid-editor-follow-ups).
+Its colors are the `grid.*` roles.
 
 ## The theme right and the stored variant
 

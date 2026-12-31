@@ -74,12 +74,12 @@ while it fits the cell), so opening an edit changes nothing the user sees but
 the caret. As the text gets longer the editor grows right to the text's width,
 up to the limit edge, covering the cells it lies over, and then scrolls its
 text; the selected cell's outline, drawn as ever, goes around the whole editor.
-ADR 0045 records this. An app may link a second field, such as a spreadsheet's formula
-bar, with `SetLinkedField`: the grid keeps it and the cell editor showing the
-same text, so the app handles one edit and neither field is the grid's owner.
-The name says what the field is to the grid, a field linked to the cell
-editor, not what an app calls it. ADR 0043 records the choice; Qt's item views likewise make the editor of a
-cell themselves.
+ADR 0045 records this. An app may link a second field, such as a
+spreadsheet's formula bar, with `SetLinkedField`: the grid keeps it and the
+cell editor showing the same text, so the app handles one edit and neither
+field is the grid's owner. The name says what the field is to the grid, a
+field linked to the cell editor, not what an app calls it. ADR 0043 records
+the choice; Qt's item views likewise make the editor of a cell themselves.
 
 ## A text area's text is edited in the app and drawn by the worker
 
