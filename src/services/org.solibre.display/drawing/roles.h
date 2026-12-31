@@ -133,6 +133,19 @@ enum class ColourRole : std::size_t {
   kGridSelectionInactive,
   kLinkTextDisabled,
   kLinkVisitedDisabled,
+  // The slider's (canvas-slider R19).
+  kSliderTrack,
+  kSliderTrackDisabled,
+  kSliderFill,
+  kSliderFillHover,
+  kSliderFillPressed,
+  kSliderFillDisabled,
+  kSliderKnob,
+  kSliderKnobDisabled,
+  kSliderKnobBorder,
+  kSliderKnobBorderHover,
+  kSliderKnobBorderPressed,
+  kSliderKnobBorderDisabled,
 };
 
 enum class RadiusRole : std::size_t {
@@ -168,7 +181,7 @@ enum class FontRole : std::size_t {
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 108> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 120> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -276,7 +289,19 @@ inline constexpr std::array<std::string_view, 108> kColourRoleNames = {
     "button.destructive.text.disabled",
     "grid.selection.inactive",
     "link.text.disabled",
-    "link.visited.disabled"};
+    "link.visited.disabled",
+    "slider.track",
+    "slider.track.disabled",
+    "slider.fill",
+    "slider.fill.hover",
+    "slider.fill.pressed",
+    "slider.fill.disabled",
+    "slider.knob",
+    "slider.knob.disabled",
+    "slider.knob.border",
+    "slider.knob.border.hover",
+    "slider.knob.border.pressed",
+    "slider.knob.border.disabled"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {

@@ -1192,6 +1192,53 @@ void TestTheShippedThemeMapsTheGridRolesToTheirTokens() {
   // jscpd:ignore-end
 }
 
+// Covers: canvas-slider R19
+void TestEachOfTheSliderRolesIsRequired() {
+  for (const std::string_view role :
+       {"slider.track", "slider.track.disabled", "slider.fill",
+        "slider.fill.hover", "slider.fill.pressed", "slider.fill.disabled",
+        "slider.knob", "slider.knob.disabled", "slider.knob.border",
+        "slider.knob.border.hover", "slider.knob.border.pressed",
+        "slider.knob.border.disabled"}) {
+    ExpectSays(role, Lacking({RoleLine(role, "ink")}),
+               std::string(role) + ": missing role");
+  }
+}
+
+// Covers: canvas-slider R19: each slider role is the token the spec's table
+// names, so each is the color of a role that already names that token.
+void TestTheShippedThemeMapsTheSliderRolesToTheirTokens() {
+  // jscpd:ignore-start (each test loads the shipped theme)
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  const std::array<std::pair<ColourRole, ColourRole>, 12> same = {{
+      {ColourRole::kSliderTrack, ColourRole::kSeparator},
+      {ColourRole::kSliderTrackDisabled, ColourRole::kSwitchTrackDisabled},
+      {ColourRole::kSliderFill, ColourRole::kSwitchTrackOn},
+      {ColourRole::kSliderFillHover, ColourRole::kSwitchTrackOnHover},
+      {ColourRole::kSliderFillPressed, ColourRole::kSwitchTrackOnPressed},
+      {ColourRole::kSliderFillDisabled, ColourRole::kSwitchTrackOnDisabled},
+      {ColourRole::kSliderKnob, ColourRole::kSwitchKnob},
+      {ColourRole::kSliderKnobDisabled, ColourRole::kSwitchKnobDisabled},
+      {ColourRole::kSliderKnobBorder, ColourRole::kChoiceBorder},
+      {ColourRole::kSliderKnobBorderHover, ColourRole::kSwitchTrackOnHover},
+      {ColourRole::kSliderKnobBorderPressed, ColourRole::kSwitchTrackOnPressed},
+      {ColourRole::kSliderKnobBorderDisabled,
+       ColourRole::kChoiceBorderDisabled},
+  }};
+  for (const auto *variant : {&light, &dark}) {
+    for (const auto &[role, named] : same) {
+      Expect(variant->At(role) == variant->At(named));
+    }
+  }
+  // jscpd:ignore-end
+}
+
 // Covers: toolkit-parts R28, R38, R72
 void TestEachOfTheSeparatorDestructiveAndLinkRolesIsRequired() {
   for (const std::string_view role :
@@ -1283,6 +1330,8 @@ int main() {
   TestTheShippedThemeMapsTheGridRolesToTheirTokens();
   TestEachOfTheSeparatorDestructiveAndLinkRolesIsRequired();
   TestTheShippedThemeHasTheSeparatorDestructiveAndLinkRoles();
+  TestEachOfTheSliderRolesIsRequired();
+  TestTheShippedThemeMapsTheSliderRolesToTheirTokens();
   TestEachOfTheDesktopsRolesIsRequired();
   TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder();
   TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();

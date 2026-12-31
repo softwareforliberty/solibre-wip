@@ -1,4 +1,5 @@
 // Covers: toolkit-polish-2 R7, R8, R9, R10, R12, Q1
+// Covers: canvas-slider R19
 //
 // The shipped theme's disabled colors, measured against what they are drawn
 // on, in both variants: the switch tracks' state colors, the knob against its
@@ -52,7 +53,15 @@ struct Pair {
   double minimum;
 };
 
-constexpr std::array<Pair, 11> kPairs = {{
+constexpr std::array<Pair, 13> kPairs = {{
+    {.name = "slider.track.disabled",
+     .part = ColourRole::kSliderTrackDisabled,
+     .backdrop = ColourRole::kWindowBackground,
+     .minimum = kMinimum},
+    {.name = "slider.fill.disabled",
+     .part = ColourRole::kSliderFillDisabled,
+     .backdrop = ColourRole::kWindowBackground,
+     .minimum = kMinimum},
     {.name = "switch.track.on.disabled",
      .part = ColourRole::kSwitchTrackOnDisabled,
      .backdrop = ColourRole::kWindowBackground,

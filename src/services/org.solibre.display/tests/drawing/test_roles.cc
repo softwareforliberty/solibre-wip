@@ -77,13 +77,35 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 108);
+  CHECK(kColourRoleNames.size() == 120);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
   CHECK(kFontRoleNames.size() == 7);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 19);
+  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 31);
+}
+
+// Covers: canvas-slider R19: the slider's roles come last, in the order of
+// the spec's table.
+void TestTheSliderRolesFollowTheDisabledLinkInTheTablesOrder() {
+  const std::array<std::pair<ColourRole, std::string_view>, 12> wanted = {{
+      {ColourRole::kSliderTrack, "slider.track"},
+      {ColourRole::kSliderTrackDisabled, "slider.track.disabled"},
+      {ColourRole::kSliderFill, "slider.fill"},
+      {ColourRole::kSliderFillHover, "slider.fill.hover"},
+      {ColourRole::kSliderFillPressed, "slider.fill.pressed"},
+      {ColourRole::kSliderFillDisabled, "slider.fill.disabled"},
+      {ColourRole::kSliderKnob, "slider.knob"},
+      {ColourRole::kSliderKnobDisabled, "slider.knob.disabled"},
+      {ColourRole::kSliderKnobBorder, "slider.knob.border"},
+      {ColourRole::kSliderKnobBorderHover, "slider.knob.border.hover"},
+      {ColourRole::kSliderKnobBorderPressed, "slider.knob.border.pressed"},
+      {ColourRole::kSliderKnobBorderDisabled, "slider.knob.border.disabled"},
+  }};
+  ExpectRolesFollow(ColourRole::kLinkVisitedDisabled, wanted);
+  Expect(IndexOf(ColourRole::kSliderKnobBorderDisabled) ==
+         kColourRoleNames.size() - 1);
 }
 
 // Covers: toolkit-polish R11, R13, R14: the shared disabled color's roles, the
@@ -287,5 +309,6 @@ int main() {
   TestTheSwitchAdditionsFollowTheTextEditorsInTheTablesOrder();
   TestTheGridAdditionsFollowTheSwitchesInTheTablesOrder();
   TestTheSeparatorDestructiveAndLinkAdditionsFollowTheGridsInOrder();
+  TestTheSliderRolesFollowTheDisabledLinkInTheTablesOrder();
   return check_status();
 }
