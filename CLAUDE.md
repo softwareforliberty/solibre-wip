@@ -49,6 +49,35 @@ folders. `--static` runs every check but the unit tests, clang-tidy over
 every source a changed header reaches included: 5 to 30 minutes after a
 widely included header changes.
 
+## QEMU and Docker
+
+Several checkouts of this repository run side by side, each with its own
+QEMU and Docker instance, beside one shared instance.
+
+- **Stop before you run:** run `make stop` before `make run`. It ends only
+  this checkout's QEMU, so the window left open is the latest build's. Stop
+  QEMU with nothing wider, such as `pkill qemu` or `killall`.
+- **Remove only this checkout's instance:** `make clean` removes it. In a
+  linked worktree, run
+  `scripts/on-worktree-removal/remove-instance-and-views.bash` before
+  `git worktree remove`. `make prune-checkouts DRY_RUN=1` lists the
+  instances of checkouts that are gone; run it without `DRY_RUN` to remove
+  them.
+- **Leave the rest alone:** never remove the shared instance,
+  `softwareforliberty-solibre-os-shared`, or another checkout's, and never
+  run `docker system prune`, `docker volume prune` or `docker image prune`.
+
+## Spelling
+
+Write American spelling, such as color, gray, center, behavior and
+license, in code, docs, UI text and commit messages. Vendor sources keep
+their own.
+
+## Ideas for later
+
+Write an idea for later to `.vibes/ideas/<name>.md`, which git ignores,
+never to `docs/`, a spec or a commit.
+
 ## Mutation tests
 
 Run `scripts/by-hand/run-mutation-tests.sh` only when the user asks for
