@@ -77,6 +77,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   `field`.
   Now: text-editor R4: a `text-area` is a control too, and focusable while
   enabled.
+  Now: canvas-slider R17: a `box` set `focusable`, as a slider's is, is a
+  control too, and focusable while enabled; a press on it moves no focus.
 - **States:** a control is `disabled` while its `enabled` is false;
   `pressed` from a left press on it (for a button, also Space or Enter
   while it has focus) until the release; `hover` while the pointer is over its box and no other
@@ -303,6 +305,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   cell's outline marks the cell being edited.
   Now: grid-editor-follow-ups R14, R18: the outline marks the whole grown cell
   editor, which grows right to its text's width up to the limit edge.
+  Now: canvas-slider R17: a focused slider's ring is drawn around its knob, the
+  box in the slider that takes the ring.
 - **R25:** Space or Enter on a focused button presses it until that key's
   release, sending `pressed` at the key's press, and `released` and
   `clicked` at its release, as a pointer click does. When the focus leaves
@@ -330,6 +334,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   Now: toolkit-showcase R4, R24: on a focused checkbox, radio group, sidebar
   list or select, the keys those widgets take (Space, the arrows, Home and
   End) are taken too, and go to that widget.
+  Now: canvas-slider R16: on a focused slider with no modifier held, Left,
+  Right, Up, Down, Page Up, Page Down, Home and End are taken too, and set its
+  value.
 - **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
   or empty; another is a protocol error. The toolkit sets every widget's
   role and its label as that table says.
@@ -405,6 +412,12 @@ desktop and later GUI tasks, and the developer through `make run` and
   from 0 to the content's height less the node's own. A wheel notch (120
   of `dy`) moves it 48 units, a part of a notch its share, eased out over
   `motion.scroll`, a further notch adding to the target. Finger and continuous events move it by their amount at once.
+  Now: canvas-slider R20 to R22: a two-way `scroll` node scrolls across too, by
+  the same rules, its offset across from 0 to its content's width less its own,
+  and a finger or continuous event moves both axes at once. With Shift held, a
+  wheel notch that is only vertical scrolls the innermost two-way view or grid
+  that can move that way across, down going right and up left, and never one
+  down or up while a two-way view or grid is under the pointer.
 - **R39:** When a finger scroll stops at a speed of at least 100 units per
   second, measured over its last 100 ms, the content glides on at a speed
   that is multiplied by 0.998 each millisecond, until it falls below 20
@@ -414,8 +427,12 @@ desktop and later GUI tasks, and the developer through `make run` and
   an indicator, its thumb 4 units wide and 2 units in from its right edge,
   in `scroll.indicator`; it then fades out over `motion.fade`. While the
   node's scroll bar is shown or fading (R72), the bar is drawn instead.
+  Now: canvas-slider R21: a two-way view also shows an indicator along its
+  bottom edge while it moves across, and each indicator stops short of the
+  corner square where two bars would meet.
 - **R41:** When the focus moves to a node inside a scroll or list node that
   doesn't show all of it, the node scrolls the least it must to show it.
+  Now: canvas-slider R21: a two-way view does so on both axes.
 - **R42:** A list node's content is `rows` rows of `row-height` each; the
   app supplies row `i` as a child added with that `row`. The worker sends
   `rows-wanted` with the first and last rows from one list height above the
@@ -435,22 +452,32 @@ desktop and later GUI tasks, and the developer through `make run` and
   pointer is over the thumb and no press holds, and
   `scroll.bar.thumb.pressed` while a drag (R74) holds, each change moving
   over `motion.state` as R43 says.
+  Now: canvas-slider R21: a two-way view whose content is wider than it also
+  has a bar along its bottom edge; an axis whose content fits has none. With
+  both bars, each stops short of the corner square where they would meet, which
+  belongs to neither.
 - **R73:** The bar's band takes the pointer whether the bar is shown or
   not: a press in it goes to the bar and no node under it, and no node
   under it is hovered while the pointer is in it. A press that began
   outside the band keeps the pointer until its release, the band taking
   none of it. A press of another button than the left does nothing there. A scroll event over it scrolls its node
   as R38 says. The cursor over it is the arrow.
+  Now: canvas-slider R21: a two-way view's bar along its bottom takes the
+  pointer in the same way.
 - **R74:** A left press on the thumb, then motion, drags it: until the
   release, wherever the pointer goes, the thumb moves by the pointer's
   vertical motion, keeping the point pressed under the pointer as far as the
   thumb can go, and the content's offset follows the thumb at once, as
   Thumb defines it. The press stops a glide or an eased scroll.
+  Now: canvas-slider R21: the thumb of the bar along the bottom follows the
+  pointer's horizontal motion, in the same way.
 - **R75:** A left press in the track above or below the thumb moves the
   content one page, the node's height less 48 units, towards the pointer,
   eased over `motion.scroll` as a wheel notch is (R38). Held 500 ms, it
   moves one more page every 100 ms until the thumb covers the pointer or
   the release.
+  Now: canvas-slider R21: a press in the track of the bar along the bottom,
+  left or right of its thumb, pages across, by the view's width less 48 units.
 
 ### Animation
 
@@ -754,6 +781,9 @@ the core sends `screen`). Version 1's messages stay, with these changes:
 Now: toolkit-parts R74 (Worker interface, `cursor` `shape`): also `pointer`,
 which the worker asks for while the pointer is over an enabled `link`.
 
+Now: canvas-slider R6, R22 (Worker interface, `scroll`): also `modifiers`, the
+bits `key` uses; `worker` is version 13.
+
 ### Process interface
 
 `processes`, version 2. Version 1's messages stay as they were, except
@@ -794,6 +824,17 @@ only by `set-area-text`.
 Now: system-settings R11 (Scene nodes): also `switch`: the common properties;
 `on`; `enabled`; an `auto` width or height is 40 or 24 units; no children;
 a control, whose parent rules are a `field`'s (`seen` is the app's `set-switch`'s).
+
+Now: canvas-slider R5, R10, R17 (Scene nodes, `box`): a `box` also has
+`pointer-buttons` (left 1, right 2, middle 4; 0 takes none), `keep-drags`
+(`newest` or `every`: which of its drags are kept while the app can't take
+messages), `focusable` (it is a control) and `takes-ring` (it draws the focus
+ring of the control it is in).
+
+Now: canvas-slider R20, R23 (Scene nodes, `scroll`): a `scroll` also has
+`axes` (`vertical` or `both`) and `keep-center`. With `both`, its content is
+laid out at its own width and height, and at least at the scroll's on each
+axis.
 
 Now: spreadsheet R13, R34 (Scene nodes): also `grid`: container less `clip`
 (always clipped); `rows`, `columns`; `enabled`; its selection; `bar`, a
@@ -846,6 +887,13 @@ motion of it, and only where it is drawn, its ancestors' clips applied.
 
 Borders take no layout space: a border is drawn inside its box.
 
+Now: canvas-slider R24 (size limits): `x`, `y`, `width`, `height`, the
+minimums and the maximums go to 32,768, where they went to 8192.
+
+Now: canvas-slider R15 (Layout properties, `grow`): on the wire `grow` goes to
+65,535, which a slider's parts use to share its track; the public `SetGrow`
+still takes 0 to 1,000.
+
 ### Tree rules
 
 scene-workers' [Tree rules](../scene-workers/spec.md#tree-rules) gain:
@@ -863,6 +911,13 @@ and a window holds one `grid`.
 
 Now: grid-cell-editor R1 (Tree rules): a `grid` may hold one `field` child, its
 cell editor; any other child still breaks the rule.
+
+Now: canvas-slider R11, R19 (Tree rules): a `box` that takes pointer buttons
+or is `focusable`, as a pointer area's and a slider's are, breaks the rule
+under a `button`, as a control does.
+
+Now: canvas-slider R26 (Tree rules): a `set-surface` may leave its pixels out
+only when the node already holds pixels of the same size.
 
 `set-transition`, `animate` and `stop-animation` are changes of the
 pending copy, as `set-` messages are: each counts in scene-workers' changes
@@ -884,6 +939,15 @@ scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
 | Text areas | 4 per window; a text area's text is not counted in the 256 KiB of a window's text (Now: text-editor, Limits) |
 | Grids | 1 per window (Now: spreadsheet, Limits); a grid's shown texts are not counted in the 256 KiB of a window's text; a cell's shown text is 256 bytes, a `set-cells` 256 cells and 8,192 bytes of text; grid events kept for an app 4,096 |
 | A window's buffers after `resized` | at most 2 of its new size, each checked as scene-workers' row says; the old-size ones the core still holds don't count towards the 2, are released by the core once it shows a frame of the new size, and may then be closed; all of them are closed when the window goes |
+
+Now: canvas-slider R3, R10 (Limits, input kept by a worker): a slider's
+presses, releases, drags (those in a row kept as the newest alone) and keys,
+and a pointer area's presses and releases, count in the 1,024. A pointer
+area's drags are counted apart, up to 1,024, a further one replacing the
+newest kept of its press, or dropped when none of its press is kept. The
+release of a press sent or kept, or the message that ends it without one, is
+always kept, even past the 1,024; a dropped press's drags and release are
+dropped too.
 
 ### Field keys
 
@@ -917,6 +981,9 @@ Now: system-settings R14: also `switch`.
 Now: toolkit-parts R72: also `link`.
 
 Now: spreadsheet R35: also `grid`.
+
+Now: canvas-slider R4, R19 (Accessibility roles): also `slider`; a pointer
+area's role is `group`.
 
 Now: toolkit-showcase (Accessibility roles): also `checkbox`, `radio-group`,
 `radio`, `select`, `separator` and `heading`, and a widget's tooltip is its
@@ -975,6 +1042,11 @@ Now: toolkit-showcase R45, Stock widgets: nine more color roles
 `choice.mark`, `choice.mark.disabled`) and the font role `font.heading` must
 appear too, reported last; `focus.ring` and `field.border.focus` take the new
 token `focus`, and `choice.fill.disabled` the new token `clear`.
+
+Now: canvas-slider R19 (Theme additions): the slider's color roles
+(`slider.track`, `slider.fill`, `slider.knob`, `slider.knob.border` and their
+state roles, as that requirement's table names them) must appear too, reported
+last.
 
 ### Decorations
 
@@ -1478,3 +1550,4 @@ None.
 | 2026-12-30 | R48, Limits | `Now: steadier-speed-checks` lines: a `pong` may also answer the oldest settle ping, which is never the watch's ping | steadier-speed-checks R19, R21 (build batch 10, entry 10.2) |
 | 2026-12-31 | Smoke test | The row `demo animates` settles after the `Progress bar` click and takes dumps until three in a row match outside the `controls-progress` box; it no longer names the `digits` box | smoke-flakes R4 |
 | 2026-12-31 | R24 | A `Now: grid-editor-follow-ups R14, R18` line: the outline marks the grown cell editor | grid-editor-follow-ups R23 |
+| 2026-12-31 | Definitions, R24, R26, R38, R40, R41, R72 to R75, Scene nodes, Layout properties, Tree rules, Limits, Accessibility roles, Theme additions, Worker interface | `Now: canvas-slider` lines: sliders and pointer areas, two-way scroll views, sizes to 32,768 and modifiers on `scroll` | canvas-slider R33, entry 7.7 |

@@ -429,6 +429,11 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 The design gives the exact names; toolkit-parts R37 (optionals) holds for
 each.
 
+Now: canvas-slider R23 (R12): `ScrollView` also gains `SetAxes`, which lets
+it scroll both ways, and `SetKeepsCenter`; `ScrollTo` then also puts the
+widget's left edge at the view's left, or as far as the content's end
+allows.
+
 ### Stock widgets
 
 | Part | Look |
@@ -499,6 +504,12 @@ Sidebar order and headers: **Widgets**: Text, Controls, Collections, Icons
 | Window parts | Toolbar and status bar: a bordered column 160 high of a toolbar (a button `Action` and a search field growing to the rest), then a status bar reading `Search: <text>` · Breadcrumb bar: `Home`, `Documents`, `Projects`, `Solibre`, `Notes`, most shown 4 · Menu bar: a line saying the app menu and `Edit` are its `Menu`s of `MenuItem`s · Tab view: tabs `First` and `Second`, 120 high · Sidebar: R32's switch and select |
 | Windows & dialogs | Inspector: `Show Inspector`, the panel window of toolkit-parts' Demo window · Options window: `Show Options Window`, as there · Prompt dialog: `Show Dialog`, as there, caption `Answer: none` or `Delete` · Message dialog: `Show Message`, `The sample item was saved.` with `OK` · File chooser: `Open…` and `Save…`, captions `Opened: <path>` and `Save to: <folder>/<name>`, or `none` · About window: `Show About` |
 | Behavior | Freeze: `Freeze for 10 seconds`, saying hover, scrolling and typing on this page go on while the app is frozen · Count: `Count`, caption `Clicks: <n>`, saying Super+Z undoes it and Super+Shift+Z redoes it · Reflow: the paragraph of toolkit-demo's Demo window, wrapping |
+
+Now: canvas-slider R27 (Demo window, Controls): a `Slider` section after
+`Select`.
+
+Now: canvas-slider R28 (Demo window, Icons & images): a `Pointer area` section
+after `Image`.
 
 ### Reference cases
 
@@ -666,3 +677,4 @@ None.
 | 2026-12-29 | R24 | A `Now: file-tracking R42` line: a `Select` holds any number of options | file-tracking entry 33 |
 | 2026-12-25 | R41 | A `Now: app-framework R17, R29` line: both file libraries are public and the demo links both, over the file-chooser library's own chooser types | app-framework R26, build batch 3, entry 3. |
 | 2026-12-30 | Demo window (Collections) | A `Now: grid-cell-editor R12` line: the Collections grid edits its cells | grid-cell-editor R14, build batch 5, entry 5.1 |
+| 2026-12-31 | R12, Demo window | `Now: canvas-slider` lines: `ScrollView` scrolls both ways and keeps its center; the demo gains the `Slider` and `Pointer area` sections | canvas-slider R33, entry 7.7 |

@@ -60,6 +60,8 @@ brief is `.vibes/ideas/toolkit-polish-2-vibe.md`.
   `choice.fill.disabled` and `choice.fill.on.disabled` keep
   `choice.border.disabled`. `switch.knob.disabled` is measured against its
   track (R9).
+  Now: canvas-slider R19: `slider.track.disabled` and `slider.fill.disabled`
+  have no border either, so they are shape fills too.
 - **Split view and content pane:** as the glossary defines them. The
   toolkit's `SplitView` places the widget given to `SetContent` in the
   content pane.
@@ -141,6 +143,9 @@ Spreadsheet keep their placements.
 - **R12:** A test reads the shipped theme and checks R7 to R10 for both
   variants, failing with the role, variant, color pair and contrast of any
   pair that misses.
+  Now: canvas-slider R19: the test also checks that `slider.track.disabled`
+  and `slider.fill.disabled` each have at least 1.4 : 1 against `win-bg`, in
+  both variants.
 
 This replaces two sentences of `docs/specs/toolkit-polish/spec.md`: R8's
 "Its track and knob draw as today's disabled switch does", for the track,
@@ -257,3 +262,4 @@ None.
 | 2026-12-26 | R5 | Test list: the test's full-width bar holds widgets, and a message is replaced by a later one. | A bar holding widgets hid its row for a message, so its parent's content width changed, which a bar without widgets does not show. |
 | 2026-12-26 | R5 | A full-width bar asks for no width of its own; its parent gives it the width. | The lane that keeps a message from resizing neighbors also stops the bar's widgets widening a content-sized parent; a reader could take the clipping for a bug. |
 | 2026-12-30 | R13 to R15 | Each removed requirement gets a `Now:` line: R13 to status-bar-timer-cancel R4, R14 to R5 and R6, R15 to R7 and R8. | The deferred timer bound is now specified and built by status-bar-timer-cancel. |
+| 2026-12-31 | Definitions (Shape fill), R12 | `Now: canvas-slider R19` lines: the slider's disabled track and fill are shape fills, and the contrast test checks them | canvas-slider R33, entry 7.7 |

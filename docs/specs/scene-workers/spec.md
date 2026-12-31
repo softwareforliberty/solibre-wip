@@ -194,6 +194,10 @@ the developer through `make run` and `make smoke-test`.
   Now: file-tracking R46: a full connection keeps the app's input to fields,
   areas and grids in order, up to 1,024 messages, a drag replacing the drag
   kept last of its node.
+  Now: canvas-slider R3, R10: it also keeps the presses, drags and releases on
+  sliders and pointer areas, in order with the rest: a pointer area's drags up
+  to 1,024 of their own, the rest in the 1,024, and the release of a press sent
+  or kept even past them.
   Now: steadier-speed-checks R19, R21: a full app connection keeps up to 16
   settle pings, in order, each sent after every message kept before it; the
   worker holds at most 16 settle pings, and a settle past that is covered by
@@ -836,6 +840,9 @@ order; `ended` may come between them.
 | `frame` | worker | `window`; `buffer`; `damage`, 1 to 16 rectangles in device pixels |
 | `app-gone` | worker | none |
 
+Now: canvas-slider R6 (`pointer`): also `modifiers`, the bits `key` uses, of
+those held at the event.
+
 `app` (sides `app` and `worker`), `max-size` 16384:
 
 | Message | From | Fields |
@@ -850,6 +857,10 @@ order; `ended` may come between them.
 | `commit` | app | none |
 | `region` | worker | `window`; `region`; `kind` (`pressed`, `released`, `clicked`) (Now: desktop R73: and `count`, 0 for `pressed` and `released`, else the click count) |
 | `key`, `focus`, `close` | worker | as the `worker` interface's |
+
+Now: canvas-slider R26 (`set-surface`): `pixels` is optional; absent keeps
+those the node holds, which a message may do only when they are the size it
+names.
 
 A worker's `window` ids are its app's, so the app, the worker and the core
 name a window alike.
@@ -936,6 +947,9 @@ surface has no pixels.
 | `text` | `text` (at most 1024 bytes), `font`, `colour`, `align` (`start`, `centre`) | one line, as display-core R19, clipped to its box: its line, as high as the font's ascender less its descender, is centred on the box's height with its baseline the ascender below the line's top; `start` begins it at the box's left, `centre` centres its advance width on the box's width |
 | `surface` | its pixels, XRGB8888 | its pixels scaled to its box, nearest neighbour; nothing with no pixels |
 | `region` | none | nothing; R29's target |
+
+Now: canvas-slider R24 (Scene nodes): `x`, `y`, `width` and `height` are 0 to
+32,768 units.
 
 Now: desktop R41, R26: a `surface` whose `set-surface` has `alpha` true holds
 premultiplied ARGB8888 pixels, drawn over what lies below it by
@@ -1504,3 +1518,4 @@ None.
 | 2026-12-30 | R6, Interfaces and messages, Limits, Window record | `Now: steadier-speed-checks` lines: a full app connection keeps up to 16 settle pings in order; `worker` version 12 with `settle` and `settled`; a `settled` needs a `settle` outstanding to that worker; the `<input>` and `<settled>` columns of the window record | steadier-speed-checks R19, R20, R21 (build batch 10, entry 10.1) |
 | 2026-12-31 | R6 | The `Now: steadier-speed-checks` line: the worker holds at most 16 settle pings, and a settle past that is covered by the newest, not dropped | steadier-speed-checks R19 (rebuild-1 review, architecture-reviewer 1, security-reviewer 1) |
 | 2026-12-31 | Smoke test, Assumptions | The row `worker killed` marks the kernel log before the kill and checks the core's entry 0 to 2 seconds after the mark by the log's stamps; an assumption on the two clocks | smoke-flakes R8 |
+| 2026-12-31 | R6, Interfaces and messages, Scene nodes | `Now: canvas-slider` lines: kept input on sliders and pointer areas, modifiers on `pointer`, optional `set-surface` pixels and sizes to 32,768 | canvas-slider R33, entry 7.7 |

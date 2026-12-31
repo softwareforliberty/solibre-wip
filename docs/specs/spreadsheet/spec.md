@@ -203,6 +203,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   and by a scroll bar on each axis, as a `scroll` node does (toolkit-demo
   R38 to R41). It builds and draws only the cells it shows: Q3's frame
   targets hold for a full sheet as for an empty one.
+  Now: canvas-slider R22: with Shift held, a wheel notch that is only vertical
+  scrolls a grid under the pointer across, down going right and up left, and
+  never down or up.
 - **R14:** A cell's shown text is: nothing for an empty cell; its input for
   a text; its value's shown number (R15) for a number or a formula giving a
   number; the text for a formula giving text; the error's code for an
@@ -1190,3 +1193,4 @@ None.
 | 2026-12-30 | Q3 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |
 | 2026-12-31 | R19, R20, R21, R46, Tree rules, Assumptions | `Now: grid-editor-follow-ups` lines: the cell editor grows to its text's width up to the limit edge, a right-aligned cell's pending, open and commit texts follow the fit rule, presses in the grown part are the editor's, and `sheet-window` is retaken at scales 1 and 2 | grid-editor-follow-ups R23 |
 | 2026-12-31 | Reference cases | A `Now: grid-editor-follow-ups R22` note on the `sheet window` row: it draws the editor grown past its cell, outlined whole, at scales 1 and 2 | Fix round 1: project-docs-reviewer 2 |
+| 2026-12-31 | R13 | A `Now: canvas-slider R22` line: Shift+wheel scrolls the grid across | canvas-slider R33, entry 7.7 |

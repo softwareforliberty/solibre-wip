@@ -397,6 +397,10 @@ libraries' headers and docs.
   sent in order, and the toolkit applies them as typed (user,
   2026-12-25). This one bound holds for a grid's input too, replacing
   spreadsheet R34's 4,096 grid events, which go with `grid-event`.
+  Now: canvas-slider R3, R10: a slider's presses, releases, drags and keys, and
+  a pointer area's presses and releases, count in the 1,024; a pointer area's
+  drags are counted apart, up to 1,024. The release of a press sent or kept is
+  always kept, even past the 1,024.
 - **R41:** A new decision record amends ADR 0034, replacing its "Text
   history stays in the worker" paragraph and the 0025 consequences it
   carries about Typing steps: text editing and its history live in the
@@ -873,3 +877,4 @@ None.
 | 2026-12-29 | R42 | The rule that a dropped set's other messages are dropped holds whether the connection could have taken them at once or not, and a `focused-app` ends it however it is sent | rebuild-4 bug-reviewer 1: messages sent straight to the connection skipped the rule |
 | 2026-12-30 | R39, R45 | A `Now: grid-cell-editor R2, R16` line: the grid's open edit field is its cell editor, and its formula bar the linked field | grid-cell-editor R14, build batch 5, entry 5.1 |
 | 2026-12-30 | Q5 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |
+| 2026-12-31 | R46 | A `Now: canvas-slider R3, R10` line: what is kept of the input on sliders and pointer areas | canvas-slider R33, entry 7.7 |
