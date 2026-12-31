@@ -105,10 +105,10 @@ the specs in `docs/specs/<name>/spec.md`.
   content widget, looking as [Looks](#looks) says. The app sets and reads
   the title and sets the content; new content replaces the old, and with none
   the box is empty.
-- **R12:** The title may be empty; no title line and no gap for it are then
-  drawn.
-- **R13:** The group's accessible name is its title, on a node of the role
-  `group`, unless the app gives one with `SetLabel`.
+- **R12:** The title may be none; no title line and no gap for it are then
+  drawn. An empty text is refused, as Title says.
+- **R13:** The group's accessible name is its title, none without one, on a
+  node of the role `group`, unless the app gives one with `SetLabel`.
 - **R14:** Disabling the group box dims its title and disables its content;
   its border stays as it is.
 
@@ -165,8 +165,13 @@ the specs in `docs/specs/<name>/spec.md`.
   is typed. A click on a disabled button does nothing. Neither button is a Tab
   stop. Acceptance: at 100 of 0 to 100, type `50`: the up button is enabled,
   and a click on it, or Up, gives 51 and calls the handler once.
-- **R25:** The app's handler gets the new value after each commit or step that
-  changed it, never for the app setting the value or the range.
+- **R25:** The app's handler gets the new value once after a commit, a click or
+  a key that leaves the value different from the last one committed before it,
+  a commit the click or key makes first being part of it, and isn't called
+  otherwise, nor for the app setting the value or the range. A value the app's
+  call leaves counts as committed; typed text doesn't. Acceptance: at 10, type
+  `25` and press Enter: the handler gets 25. At 100 of 0 to 100, type `99` and
+  press Up: the value is 100 again and the handler isn't called.
 - **R26:** Reading the value while there is typed text gives what a commit
   would make it, committing nothing, since a click on a dialog's button takes
   no focus from the field and so commits nothing. Acceptance: with value 10,
@@ -280,7 +285,7 @@ The design gives the exact names; toolkit-parts R37 (optionals) holds.
 | Class | Calls |
 | --- | --- |
 | `ProgressBar` | set the value (`std::optional<double>`), read it; turn the percentage label on or off; set its places |
-| `GroupBox` | made with a title; set and read the title; `SetContent` |
+| `GroupBox` | made with a title or none; set and read the title (`std::optional<std::string>`); `SetContent` |
 | `CollapsibleSection` | made with the application and a title; set and read the title; `SetContent`, `SetExpanded`, `IsExpanded`, a handler given the new state |
 | `Stepper` | set the range (least, greatest, step, places); set and read the value; `Focus`; a handler given the value |
 | `InputDialog` | `Show(application, owner, title, text, options)`, the options being R30 to R32's; `OnAnswer(optional<string>)` |
@@ -366,10 +371,11 @@ more.
 - ADRs 0003, 0021, 0023, 0024, 0032, 0037 and 0039 hold.
 - `Switch`, `Checkbox`, `RadioGroup` and the split view's divider change in
   the worker, so they are no pattern to copy.
-- `canvas-slider` changes some of the same toolkit and demo files and adds
-  rules for stepping and rounding within a range (`slider_model`). Each new
-  demo section has a file of its own. If it is in master when this task
-  builds the stepper, the stepper uses those rules, not a second copy.
+- `canvas-slider` changes some of the same toolkit and demo files, so each new
+  demo section has a file of its own. The rules of its `slider_model` aren't
+  the stepper's: it snaps values to whole steps from the minimum and knows no
+  decimal places or typed text. The stepper has rules of its own and copies
+  none of `slider_model`'s.
 - Demo reference images are taken last, after a rebase on master.
 - American spelling.
 
@@ -406,8 +412,7 @@ more.
   Progress bar section grows.
 - **`canvas-slider` changes none of the key and focus behavior** the stepper
   and the input dialog rest on, as read at e96289e4 (source:
-  research/field-keys.md). The design checks its `slider_model` and demo
-  files.
+  research/field-keys.md).
 
 ## Open questions
 
@@ -417,3 +422,8 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | R25 | The handler is called once when a commit, click or key leaves the value different, and not when a commit and a step cancel out; acceptance added | Round spec-2, spec-reviewer 1: "a commit or step that changed it" left that case open |
+| 2026-12-31 | Constraints | The stepper has its own rules, instead of using `slider_model`'s once `canvas-slider` is in master | Reading `slider_model` for the design showed nothing the two share beyond a clamp to a range |
+| 2026-12-31 | R12, R13, Toolkit API | A group box's title may be none, an optional, instead of empty; an empty text is refused | Round design-1, project-docs-reviewer 1: ADR 0023 allows no empty text as "no title" |
+| 2026-12-31 | R25 | The value is compared with the last one committed, which the app's own calls count as; acceptance for a plain commit added | Round spec-3, spec-reviewer 1: R26 let "before" be read as the typed value |
+| 2026-12-31 | Assumptions | The sentence leaving `slider_model` and the demo files to the design is gone | Round spec-3, spec-reviewer 2: the design has checked both |

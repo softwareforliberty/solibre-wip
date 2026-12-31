@@ -296,8 +296,8 @@ a percentage label beside it if the app turns one on. The toolkit's
 _Avoid:_ progress indicator, loading bar, gauge
 
 **Group box:**
-A titled, bordered box around controls that belong together, disabled as
-one; the toolkit's `GroupBox`.
+A bordered box around controls that belong together, with an optional title
+above it, disabled as one; the toolkit's `GroupBox`.
 _Avoid:_ frame, fieldset, card (the card layout is a window's)
 
 **Collapsible section:**
