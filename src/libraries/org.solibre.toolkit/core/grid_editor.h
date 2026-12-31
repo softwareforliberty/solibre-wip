@@ -2,9 +2,7 @@
 // events it tells the app (spreadsheet R16, R19, R20, R22, R34). The app's
 // toolkit keeps all of it (file-tracking R39); the app's `Select` and
 // `OpenEdit` carry the serial of the last event it had heard, and are ignored
-// when a move or an edit change it hadn't heard came first. The
-// caller gives each call the room the app's outbox has for events, and a key
-// or press that would add more takes no effect. Pure.
+// when a move or an edit change it hadn't heard came first. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_GRID_EDITOR_H_
 #define SOLIBRE_TOOLKIT_CORE_GRID_EDITOR_H_
 
@@ -75,26 +73,21 @@ class GridEditor {
   GridEditor(std::uint32_t rows, std::uint32_t columns)
       : rows_(rows), columns_(columns) {}
 
-  /// A key on the focused grid, `text` beside `kText`. `room` is the number
-  /// of events the outbox can keep: an action that would add more takes no
-  /// effect. While an edit is open the grid is not focused and the key does
-  /// nothing.
-  [[nodiscard]] GridEffects Key(GridKey key, std::string_view text,
-                                std::size_t room);
+  /// A key on the focused grid, `text` beside `kText`. While an edit is open
+  /// the grid is not focused and the key does nothing.
+  [[nodiscard]] GridEffects Key(GridKey key, std::string_view text);
 
   /// A press on the grid at `hit` of press `count`. `field_text` is the open
   /// edit's text, which a press on another cell commits.
   [[nodiscard]] GridEffects Press(const scene::GridHit &hit, int count,
-                                  std::string_view field_text,
-                                  std::size_t room);
+                                  std::string_view field_text);
 
   /// A press on the linked field with no edit open.
-  [[nodiscard]] GridEffects LinkedFieldPressed(std::size_t room);
+  [[nodiscard]] GridEffects LinkedFieldPressed();
 
   /// A key of the open edit's focused field that R20 takes, `field_text`
   /// being its text. Left and Right and all other keys do nothing.
-  [[nodiscard]] GridEffects EditKey(GridKey key, std::string_view field_text,
-                                    std::size_t room);
+  [[nodiscard]] GridEffects EditKey(GridKey key, std::string_view field_text);
 
   /// A press on one of the open edit's fields: it takes the focus.
   [[nodiscard]] GridEffects FieldPressed(GridField field);
@@ -114,7 +107,7 @@ class GridEditor {
                                                    GridField field,
                                                    std::string_view text,
                                                    std::uint32_t seen,
-                                                   bool linked_usable = true);
+                                                   bool linked_usable);
 
   /// The app's `end-edit`: commits the open edit, whose field holds
   /// `field_text`, with no move.
@@ -162,13 +155,12 @@ class GridEditor {
                   std::optional<scene::CellPos> target);
   void Draw(scene::CellPos cell, std::string text, bool after_input);
   void TypeWhilePending(GridEffects &out, PendingEdit &pending,
-                        std::string_view text, std::size_t room);
+                        std::string_view text);
   void PressOther(GridEffects &out, scene::CellPos cell,
-                  std::string_view field_text, std::size_t room);
+                  std::string_view field_text);
   void KeyWhilePending(GridEffects &out, PendingEdit &pending, GridKey key,
-                       std::string_view text, std::size_t room);
-  void KeyWhileIdle(GridEffects &out, GridKey key, std::string_view text,
-                    std::size_t room);
+                       std::string_view text);
+  void KeyWhileIdle(GridEffects &out, GridKey key, std::string_view text);
   void ChangePending(GridEffects &out, const PendingEdit &pending);
 
   std::uint32_t rows_;

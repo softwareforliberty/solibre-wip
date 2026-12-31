@@ -68,12 +68,6 @@ bool IsMove(GridKey key) {
   }
 }
 
-// How many events a move that ends something adds: the commit, and the
-// selection when the cell changes.
-std::size_t EventsOfEnding(const std::optional<CellPos> &target) {
-  return target.has_value() ? 2 : 1;
-}
-
 }  // namespace
 
 std::optional<PendingView> GridEditor::Pending() const {
@@ -197,10 +191,7 @@ void GridEditor::ChangePending(GridEffects &out, const PendingEdit &pending) {
 }
 
 void GridEditor::KeyWhileIdle(GridEffects &out, GridKey key,
-                              std::string_view text, std::size_t room) {
-  if (room < 1) {
-    return;
-  }
+                              std::string_view text) {
   switch (key) {
     case GridKey::kText:
       if (!text.empty()) {
@@ -230,62 +221,55 @@ void GridEditor::KeyWhileIdle(GridEffects &out, GridKey key,
 }
 
 void GridEditor::TypeWhilePending(GridEffects &out, PendingEdit &pending,
-                                  std::string_view text, std::size_t room) {
+                                  std::string_view text) {
   const std::string_view taken =
       Cut(text, kMaxPendingBytes - pending.text.size());
-  if (!taken.empty() && room >= 1) {
+  if (!taken.empty()) {
     pending.text += taken;
     ChangePending(out, pending);
   }
 }
 
 void GridEditor::KeyWhilePending(GridEffects &out, PendingEdit &pending,
-                                 GridKey key, std::string_view text,
-                                 std::size_t room) {
+                                 GridKey key, std::string_view text) {
   switch (key) {
     case GridKey::kText:
-      TypeWhilePending(out, pending, text, room);
+      TypeWhilePending(out, pending, text);
       break;
     case GridKey::kBackSpace:
-      if (!pending.text.empty() && room >= 1) {
+      if (!pending.text.empty()) {
         PopCharacter(pending.text);
         ChangePending(out, pending);
       }
       break;
     case GridKey::kEscape:
-      if (room >= 1) {
-        pending_.reset();
-        static_cast<void>(Emit(out, GridEventKind::kDropped));
-        drop_serial_ = serial_;
-      }
+      pending_.reset();
+      static_cast<void>(Emit(out, GridEventKind::kDropped));
+      drop_serial_ = serial_;
       break;
     default:
       if (IsMove(key)) {
-        const auto target = Target(key);
-        if (room >= EventsOfEnding(target)) {
-          EndAndMove(out, {}, target);
-        }
+        EndAndMove(out, {}, Target(key));
       }
       break;
   }
 }
 
-GridEffects GridEditor::Key(GridKey key, std::string_view text,
-                            std::size_t room) {
+GridEffects GridEditor::Key(GridKey key, std::string_view text) {
   GridEffects out;
   if (open_.has_value()) {
     return out;
   }
   if (pending_.has_value()) {
-    KeyWhilePending(out, *pending_, key, text, room);
+    KeyWhilePending(out, *pending_, key, text);
   } else {
-    KeyWhileIdle(out, key, text, room);
+    KeyWhileIdle(out, key, text);
   }
   return out;
 }
 
 GridEffects GridEditor::Press(const scene::GridHit &hit, int count,
-                              std::string_view field_text, std::size_t room) {
+                              std::string_view field_text) {
   GridEffects out;
   if (hit.kind != scene::GridHit::Kind::kCell) {
     // The press changes nothing, but a grid takes the focus on a press, and
@@ -294,14 +278,14 @@ GridEffects GridEditor::Press(const scene::GridHit &hit, int count,
     return out;
   }
   if (hit.cell != selected_) {
-    PressOther(out, hit.cell, field_text, room);
+    PressOther(out, hit.cell, field_text);
     return out;
   }
   if (open_.has_value()) {
     return out;
   }
   out.focus = GridFocus::kGrid;
-  if (!pending_.has_value() && count == 2 && room >= 1) {
+  if (!pending_.has_value() && count == 2) {
     pending_ = PendingEdit{};
     static_cast<void>(Emit(out, GridEventKind::kStartEdit));
     start_serial_ = serial_;
@@ -310,21 +294,17 @@ GridEffects GridEditor::Press(const scene::GridHit &hit, int count,
 }
 
 void GridEditor::PressOther(GridEffects &out, CellPos cell,
-                            std::string_view field_text, std::size_t room) {
-  const bool ends = open_.has_value() || pending_.has_value();
-  if (room < (ends ? 2U : 1U)) {
-    return;
-  }
-  if (ends) {
+                            std::string_view field_text) {
+  if (open_.has_value() || pending_.has_value()) {
     EndAndMove(out, field_text, std::nullopt);
   }
   MoveTo(out, cell);
   out.focus = GridFocus::kGrid;
 }
 
-GridEffects GridEditor::LinkedFieldPressed(std::size_t room) {
+GridEffects GridEditor::LinkedFieldPressed() {
   GridEffects out;
-  if (open_.has_value() || room < 1) {
+  if (open_.has_value()) {
     return out;
   }
   if (!pending_.has_value()) {
@@ -338,28 +318,22 @@ GridEffects GridEditor::LinkedFieldPressed(std::size_t room) {
   return out;
 }
 
-GridEffects GridEditor::EditKey(GridKey key, std::string_view field_text,
-                                std::size_t room) {
+GridEffects GridEditor::EditKey(GridKey key, std::string_view field_text) {
   GridEffects out;
   if (!open_.has_value()) {
     return out;
   }
   if (key == GridKey::kEscape) {
-    if (room >= 1) {
-      open_.reset();
-      out.focus = GridFocus::kGrid;
-      static_cast<void>(Emit(out, GridEventKind::kCancelled));
-    }
+    open_.reset();
+    out.focus = GridFocus::kGrid;
+    static_cast<void>(Emit(out, GridEventKind::kCancelled));
     return out;
   }
   // Left and Right move the field's caret.
   if (!IsMove(key) || key == GridKey::kLeft || key == GridKey::kRight) {
     return out;
   }
-  const auto target = Target(key);
-  if (room >= EventsOfEnding(target)) {
-    EndAndMove(out, field_text, target);
-  }
+  EndAndMove(out, field_text, Target(key));
   return out;
 }
 

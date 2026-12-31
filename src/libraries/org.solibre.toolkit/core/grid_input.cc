@@ -1,9 +1,7 @@
 #include "grid_input.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <string_view>
 
@@ -39,9 +37,6 @@ class Held {
   std::uint8_t bits_;
 };
 
-// The outbox here has no limit on the events a call adds.
-constexpr std::size_t kNoLimit = std::numeric_limits<std::size_t>::max();
-
 }  // namespace
 
 std::optional<GridKey> GridKeyOf(const app::Key &key) {
@@ -60,7 +55,7 @@ std::optional<display::GridEffects> GridInput::Key(const app::Key &key) {
   if (!grid_key) {
     return std::nullopt;
   }
-  return editor_.Key(*grid_key, key.text, kNoLimit);
+  return editor_.Key(*grid_key, key.text);
 }
 
 std::optional<display::GridEffects> GridInput::EditKey(
@@ -69,7 +64,7 @@ std::optional<display::GridEffects> GridInput::EditKey(
   if (!grid_key) {
     return std::nullopt;
   }
-  return editor_.EditKey(*grid_key, field_text, kNoLimit);
+  return editor_.EditKey(*grid_key, field_text);
 }
 
 display::GridEffects GridInput::Press(const display::scene::GridHit &hit,
@@ -83,11 +78,11 @@ display::GridEffects GridInput::Press(const display::scene::GridHit &hit,
   const int count = again ? std::min(last_->count + 1, kMostPresses) : 1;
   last_ = LastPress{
       .kind = hit.kind, .cell = hit.cell, .time = time, .count = count};
-  return editor_.Press(hit, count, field_text, kNoLimit);
+  return editor_.Press(hit, count, field_text);
 }
 
 display::GridEffects GridInput::LinkedFieldPress() {
-  return editor_.LinkedFieldPressed(kNoLimit);
+  return editor_.LinkedFieldPressed();
 }
 
 display::GridEffects GridInput::FieldPress(display::GridField field) {

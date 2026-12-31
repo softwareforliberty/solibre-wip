@@ -1,9 +1,8 @@
 // The toolkit's input of one grid (spreadsheet R16, R19, R20, R22, R34, file
 // tracking R39): the worker's keys and presses, mapped to the keys a grid acts
 // on and given to the grid's `GridEditor`, which keeps the selection, the
-// pending edit and the open edit. The outbox has no limit here, so no key or
-// press is held back for room. What a call did comes back as `GridEffects`
-// for the owner to carry out. Pure.
+// pending edit and the open edit. What a call did comes back as
+// `GridEffects` for the owner to carry out. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_GRID_INPUT_H_
 #define SOLIBRE_TOOLKIT_CORE_GRID_INPUT_H_
 

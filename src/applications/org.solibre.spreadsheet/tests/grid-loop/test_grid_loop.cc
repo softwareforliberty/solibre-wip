@@ -1,11 +1,10 @@
 // Covers: spreadsheet R19, R20, R24, R49
 //
 // The worker's `GridEditor` and Spreadsheet's `SheetSession` run against each
-// other through the test's own queue of grid events and a `room` it sets,
-// never the worker's outbox: the app stopped, busy or never reading, keys and
-// presses typed meanwhile, and each acceptance line of R19 and R20 that
-// depends on the two agreeing.
-#include <cstddef>
+// other through the test's own queue of grid events, never the worker's
+// outbox: the app stopped, busy or never reading, keys and presses typed
+// meanwhile, and each acceptance line of R19 and R20 that depends on the two
+// agreeing.
 #include <cstdint>
 #include <deque>
 #include <optional>
@@ -74,18 +73,14 @@ class Loop final : private SessionOps {
   }
 
   // What the user does.
-  void Type(std::string_view text) {
-    Take(editor_.Key(GridKey::kText, text, room));
-  }
-  void Press(GridKey key) { Take(editor_.Key(key, "", room)); }
-  void PressInField(GridKey key) {
-    Take(editor_.EditKey(key, field_text, room));
-  }
+  void Type(std::string_view text) { Take(editor_.Key(GridKey::kText, text)); }
+  void Press(GridKey key) { Take(editor_.Key(key, "")); }
+  void PressInField(GridKey key) { Take(editor_.EditKey(key, field_text)); }
   void PressCell(Address cell, int count = 1) {
     GridHit hit;
     hit.kind = GridHit::Kind::kCell;
     hit.cell = PosOf(cell);
-    Take(editor_.Press(hit, count, field_text, room));
+    Take(editor_.Press(hit, count, field_text));
   }
   void TypeInField(std::string_view text) { field_text += text; }
 
@@ -116,7 +111,6 @@ class Loop final : private SessionOps {
   }
 
   std::deque<GridEvent> queue;
-  std::size_t room = 4096;
   std::string field_text;
   int settled = 0;
 
@@ -173,7 +167,7 @@ class Loop final : private SessionOps {
     const auto opened = editor_.OpenEdit(
         editor_.Selected(),
         in_linked_field ? GridField::kLinkedField : GridField::kCellEditor,
-        text, seen_);
+        text, seen_, /*linked_usable=*/true);
     if (opened) {
       field_text = opened->text;
       Take(opened->effects);
@@ -272,20 +266,6 @@ void TestTextTypedWhileStoppedIsHeldUpToTheLimit() {
   Expect(loop.field_text == std::string(1024, 'a'));
 }
 
-// Covers: spreadsheet R19, R24: with no room for another event, a press on
-// another cell changes nothing, and after the app reads, one selects it.
-void TestAPressTakesNoEffectWithNoRoomUntilTheAppReads() {
-  Loop loop;
-  loop.room = 0;
-  loop.PressCell(At("C3"));
-  Expect(loop.queue.empty());
-  Expect(loop.Editor().Selected() == CellPos{.row = 0, .column = 0});
-  loop.room = 4096;
-  loop.PressCell(At("C3"));
-  loop.Read();
-  Expect(loop.Editor().Selected() == CellPos{.row = 2, .column = 2});
-}
-
 // Covers: spreadsheet R20: typing in the open edit's field and Enter commits
 // the field's text and moves down, with the app reading in between.
 void TestAnOpenEditCommitsTheFieldsTextWithTheMove() {
@@ -372,7 +352,6 @@ int main() {
   TestAnEditStartedByF2CommitsTheInputThenTheText();
   TestACommitAtTheLastRowKeepsItsSelection();
   TestTextTypedWhileStoppedIsHeldUpToTheLimit();
-  TestAPressTakesNoEffectWithNoRoomUntilTheAppReads();
   TestAnOpenEditCommitsTheFieldsTextWithTheMove();
   TestACommitThatCannotBeHeldThenTypingOnTheNextCellBeforeThePost();
   TestACommitThatCannotBeHeldOpensItsEditAgain();

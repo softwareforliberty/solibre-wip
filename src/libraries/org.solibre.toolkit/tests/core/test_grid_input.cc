@@ -126,7 +126,7 @@ void TestTypingOnTheGridStartsAPendingEdit() {
 void OpenEdit(GridInput &input, const std::string &text) {
   const auto opened = input.Editor().OpenEdit(
       input.Editor().Selected(), solibre::display::GridField::kCellEditor, text,
-      input.Editor().Serial());
+      input.Editor().Serial(), /*linked_usable=*/true);
   Expect(opened.has_value());
 }
 

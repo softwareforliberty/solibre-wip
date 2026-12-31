@@ -473,8 +473,7 @@ void TestAGridNodeHoldsItsInputAndNoOtherNodeDoes() {
   const NodeState grid(Kind::kGrid, record, nullptr);
   Expect(grid.Input() != nullptr);
   for (int i = 0; i < 5; ++i) {
-    (void)grid.Input()->Editor().Key(solibre::display::GridKey::kDown, "",
-                                     SIZE_MAX);
+    (void)grid.Input()->Editor().Key(solibre::display::GridKey::kDown, "");
   }
   Expect(grid.Input()->Editor().Selected().row == 2);
 
