@@ -19,6 +19,19 @@ namespace solibre::toolkit {
 
 /// What an `InputDialog` is shown with besides its title and text.
 struct InputDialogOptions {
+  /// The field's starting text, within `TextField`'s limits and no longer
+  /// than the maximum length.
+  // NOLINTNEXTLINE(readability-redundant-member-init): the compiler asks for it
+  std::string start = {};
+  /// The text drawn while the field is empty, at most 256 bytes.
+  std::optional<std::string> placeholder = std::nullopt;
+  /// The most code points the field holds, 1 to 1,024, or `TextField`'s own.
+  std::optional<int> max_length = std::nullopt;
+  /// Says whether a text is acceptable, or none for every text. It runs for
+  /// the starting text and after each edit, and while it says no, the default
+  /// button is disabled and Enter answers nothing.
+  std::optional<std::function<bool(const std::string &text)>> check =
+      std::nullopt;
   /// The default button's text, 1 to 64 bytes.
   std::string ok = "OK";
   /// The cancel button's text, 1 to 64 bytes.
@@ -29,9 +42,9 @@ struct InputDialogOptions {
 ///
 /// Its window is 420 by 208 units, and holds its text, then a field, then a
 /// cancel and a default button in a row aligned at the end. The field is named
-/// by the text and takes the focus. The default button answers with the
-/// field's text; the cancel button, Escape, the close button, Super+W and the
-/// owner closing answer none. An answer closes the dialog, then calls its
+/// by the text and takes the focus. The default button, or Enter, answers with
+/// the field's text; the cancel button, Escape, the close button, Super+W and
+/// the owner closing answer none. An answer closes the dialog, then calls its
 /// handler, always in a later turn than `Show`; `Close` closes the dialog
 /// calling no handler.
 class SOLIBRE_TOOLKIT_EXPORT InputDialog final : public Dialog {

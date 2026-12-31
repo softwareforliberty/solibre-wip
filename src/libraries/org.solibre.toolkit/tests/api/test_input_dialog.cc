@@ -1,7 +1,8 @@
-// Covers: basic-widgets R2, R30, R33, R34
+// Covers: basic-widgets R2, R30, R31, R32, R33, R34
 //
 // `InputDialog` through the public API, over a fake worker: its window, text,
-// field and buttons, what answers it with what, and what it refuses.
+// field and buttons, its options and check, what answers it with what, and
+// what it refuses.
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -120,15 +121,21 @@ void TestItsButtonsTakeTheAppsWords() {
          longest);
 }
 
-void TestAWordOrTitleOutsideItsLimitsIsRefusedShowingNothing() {
-  Harness harness;
-  const std::string too_long(65, 'w');
-  const std::vector<InputDialogOptions> bad{
-      {.ok = ""}, {.ok = too_long}, {.cancel = ""}, {.cancel = too_long}};
+// Expects each of `bad` to be refused.
+void ExpectRefused(Harness &harness,
+                   const std::vector<InputDialogOptions> &bad) {
   for (const InputDialogOptions &options : bad) {
     Expect(Is(InputDialog::Show(harness.App(), std::nullopt, "T", "x", options),
               Error::kOutOfRange));
   }
+}
+
+void TestAWordOrTitleOutsideItsLimitsIsRefusedShowingNothing() {
+  Harness harness;
+  const std::string too_long(65, 'w');
+  ExpectRefused(
+      harness,
+      {{.ok = ""}, {.ok = too_long}, {.cancel = ""}, {.cancel = too_long}});
   Expect(Is(InputDialog::Show(harness.App(), std::nullopt, "", "x"),
             Error::kOutOfRange));
   Window &unshown = harness.MakeWindow();
@@ -143,9 +150,12 @@ void TestAWordOrTitleOutsideItsLimitsIsRefusedShowingNothing() {
 
 using Answers = std::vector<std::optional<std::string>>;
 
-// Shows an input dialog whose answers `answers` takes, and gives the dialog.
-InputDialog &Ask(Harness &harness, Answers &answers) {
-  const auto shown = InputDialog::Show(harness.App(), std::nullopt, "T", "x");
+// Shows an input dialog of `options`, owned by `owner`, whose answers
+// `answers` takes, and gives the dialog.
+InputDialog &Ask(
+    Harness &harness, Answers &answers, const InputDialogOptions &options = {},
+    std::optional<std::reference_wrapper<Window>> owner = std::nullopt) {
+  const auto shown = InputDialog::Show(harness.App(), owner, "T", "x", options);
   Expect(shown.has_value());
   InputDialog &dialog = shown->get();
   dialog.OnAnswer([&answers](const std::optional<std::string> &answer) {
@@ -215,17 +225,8 @@ void TestTheOwnerClosingAnswersNone() {
   Answers answers;
 
   InTurns(harness,
-          {[] {},
-           [&] {
-             const auto shown =
-                 InputDialog::Show(harness.App(), std::ref(owner), "T", "x");
-             Expect(shown.has_value());
-             shown->get().OnAnswer(
-                 [&answers](const std::optional<std::string> &answer) {
-                   answers.push_back(answer);
-                 });
-           },
-           [] {}, [] {}},
+          {[] {}, [&] { Ask(harness, answers, {}, std::ref(owner)); }, [] {},
+           [] {}},
           {Messages(), Messages(app::Close{1})});
 
   Expect(answers == Answers{std::nullopt});
@@ -265,6 +266,102 @@ void TestCloseCallsNoHandler() {
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
+// The field as the app last set it, after showing a dialog of `options`.
+app::SetField FieldOf(const InputDialogOptions &options) {
+  Harness harness;
+  Expect(InputDialog::Show(harness.App(), std::nullopt, "T", "x", options)
+             .has_value());
+  Expect(harness.Run() == 1);
+  return LastFor<app::SetField>(harness.Platform(), kField);
+}
+
+void TestTheFieldStartsWithTheStartingText() {
+  Expect(FieldOf({.start = "a.csv"}).text == "a.csv");
+}
+
+void TestTheFieldShowsThePlaceholderAndKeepsItsName() {
+  const app::SetField field = FieldOf({.placeholder = "Name"});
+
+  Expect(field.placeholder == "Name");
+  Expect(field.item.label == "x");
+}
+
+void TestTheFieldHoldsTheMaximumLengthAsked() {
+  Expect(FieldOf({.max_length = 8}).max_length == 8);
+}
+
+void TestAFieldOptionOutsideItsLimitsIsRefusedShowingNothing() {
+  Harness harness;
+  ExpectRefused(harness, {{.start = std::string(1025, 'a')},
+                          {.start = "abc", .max_length = 2},
+                          {.placeholder = std::string(257, 'a')},
+                          {.max_length = 0},
+                          {.max_length = 1025}});
+
+  Expect(harness.Run() == 1);
+
+  Expect(harness.Platform().Count<app::CreateWindow>() == 0);
+}
+
+// A check that accepts a text ending in ".csv", and keeps each text it saw.
+InputDialogOptions CsvOnly(std::vector<std::string> &seen) {
+  return {.check = [&seen](const std::string &text) {
+    seen.push_back(text);
+    return text.ends_with(".csv");
+  }};
+}
+
+// Whether the default button was last sent enabled.
+bool OkIsEnabled(Harness &harness) {
+  return LastFor<app::SetButton>(harness.Platform(), kOk).item.enabled;
+}
+
+void TestTheCheckRunsForTheStartingTextAndDisablesOk() {
+  Harness harness;
+  std::vector<std::string> seen;
+  InputDialogOptions options = CsvOnly(seen);
+  options.start = "a.txt";
+  Expect(InputDialog::Show(harness.App(), std::nullopt, "T", "x", options)
+             .has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(seen == std::vector<std::string>{"a.txt"});
+  Expect(!OkIsEnabled(harness));
+}
+
+void TestTheCheckRunsAfterEachEdit() {
+  Harness harness;
+  std::vector<std::string> seen;
+  Expect(InputDialog::Show(harness.App(), std::nullopt, "T", "x", CsvOnly(seen))
+             .has_value());
+
+  InTurns(harness,
+          {[] {}, [&] { EditField(harness, 1, kField, "", "b"); },
+           [&] { EditField(harness, 1, kField, "b", "b.csv"); }, [] {}});
+
+  Expect(seen == (std::vector<std::string>{"", "b", "b.csv"}));
+  Expect(OkIsEnabled(harness));
+}
+
+void TestWhileTheCheckSaysNoEnterAnswersNothing() {
+  Harness harness;
+  Answers answers;
+  Ask(harness, answers,
+      {.check = [](const std::string & /*text*/) { return false; }});
+
+  // In the field, and with the focus elsewhere.
+  InTurns(harness, {[] {}, [&] { SubmitField(harness, 1, kField); }, [] {}},
+          {Messages(), Messages(app::Key{.window = 1,
+                                         .keysym = 0xff0d,
+                                         .text = "\r",
+                                         .pressed = true,
+                                         .repeat = false})});
+
+  Expect(answers.empty());
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -282,5 +379,12 @@ int main() {
   TestEnterInTheFieldAnswersWithItsText();
   TestItAnswersOnceHoweverManyPressesCame();
   TestCloseCallsNoHandler();
+  TestTheFieldStartsWithTheStartingText();
+  TestTheFieldShowsThePlaceholderAndKeepsItsName();
+  TestTheFieldHoldsTheMaximumLengthAsked();
+  TestAFieldOptionOutsideItsLimitsIsRefusedShowingNothing();
+  TestTheCheckRunsForTheStartingTextAndDisablesOk();
+  TestTheCheckRunsAfterEachEdit();
+  TestWhileTheCheckSaysNoEnterAnswersNothing();
   return check_status();
 }
