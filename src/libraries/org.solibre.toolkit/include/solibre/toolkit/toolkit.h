@@ -42,6 +42,7 @@
 #include <solibre/toolkit/switch.h>
 #include <solibre/toolkit/tab_view.h>
 #include <solibre/toolkit/text_area.h>
+#include <solibre/toolkit/text_cut.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/toolbar.h>
 #include <solibre/toolkit/types.h>
