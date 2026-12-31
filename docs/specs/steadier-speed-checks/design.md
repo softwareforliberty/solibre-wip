@@ -102,6 +102,9 @@ handles SIGTERM alone and is shared with config and pinned-places.
   `<DS>/tests/speed`, with no layers), builds `test_speed_support.cc` into
   the gate's test programs (R8). The test kind's `test_*.cc` pattern
   leaves the `*_speed.cc` programs out.
+  Each of the three run goals runs its program under `$(SPEED_ENV)`, one
+  variable holding `GLIBC_TUNABLES` so malloc keeps its freed pages
+  (R23).
 - **Entry points:** `_text-area-speed`, `_text-app-speed`, `_sheet-speed`
   and the `_*-build` goals.
 

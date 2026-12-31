@@ -179,8 +179,42 @@ a461e987, lines 13237 to 13407 and 13796 to 13802).
 
 | Program | Before: wall time | Before: wait line | Before: figures | After: wall time, wait line, figures |
 | --- | --- | --- | --- | --- |
-| `text area speed` | 13 s, run twice (6 s each) | none; failed at "an engine load of 2.54/10" | ASCII rope build 180.97 ms, then 94.84 ms on the retry (limit 100); prose first frame (native IsText) 25.47 ms, 26.06 ms | (the after audit) |
-| `text app speed` | in the same audit | none | prose first frame after SetText 165.86 ms (limit 100, OVER); short lines 148.37 ms (OVER) | (the after audit) |
-| `sheet speed` | 7 s | none | passed | (the after audit) |
+| `text area speed` | 13 s, run twice (6 s each) | none; failed at "an engine load of 2.54/10" | ASCII rope build 180.97 ms, then 94.84 ms on the retry (limit 100); prose first frame (native IsText) 25.47 ms, 26.06 ms | Audit of 72684c81, `audit.log` 06:28:29: 61 s with its build (31 s), the run itself 6 s; wait line "text-area-speed: engine 0% busy after 4 s; measuring"; ASCII rope build 17.52 ms (runs 40.20, 17.72, 17.62, 17.52, 17.61), prose first frame (native IsText) 19.06 ms, passed. Q8 re-runs (3, each 4 to 5 s through `scripts/instance step make`): ASCII rope build 16.78, 17.01, 17.17 ms; prose native first frame 18.00, 18.09, 18.18 ms; all exit 0 |
+| `text app speed` | in the same audit | none | prose first frame after SetText 165.86 ms (limit 100, OVER); short lines 148.37 ms (OVER) | Audit of 72684c81: two tries of 5 s and 6 s, each with the wait line "engine 0% busy after 4 s", both failed: prose 117.52 and 116.67 ms, short lines 116.96 and 114.32 ms (limit 110, OVER). After Q8 (R23), 3 re-runs of 4 s: prose 60.12, 60.70, 61.19 ms; short lines 59.48, 60.10, 61.07 ms; all exit 0 |
+| `sheet speed` | 7 s | none | passed | Audit of 72684c81: 15 s with its build (6 s); wait line "sheet-speed: engine 0% busy after 4 s; measuring"; open 1,000 x 26 numbers 4.43 ms, first frame from the first transaction 2.87 ms, passed. Q8 re-runs (3, 4 s each): open 4.05, 4.49, 4.33 ms; all exit 0 |
 
-The after audit is the main agent's, once the batches are done.
+The Q8 re-runs are this task's, on one quiet machine minutes after the
+"before" runs below; the rest is from the audit of 72684c81
+(`.vibes/steadier-speed-checks/audit.log`, 05:42 to 06:30), which failed
+only `text area speed`, at `text-app-speed`.
+
+## Q8: `text-app-speed`'s first frame after SetText
+
+From `.vibes/steadier-speed-checks/diagnosis-3/report.md` (the diagnosis:
+no code regression; the Docker VM's memory is too fragmented for
+transparent huge pages, so each timed first frame faults fresh pages in).
+
+- One run of the program: 990,835 minor faults, 0 major. `thp_fault_alloc`
+  rose by 13 and `thp_fault_fallback` by 1,886.
+- `/proc/buddyinfo`, Normal zone: no free order-9 or order-10 block, with
+  4.8 GB free; THP `always`, defrag `madvise`. `glibc.malloc.hugetlb=1`
+  gave 104 ms.
+- The first touch of 1 GiB of fresh memory takes 980 ms, a second touch 79
+  ms: about 3.4 us per 4 KiB fault.
+- With `GLIBC_TUNABLES=glibc.malloc.mmap_max=0:glibc.malloc.trim_threshold=68719476736`
+  (diagnosis commit 8d732b85 on spike/steadier-settext), prose reads 61.9 to
+  62.7 ms and short lines 61.3 to 61.5 ms, a spread under 1 ms, against
+  102 to 106 ms without; at 243a8d97's `src/` the same two cases read 62.0
+  and 61.2 ms with the pages kept, 102.9 and 102.6 ms without. So about 42
+  ms of the figure is page faulting; text-area-speed is not affected.
+
+Before and after the Makefile change (R23), on the same machine minutes
+apart, `make -s _text-app-speed` through `scripts/instance step make`:
+
+| Run | Prose first frame after SetText | Short lines |
+| --- | --- | --- |
+| Before, run 1 | 99.73 ms | 99.62 ms |
+| Before, run 2 | 98.94 ms | 98.73 ms |
+| After, run 1 | 60.12 ms | 59.48 ms |
+| After, run 2 | 60.70 ms | 60.10 ms |
+| After, run 3 | 61.19 ms | 61.07 ms |

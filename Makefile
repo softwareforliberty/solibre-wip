@@ -3979,6 +3979,11 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # _text-app-speed`) and a figure over its limit fails the run. Nothing here
     # is in the gate.
     SPEED_OBJ     := $(OBJ)/speed
+    # Every speed program runs with malloc keeping the pages it frees, so a
+    # warm-up faults them in and the timed runs measure the code, not the
+    # VM's first-touch faults (steadier-speed-checks R23).
+    SPEED_MALLOC  := glibc.malloc.mmap_max=0:glibc.malloc.trim_threshold=68719476736
+    SPEED_ENV     := GLIBC_TUNABLES=$(SPEED_MALLOC)
     # The worker's core, the shared units and the generated codecs, which both
     # programs of this section are made of.
     SPEED_COMMON_SOURCES = $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.cc \
@@ -4067,12 +4072,12 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # and retry (steadier-speed-checks R4).
     .PHONY: _text-area-speed
     _text-area-speed: $(call stamped,speed-text-area-speed).key
-	$(SPEED_OBJ)/text-area-speed
+	$(SPEED_ENV) $(SPEED_OBJ)/text-area-speed
 
     # The toolkit and the worker together (Q5).
     .PHONY: _text-app-speed
     _text-app-speed: $(call stamped,speed-text-app-speed).key
-	$(SPEED_OBJ)/text-app-speed
+	$(SPEED_ENV) $(SPEED_OBJ)/text-app-speed
 
     # A run of the joined program on small texts, to show it works.
     .PHONY: _text-app-speed-quick
@@ -4094,7 +4099,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     .PHONY: _sheet-speed
     _sheet-speed: $(call stamped,speed-sheet-speed).key
-	$(SPEED_OBJ)/sheet-speed
+	$(SPEED_ENV) $(SPEED_OBJ)/sheet-speed
 
     # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
     # Built unmodified against our libudev, libevdev and mtdev, by the Meson

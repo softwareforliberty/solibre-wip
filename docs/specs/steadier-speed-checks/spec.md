@@ -136,6 +136,15 @@ limit**.
   every repeated figure and `IsText` timing uses it. A native test the commit gate runs gives
   it a workload slow on its first run only, and expects the figure to be
   the fast value; the test fails when the warm-up is removed.
+- **R23:** The three timed programs run with malloc keeping the pages it
+  frees: the Makefile's goals `_text-area-speed`, `_text-app-speed` and
+  `_sheet-speed` each set `GLIBC_TUNABLES` to
+  `glibc.malloc.mmap_max=0:glibc.malloc.trim_threshold=68719476736`, from
+  one shared variable. The warm-up (R5) is there so the timed runs measure
+  the code; without this, glibc returns each large block to the kernel on
+  free, and every timed run faults fresh pages in, a cost that measures the
+  Docker VM's memory (fragmented, so no transparent huge pages) and not the
+  code. The user's decision (Q8, below); the proof is in measurements.md.
 
 ### Headroom
 
@@ -486,7 +495,17 @@ a figure fails and 2 when a measurement went wrong, as today.
 
 ## Open questions
 
-None.
+None open. One decided:
+
+- **Q8 (decided by the user, 2026-12-31): how `text-app-speed`'s first frame
+  after SetText stops reading 100 to 117 ms.** The cause is page faults on
+  memory glibc gave back, in a Docker VM too fragmented for huge pages
+  (measurements.md, Q8), not a code regression. Chosen: (a) set malloc's
+  tunables in all three speed goals, so every program measures the same way
+  (R23). Not chosen: (b) keep the faults in the figure and print the change
+  in `thp_fault_fallback` beside each run, so a slow figure carries its
+  cause; (c) restart or compact the Docker VM before the timed checks, which
+  is outside the project.
 
 ## Change log
 
@@ -505,3 +524,4 @@ None.
 | 2026-12-31 | R19, R21 | The worker holds at most 16 settle pings, sent or kept; a settle past that is covered by the newest one, whose pong sends one `settled` for each settle it covers. This replaces "a 17th is dropped and never answered". | architecture-reviewer 1 (a dropped settle left the core's answer numbers one behind for good) and security-reviewer 1 (the held pings grew with the app's silence), rebuild-1; the user's coordinator accepted both. |
 | 2026-12-31 | R19 | A held old-core ping carries the new core's covered settles: a restart sets each held ping's covered count to 0, and a pong sends `settled` for the settles then covered, none for a count of 0. | bug-reviewer 1 and spec-reviewer 1 (rebuild-2): a new settle covered by an old-core ping was answered by no `settled`, so the core's counts drifted. |
 | 2026-12-31 | R19 | A settle ping held when the core restarts is answered by its pong in order, but sends no `settled`. | bug-reviewer 1 (rebuild-1): a `settled` for the old core's settle reached a new core with none outstanding, a protocol error that killed the worker. |
+| 2026-12-31 | R23 | New: the three timed programs run with malloc keeping its freed pages (`GLIBC_TUNABLES`, one Makefile variable). Q8 recorded as the user's decision. | User 2026-12-31 (Q8, option a); diagnosis-3: the first frame after SetText read 100 to 117 ms because of first-touch page faults, 62 ms with the pages kept. |
