@@ -961,6 +961,8 @@ void Worker::Present(const CommitResult &result) {
                         output_->Now(), Styled());
     SendHovered(shown_.at(changed.id).scene);
     SendFieldFocus(shown_.at(changed.id).scene);
+    // A press the commit cancelled waits for no further input.
+    SendBoxPointers(shown_.at(changed.id).scene);
   }
   AskScenes(result);
   for (const auto &[id, title] : result.retitled) {

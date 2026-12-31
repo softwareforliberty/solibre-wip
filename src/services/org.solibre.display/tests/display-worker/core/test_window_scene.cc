@@ -741,6 +741,61 @@ void TestABoxsPressesAndKeysChangeNothingUntilTheAppDoes() {
   Expect(Resolved(rig, 3).box.x != knob.box.x);
 }
 
+// The pointer area 4 of `AddSliderAndArea`, with its `pointer-buttons`,
+// disabled or hidden as given.
+void SetArea(Rig &rig, std::uint8_t buttons, bool enabled, bool hidden) {
+  auto area = Placed<app::SetBox>(4, 10, 40, 40, 20);
+  area.pointer_buttons = buttons;
+  area.item.enabled = enabled;
+  area.hidden = hidden;
+  Expect(rig.Trees().Apply(area).has_value());
+}
+
+// Whether a commit after `change` to a pressed area cancels the press once,
+// and the button still down gives nothing more.
+template <typename Change>
+bool CommitCancels(const Change &change) {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  AddSliderAndArea(rig);
+  Pointer(rig, Kind::kPress, 30, 45);
+  (void)rig.Scene().TakeBoxPointers();
+  change(rig);
+  rig.Commit();
+  const auto sent = rig.Scene().TakeBoxPointers();
+  (void)rig.Frame();
+  Pointer(rig, Kind::kMotion, 35, 45);
+  Pointer(rig, Kind::kRelease, 35, 45);
+  return sent.size() == 1 && sent.front().node == 4 &&
+         sent.front().kind ==
+             solibre::display::protocol::app::BoxPointerKind::kCancel &&
+         rig.Scene().TakeBoxPointers().empty();
+}
+
+// Covers: canvas-slider R9, R18: a commit that disables, hides or removes the
+// pressed box, or a box around it, or leaves it no button, cancels the press.
+void TestACommitThatTakesThePressedBoxAwayCancelsThePress() {
+  Expect(CommitCancels([](Rig &rig) { SetArea(rig, 7, false, false); }));
+  Expect(CommitCancels([](Rig &rig) { SetArea(rig, 7, true, true); }));
+  Expect(CommitCancels([](Rig &rig) { SetArea(rig, 0, true, false); }));
+  Expect(CommitCancels([](Rig &rig) { rig.Remove(4); }));
+  Expect(CommitCancels([](Rig &rig) {
+    auto root = Placed<app::SetBox>(0, 0, 0, 100, 80);
+    root.item.enabled = false;
+    Expect(rig.Trees().Apply(root).has_value());
+  }));
+}
+
+// Covers: canvas-slider R9: a box removed and added again under the same id in
+// one commit ends the old press, and the new node hears none of it.
+void TestABoxMadeAgainUnderItsIdEndsTheOldPress() {
+  Expect(CommitCancels([](Rig &rig) {
+    rig.Remove(4);
+    rig.Ensure(4, app::NodeKind::kBox);
+    SetArea(rig, 7, true, false);
+  }));
+}
+
 // ----- Scrolling (R38 to R41).
 
 using ScrollSourceKind = solibre::display::protocol::worker::ScrollSource;
@@ -2901,6 +2956,8 @@ void TestATextAreasScrollBarDragsItsText() {
 
 int main() {
   TestABoxsPressesAndKeysChangeNothingUntilTheAppDoes();
+  TestACommitThatTakesThePressedBoxAwayCancelsThePress();
+  TestABoxMadeAgainUnderItsIdEndsTheOldPress();
   TestAFingerScrollsATextArea();
   TestATextAreasScrollBarDragsItsText();
   TestAFocusedFieldInABoxDisabledLaterLosesTheFocusAndTellsTheApp();

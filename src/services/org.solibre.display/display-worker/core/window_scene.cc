@@ -61,6 +61,18 @@ NodeState StateOf(const Tree &tree, NodeId id) {
                                                         : NodeState::kDisabled;
 }
 
+// The buttons the box at `id` takes of a press begun before the commit: none
+// for a node the commit removed, though another may have its id now.
+std::uint8_t ButtonsHeldOn(const Tree &tree, const ChangedWindow &changed,
+                           NodeId id) {
+  const Node *node = tree.Find(id);
+  if (node == nullptr || changed.removed.contains(id)) {
+    return 0;
+  }
+  const auto *box = std::get_if<BoxProps>(&node->props);
+  return box == nullptr ? 0 : box->pointer_buttons;
+}
+
 // The earlier of two deadlines, either of which may be none.
 std::optional<std::int64_t> Earlier(std::optional<std::int64_t> one,
                                     std::optional<std::int64_t> other) {
@@ -1062,7 +1074,9 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
                            std::int64_t now, const Styling &styling) {
   tree_ = &tree;
   stale_ = true;
-  Apply(interaction_.Retain([&tree](NodeId id) { return StateOf(tree, id); }),
+  Apply(interaction_.Retain(
+            [&tree](NodeId id) { return StateOf(tree, id); },
+            [&](NodeId id) { return ButtonsHeldOn(tree, changed, id); }),
         now);
   NoteEvent(now, false);
   std::erase_if(field_states_, [&tree](const auto &entry) {

@@ -842,10 +842,9 @@ void TestAPressOnAFieldSendsTheFocusAndTheTextPointer() {
   Expect(rig.output.Count("app text-pointer 1 7 press") == 1);
 }
 
-// Covers: canvas-slider R2, R5, R6, R7: a press, a drag and a release on a
-// box that takes the button reach the app.
-void TestAPressOnABoxAndItsDragAndReleaseReachTheApp() {
-  Rig rig;
+// A window with box 6 from (40, 10) of 30 by 20, which takes the left button,
+// with the left button pressed on it at (45, 12).
+void PressABox(Rig &rig) {
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(6, app::NodeKind::kBox));
   auto box = Placed<app::SetBox>(6, 40, 10, 30, 20);
@@ -856,6 +855,13 @@ void TestAPressOnABoxAndItsDragAndReleaseReachTheApp() {
   FocusAndForget(rig);
   CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
               45, 12, 4000);
+}
+
+// Covers: canvas-slider R2, R5, R6, R7: a press, a drag and a release on a
+// box that takes the button reach the app.
+void TestAPressOnABoxAndItsDragAndReleaseReachTheApp() {
+  Rig rig;
+  PressABox(rig);
   CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
               worker::Button::kNone, 100, 12, 5000);
   CorePointer(rig.worker, 1, worker::PointerKind::kRelease,
@@ -867,6 +873,17 @@ void TestAPressOnABoxAndItsDragAndReleaseReachTheApp() {
                           "5") == 1);
   Expect(rig.output.Count("app box-pointer 1 6 release left -2560,-1280" +
                           size + "6") == 1);
+}
+
+// Covers: canvas-slider R9: the commit that removes a pressed box sends its
+// `cancel` itself, with no further input.
+void TestACommitThatRemovesAPressedBoxSendsItsCancelAtOnce() {
+  Rig rig;
+  PressABox(rig);
+  Apply(rig.worker, app::NodeRemove{.window = 1, .node = 6});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app box-pointer 1 6 cancel left 1280,512 of "
+                          "7680x5120 at 4") == 1);
 }
 
 // Covers: toolkit-demo R37: the worker takes a `scroll` of a window it shows
@@ -3907,6 +3924,7 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
 
 int main() {
   TestAPressOnABoxAndItsDragAndReleaseReachTheApp();
+  TestACommitThatRemovesAPressedBoxSendsItsCancelAtOnce();
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpTallerThanTheScreenIsAsHighAsItsRoom();

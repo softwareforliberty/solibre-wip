@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 #include "drawing/geometry.h"
 #include "frame.h"
@@ -45,12 +46,6 @@ std::optional<app::BoxButton> ButtonOf(worker::Button button) {
   return std::nullopt;
 }
 
-// Whether the box's `pointer-buttons` holds the button: left 1, right 2,
-// middle 4, in the buttons' order.
-bool TakesButton(const ResolvedNode &box, app::BoxButton button) {
-  return (box.pointer_buttons & (1U << static_cast<unsigned>(button))) != 0;
-}
-
 // The message of `event` over `box`, for the press `message` is of. The
 // event and the box are both measured from the window's content box,
 // whatever the scale, and the box counts its scrolling.
@@ -72,7 +67,8 @@ app::BoxPointer At(app::BoxPointer message, const ResolvedNode &box,
 std::optional<app::BoxPointer> BoxPress::Press(const ResolvedNode &box,
                                                const worker::Pointer &event) {
   const std::optional<app::BoxButton> button = ButtonOf(event.button);
-  if (held_ || !box.enabled || !button || !TakesButton(box, *button)) {
+  if (held_ || !box.enabled || !button ||
+      !Takes(box.pointer_buttons, *button)) {
     return std::nullopt;
   }
   held_ = At({.window = window_, .button = *button}, box,
@@ -98,6 +94,19 @@ std::optional<app::BoxPointer> BoxPress::Release(const ResolvedNode &box,
       At(*held_, box, app::BoxPointerKind::kRelease, event);
   held_.reset();
   return released;
+}
+
+std::optional<app::BoxPointer> BoxPress::End() {
+  std::optional<app::BoxPointer> cancel = std::exchange(held_, std::nullopt);
+  if (cancel) {
+    cancel->kind = app::BoxPointerKind::kCancel;
+  }
+  return cancel;
+}
+
+// Left 1, right 2 and middle 4 are in the buttons' order.
+bool BoxPress::Takes(std::uint8_t buttons, app::BoxButton button) {
+  return (buttons & (1U << static_cast<unsigned>(button))) != 0;
 }
 
 std::optional<NodeId> BoxPress::Node() const {

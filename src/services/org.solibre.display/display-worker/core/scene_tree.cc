@@ -429,6 +429,7 @@ void SceneTrees::DropPending() {
     pending_.emplace(id, Pending{.window = window,
                                  .fresh = false,
                                  .touched = {},
+                                 .removed = {},
                                  .motion_sent = {},
                                  .counts = CountsOf(window.tree),
                                  .focus = {},
@@ -705,6 +706,7 @@ std::expected<void, std::string> SceneTrees::Create(
   pending_.emplace(message.window, Pending{.window = std::move(window),
                                            .fresh = true,
                                            .touched = {},
+                                           .removed = {},
                                            .motion_sent = {},
                                            .counts = counts,
                                            .focus = {},
@@ -959,6 +961,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   scene::WindowCounts &counts = (*pending)->counts;
   for (const NodeId id : tree.Subtree(message.node)) {
     (*pending)->touched.insert(id);
+    (*pending)->removed.insert(id);
     counts.text_bytes -= TextBytesOf(*tree.Find(id));
     counts.motions -= MotionsOf(*tree.Find(id));
     counts.text_areas -= tree.Find(id)->kind == NodeKind::kTextArea ? 1 : 0;
@@ -2631,6 +2634,9 @@ void SceneTrees::CommitKept(WindowId id, Pending &pending,
   Tree &shown = committed.tree;
   std::vector<NodeChange> changes =
       ChangesOf(shown, pending.window.tree, pending.touched);
+  // A node added and removed since the last commit was never shown.
+  std::erase_if(pending.removed,
+                [&](NodeId node) { return shown.Find(node) == nullptr; });
   for (const NodeId node : pending.touched) {
     if (const Node *now = pending.window.tree.Find(node)) {
       shown.nodes_.insert_or_assign(node, *now);
@@ -2638,8 +2644,11 @@ void SceneTrees::CommitKept(WindowId id, Pending &pending,
       shown.nodes_.erase(node);
     }
   }
-  if (!changes.empty()) {
-    result.changed.push_back({.id = id, .nodes = std::move(changes)});
+  // A node removed and added again alike is no change, and still is news.
+  if (!changes.empty() || !pending.removed.empty()) {
+    result.changed.push_back({.id = id,
+                              .nodes = std::move(changes),
+                              .removed = std::move(pending.removed)});
   }
 }
 
@@ -2685,6 +2694,7 @@ CommitResult SceneTrees::Commit() {
     pending.scrolls.clear();
     pending.fresh = false;
     pending.touched.clear();
+    pending.removed.clear();
     pending.motion_sent.clear();
   }
   result.menus = pending_menus_ != menus_;
@@ -2743,6 +2753,7 @@ std::expected<void, std::string> SceneTrees::CreateBuilt(WindowId id,
   pending_.emplace(id, Pending{.window = std::move(window),
                                .fresh = false,
                                .touched = {},
+                               .removed = {},
                                .motion_sent = {},
                                .counts = {},
                                .focus = {},

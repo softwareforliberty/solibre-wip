@@ -141,6 +141,22 @@ void TestABoxThatIsDisabledOrDoesNotTakeTheButtonHearsNothing() {
   Expect(!press.Node().has_value());
 }
 
+// Covers: canvas-slider R9: a press ended without a release is cancelled once,
+// at the last place given.
+void TestAnEndedPressIsCancelledOnceAtTheLastPlace() {
+  BoxPress press(1);
+  Expect(!press.End().has_value());
+  (void)press.Press(Box(), Press(15 * kUnit, 22 * kUnit));
+  (void)press.Drag(Box(), Motion(0, 200 * kUnit));
+  const auto cancel = press.End();
+  Expect(cancel && cancel->kind == app::BoxPointerKind::kCancel);
+  Expect(cancel && cancel->x == -10 * kUnit && cancel->y == 180 * kUnit);
+  Expect(cancel && cancel->node == 4 && cancel->time == 7003);
+  Expect(!press.Node().has_value());
+  Expect(!press.End().has_value());
+  Expect(!press.Release(Box(), Release(0, 0)).has_value());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -152,5 +168,6 @@ int main() {
   TestAPlaceIsHeldWithinItsRangeOnEachAxis();
   TestWhileAPressHoldsOtherButtonsGiveNothing();
   TestABoxThatIsDisabledOrDoesNotTakeTheButtonHearsNothing();
+  TestAnEndedPressIsCancelledOnceAtTheLastPlace();
   return check_status();
 }

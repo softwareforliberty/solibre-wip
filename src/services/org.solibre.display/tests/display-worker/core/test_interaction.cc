@@ -1195,6 +1195,38 @@ Effects Release(Interaction &interaction, const ResolvedFrame &frame, int x,
                                frame);
 }
 
+// Covers: canvas-slider R9: a box disabled or left without the button held
+// gets one `cancel`, after which the button still down starts nothing and its
+// release sends nothing.
+void TestAPressThatLosesItsBoxIsCancelledOnce() {
+  using solibre::display::NodeState;
+  for (const auto &[state, buttons] :
+       {std::pair{NodeState::kDisabled, std::uint8_t{7}},
+        std::pair{NodeState::kGone, std::uint8_t{7}},
+        std::pair{NodeState::kEnabled, std::uint8_t{0}},
+        std::pair{NodeState::kEnabled, std::uint8_t{6}}}) {
+    Fixture fixture;
+    SetAreas(fixture);
+    const ResolvedFrame frame = fixture.Frame();
+    Interaction interaction(1);
+    (void)Press(interaction, frame, 62, 30);
+    const auto retain = [&] {
+      return interaction.Retain([&](std::uint32_t) { return state; },
+                                [&](std::uint32_t) { return buttons; });
+    };
+    const Effects ended = retain();
+    Expect(BoxesOf(ended) == Sent{{40, BoxKind::kCancel}});
+    Expect(ended.redraw && !interaction.States(40).pressed);
+    Expect(retain().box_pointers.empty());
+    Expect(Move(interaction, frame, 63, 30).box_pointers.empty());
+    Expect(Press(interaction, frame, 62, 30, worker::Button::kRight)
+               .box_pointers.empty());
+    Expect(Release(interaction, frame, 62, 30, worker::Button::kRight)
+               .box_pointers.empty());
+    Expect(Release(interaction, frame, 62, 30).box_pointers.empty());
+  }
+}
+
 // Covers: canvas-slider R11: a press in a scroll bar's band goes to the bar,
 // not to a box under it.
 void TestAPressInAScrollBarsBandIsNotABoxes() {
@@ -3140,6 +3172,7 @@ int main() {
   TestWhileABoxIsPressedOtherButtonsGiveNothing();
   TestAPressOnABoxWhileAnotherButtonIsHeldGivesNothing();
   TestAPressInAScrollBarsBandIsNotABoxes();
+  TestAPressThatLosesItsBoxIsCancelledOnce();
   TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne();
   TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore();
   TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd();

@@ -210,8 +210,11 @@ class Interaction {
   /// A commit changed the tree: the hover, press, focus and key presses of a
   /// node that is gone, and the press, focus and key presses of one that is
   /// disabled, are dropped; a field disabled that had the focus is told
-  /// (files-app R44), and nothing else is sent (R21, R23, R25).
-  Effects Retain(const std::function<NodeState(NodeId)> &state);
+  /// (files-app R44). A box press whose box is gone or disabled, or takes its
+  /// button no more by `buttons`, ends in `cancel`.
+  /// Nothing else is sent (R21, R23, R25).
+  Effects Retain(const std::function<NodeState(NodeId)> &state,
+                 const std::function<std::uint8_t(NodeId)> &buttons = {});
 
   /// The scroll and list nodes under the pointer as last shown, innermost
   /// first, which a scroll event or a press in them is for (R38, R39). None
@@ -271,6 +274,11 @@ class Interaction {
   /// What a press on that box brings about.
   Effects PressBox(const ResolvedNode &box,
                    const protocol::worker::Pointer &event);
+  /// Ends the box press when its box is no longer enabled, or `buttons` says
+  /// it takes the held button no more.
+  void EndLostBoxPress(const std::function<NodeState(NodeId)> &state,
+                       const std::function<std::uint8_t(NodeId)> &buttons,
+                       Effects &effects);
   /// The box whose press holds, as `frame` shows it.
   [[nodiscard]] const ResolvedNode *PressedBox(
       const ResolvedFrame &frame) const;

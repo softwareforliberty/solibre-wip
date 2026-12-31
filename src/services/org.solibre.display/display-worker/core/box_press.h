@@ -33,8 +33,21 @@ class BoxPress {
   [[nodiscard]] std::optional<protocol::app::BoxPointer> Release(
       const ResolvedNode &box, const protocol::worker::Pointer &event);
 
+  /// Ends the press without a release (R9): the `cancel` at the last place
+  /// given, none while no press holds.
+  [[nodiscard]] std::optional<protocol::app::BoxPointer> End();
+
   /// The pressed box, none while no press holds.
   [[nodiscard]] std::optional<NodeId> Node() const;
+
+  /// The last message of the press that holds, none while none does.
+  [[nodiscard]] const std::optional<protocol::app::BoxPointer> &Held() const {
+    return held_;
+  }
+
+  /// Whether a box whose `pointer-buttons` is `buttons` takes the button.
+  [[nodiscard]] static bool Takes(std::uint8_t buttons,
+                                  protocol::app::BoxButton button);
 
  private:
   std::uint32_t window_;

@@ -517,6 +517,9 @@ struct NewWindow {
 struct ChangedWindow {
   WindowId id = 0;
   std::vector<NodeChange> nodes;
+  /// The nodes the commit removed, one added again under the same id
+  /// included, which `nodes` may not show.
+  std::set<NodeId> removed;
 };
 
 /// What a commit decided of a text area's `set-area-text`: the set, or why it
@@ -743,6 +746,8 @@ class SceneTrees {
     Window window;
     bool fresh = false;
     std::set<NodeId> touched;
+    /// The nodes removed since the last commit.
+    std::set<NodeId> removed;
     /// The (node, property) pairs the app sent an `animate` or a
     /// `stop-animation` for since the last commit.
     std::set<std::pair<NodeId, protocol::app::Property>> motion_sent;

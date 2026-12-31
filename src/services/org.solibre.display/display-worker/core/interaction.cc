@@ -1155,8 +1155,27 @@ bool ForgetIf(std::optional<NodeId> &node, const Test &test) {
 
 }  // namespace
 
-Effects Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
+// A press whose box can take it no more ends in `cancel`.
+void Interaction::EndLostBoxPress(
+    const std::function<NodeState(NodeId)> &state,
+    const std::function<std::uint8_t(NodeId)> &buttons, Effects &effects) {
+  const std::optional<protocol::app::BoxPointer> &held = box_.Held();
+  if (!held ||
+      (state(held->node) == NodeState::kEnabled &&
+       (!buttons || BoxPress::Takes(buttons(held->node), held->button)))) {
+    return;
+  }
+  if (const auto cancel = box_.End()) {
+    effects.box_pointers.push_back(*cancel);
+    effects.redraw = true;
+  }
+}
+
+Effects Interaction::Retain(
+    const std::function<NodeState(NodeId)> &state,
+    const std::function<std::uint8_t(NodeId)> &buttons) {
   Effects effects;
+  EndLostBoxPress(state, buttons, effects);
   const auto gone = [&](NodeId node) {
     return state(node) == NodeState::kGone;
   };
