@@ -148,6 +148,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0043 The grid owns its cell editor](adr/0043-the-grid-owns-its-cell-editor.md)
 - [0044 The smoke flow settles apps with a round trip before it stops one](adr/0044-the-smoke-flow-settles-apps-with-a-round-trip-before-it-stops-one.md)
 - [0045 The cell editor grows to its text](adr/0045-the-cell-editor-grows-to-its-text.md)
+- [0046 A large image is pieces in a two-way view](adr/0046-a-large-image-is-pieces-in-a-two-way-view.md)
 
 ## Specs
 
@@ -157,6 +158,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [app-framework](specs/app-framework/)
 - [audit-fixes](specs/audit-fixes/)
 - [blockdev-failed-path](specs/blockdev-failed-path/)
+- [canvas-slider](specs/canvas-slider/)
 - [config](specs/config/)
 - [config-service](specs/config-service/)
 - [console-shell](specs/console-shell/)

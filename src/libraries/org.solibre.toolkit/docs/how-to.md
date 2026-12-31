@@ -90,6 +90,90 @@ it, so the worker keeps a flip your app has not heard of yet. If your app was
 stopped while the user flipped a switch several times, the handler runs once,
 for the last state.
 
+## Add a slider
+
+A `Slider` picks a number from a range. Make it, give it a step if only some
+values count, and listen for what the user does:
+
+```cpp
+auto made = Slider::Make(0, 100, 40);
+if (!made) {
+  return;
+}
+auto &volume = column.Add(std::move(*made))->get();
+(void)volume.SetStep(5);
+volume.OnChanged([](double value) { SetVolume(value); });
+```
+
+Name it with a label linked to it (`SetFor`) or with `SetLabel`. The knob
+moves only once your app has the event and has sent the new value, so while
+the app is busy the slider waits, as typing does; the input is kept and
+applied in order. To keep a value your app decides, call `SetValue` in the
+handler: that value is the one drawn. For a vertical slider, pass
+`Orientation::kVertical` to `Make` and give it a height.
+
+## Draw or drag with a pointer area
+
+A `PointerArea` tells your app where it is pressed and dragged. Put what you
+show in it, and act on each event:
+
+```cpp
+auto &area = column.Add(std::make_unique<PointerArea>())->get();
+(void)area.SetContent(std::move(picture));
+area.OnPointer([&](const PointerEvent &event) {
+  switch (event.phase) {
+    case PointerPhase::kPress:
+      Begin(event.button, event.x, event.y);
+      break;
+    case PointerPhase::kDrag:
+      Move(event.x, event.y);
+      break;
+    case PointerPhase::kRelease:
+    case PointerPhase::kCancel:
+      End();
+      break;
+  }
+});
+```
+
+Every press is followed by one release or cancel. Places are in units from the
+area's top left, and a drag that leaves the area gives places outside it, so
+check them before you use them. The area draws nothing of its own: change
+what it holds to show the result.
+
+## Show and zoom a large image
+
+An `Image` holds at most 2,048 pixels a side, so show a larger picture as
+pieces, each an `Image`, placed edge to edge in a `Box` inside a two-way
+`ScrollView` that keeps its center:
+
+```cpp
+auto &view = column.Add(std::make_unique<ScrollView>())->get();
+(void)view.SetAxes(ScrollAxes::kBoth);
+(void)view.SetKeepsCenter(true);
+auto &board = view.SetContent(std::make_unique<Box>())->get();
+auto &piece = board.Add(std::make_unique<Image>(app))->get();
+(void)piece.SetPixels(pixels, 256, 256);
+```
+
+To zoom, resize and move each piece, and the box to the size of them all:
+
+```cpp
+const int side = 256 * times;
+(void)board.SetWidth(Length::Units(side * columns));
+(void)board.SetHeight(Length::Units(side * rows));
+(void)piece.SetPosition(column * side, row * side);
+(void)piece.SetWidth(Length::Units(side));
+(void)piece.SetHeight(Length::Units(side));
+```
+
+A zoom sends no pixels, and each source pixel is drawn as a sharp square.
+When the picture changes, call `SetPixels` on the pieces that changed only.
+The user scrolls the view while your app is busy; the app is not told where
+it is scrolled. To hear presses on the picture, put the box in a
+`PointerArea`, and the area in the view: a place divided by the zoom is the
+pixel pressed.
+
 ## Add a grid
 
 A `Grid` shows cells of text that the scene worker selects, scrolls and edits

@@ -27,6 +27,7 @@ and `missing role`. Only the first is reported.
 | Text and fonts | `text.title`, `text.secondary`, `text.body`, `text.title.disabled`, `text.secondary.disabled`, `text.body.disabled` (all three the token `ink-disabled`, the one shared disabled color for text; fills have `disabled`, `accent-disabled` and `line-disabled`), `font.title`, `font.body`, `font.window.title` |
 | Fields | `field.fill`, `field.border`, `field.border.focus`, `field.fill.disabled`, `field.caret`, `field.selection`, `field.placeholder`, `field.radius` |
 | Switches | `switch.track`, `switch.track.hover`, `switch.track.pressed`, `switch.track.on`, `switch.track.on.hover`, `switch.track.on.pressed`, `switch.track.disabled` (`line-disabled`), `switch.track.on.disabled` (`accent-disabled`), `switch.knob`, `switch.knob.disabled` |
+| Sliders | `slider.track` (`line`), `slider.track.disabled` (`line-disabled`), `slider.fill` (`accent`), `slider.fill.hover` (`accent-hover`), `slider.fill.pressed` (`accent-press`), `slider.fill.disabled` (`accent-disabled`), `slider.knob` (`on-accent`), `slider.knob.disabled` (`panel`), `slider.knob.border` (`ink-soft`), `slider.knob.border.hover` (`accent-hover`), `slider.knob.border.pressed` (`accent-press`), `slider.knob.border.disabled` (`ink-disabled`) |
 | Grids | `grid.fill`, `grid.fill.disabled`, `grid.line`, `grid.header.fill`, `grid.header.text`, `grid.header.selected`, `grid.selection`, `grid.selection.inactive` (the selected cell's outline while the grid has no focus) |
 | Buttons | `button.fill`, `button.fill.hover`, `button.fill.pressed`, `button.fill.disabled`, `button.text`, `button.text.disabled`, `button.radius`, `choice.border.disabled` (`ink-disabled`), `choice.fill.on.disabled` (now `ink-disabled`, was `disabled`) |
 | Windows | `window.background`, `window.title.fill`, `window.title.fill.inactive`, `window.title.fill.unresponsive`, `window.title.text`, `window.close.fill`, `window.close.fill.hover`, `window.border`, `window.unresponsive.overlay` |
@@ -201,6 +202,21 @@ outline goes around the grown box. A pending or commit text in a right-aligned
 cell follows the same fit rule. No message changes (grid-editor-follow-ups).
 Its colors are the `grid.*` roles.
 
+Version 13 of `app` and of `worker` add what pointer areas, sliders, two-way
+scroll views and large images need. From the worker, `box-pointer` gives a
+`press`, `drag`, `release` or `cancel` on a box that takes the button: the
+window and node, the button, the place from the box's top left and the box's
+size as shown (1/256 unit, the place held within 1,048,576 units either way),
+the modifiers and the time in milliseconds. It carries no serial and no value:
+the app decides. `set-box` gains `pointer-buttons` (1 left, 2 right, 4 middle;
+0 takes none), `keep-drags` (`newest` or `every`), `focusable` (the box is a
+control and a Tab stop) and `takes-ring` (it draws the ring of the control it
+is in). `set-scroll` gains `axes` (`vertical` or `both`) and `keep-center`.
+`set-surface`'s `pixels` is optional: absent keeps those the node holds, when
+they are the size the message names. The sizes, minimums, maximums, `x` and
+`y` of a node go to 32,768 units, and `grow` to 65,535. On the `worker`
+interface, `pointer` and `scroll` gain `modifiers`, the bits `key` uses.
+
 ## The theme right and the stored variant
 
 An app's manifest may say `rights="theme"`, a claim that the core honours only
@@ -234,13 +250,20 @@ window was made.
 | Text areas | 4 per window |
 | A text area's text | none but memory |
 | `open`s kept for a busy or hung app | 8 |
-| `key`, `text-pointer`, `text-focus` and `grid-pointer` kept for a busy or hung app | 1,024 |
+| A node's `x`, `y`, width, height, minimum and maximum | 0 to 32,768 units |
+| `key`, `text-pointer`, `text-focus`, `grid-pointer` and `box-pointer` kept for a busy or hung app | 1,024 |
+| `box-pointer` drags of boxes that keep `every` drag, kept for a busy or hung app | 1,024, counted apart |
 
 A busy or hung app's input is kept in the order it came, up to that many
 messages, and what comes later is dropped. A drag replaces the drag kept last
 of its node, when it is the last message kept, so a long drag is one message.
 The newest `text-viewport` of each node is kept besides, replacing the one
-kept before.
+kept before. A `box-pointer`'s drag on a box that keeps the `newest` is such a
+drag. On a box that keeps `every` drag, as a pointer area's does, a drag past
+the 1,024 of those replaces the newest kept of its press, or is dropped when
+none of its press is kept. The release or `cancel` of a press that was sent or
+kept is always kept, even past the 1,024; when a press was dropped, so are its
+drags and release.
 
 For a desktop whose connection is full, the desktop's worker also keeps at most
 1,024 messages of the focused set (`focused-app`, `focused-menu`,
