@@ -1,9 +1,10 @@
-// Covers: canvas-slider R1, R2, R5, R11
+// Covers: canvas-slider R1, R2, R5, R11, R15, R19
 //
-// A pointer area over the loopback: the worker forwards what is done to it and
-// draws only what the app sends, and only the innermost box under a press
-// hears it. A step of the test runs before the app hears anything, which is
-// how the app's turn is held back.
+// A pointer area and a slider over the loopback: the worker forwards what is
+// done to them and draws only what the app sends. Only the innermost box under
+// a press hears it, and a slider's parts show its value. A step of the test
+// runs before the app hears anything, which is how the app's turn is held back.
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -12,15 +13,20 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../loopback_platform.h"
 #include "api/core_access.h"
 #include "core/layout.h"
 #include "drawing/geometry.h"
+#include "drawing/roles.h"
+#include "drawing/theme.h"
 #include "protocol/worker.h"
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/pointer_area.h"
+#include "solibre/toolkit/separator.h"
+#include "solibre/toolkit/slider.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/widget.h"
 
@@ -28,23 +34,32 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes)
 namespace {
 
+// jscpd:ignore-start (each file names the symbols it uses)
 namespace worker_if = solibre::display::protocol::worker;
+using solibre::display::ColourRole;
 using solibre::display::RectF;
+using solibre::display::Resolve;
 using solibre::display::SizeD;
+using solibre::display::Variant;
+using solibre::display::testing::Rgb;
 using solibre::testing::Expect;
+using solibre::toolkit::Align;
 using solibre::toolkit::Box;
 using solibre::toolkit::Button;
 using solibre::toolkit::Column;
 using solibre::toolkit::Length;
+using solibre::toolkit::Orientation;
 using solibre::toolkit::PointerArea;
 using solibre::toolkit::PointerEvent;
 using solibre::toolkit::PointerPhase;
+using solibre::toolkit::Slider;
 using solibre::toolkit::Widget;
 using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::testing::At;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::StageOptions;
+// jscpd:ignore-end
 
 constexpr std::uint32_t kWindow = 1;
 constexpr SizeD kWindowSize{.width = 400, .height = 400};
@@ -199,9 +214,144 @@ void TestADisabledAreaHearsNothingAndNeitherDoesTheOneAroundIt() {
   rig.RunWithNothingRejected();
 }
 
+// A slider of 0 to 100 in the column, at the size the app gives it.
+Slider &SliderIn(const Rig &rig, double value,
+                 Orientation orientation = Orientation::kHorizontal) {
+  Expect(rig.root->SetAlign(Align::kStart).has_value());
+  auto made = Slider::Make(0, 100, value, orientation);
+  Expect(made.has_value());
+  auto added = rig.root->Add(std::move(*made));
+  Expect(added.has_value());
+  return added->get();
+}
+
+// The boxes of a slider's parts in the worker's layout.
+struct SliderBoxes {
+  RectF slider;
+  RectF filled;
+  RectF knob;
+};
+
+SliderBoxes BoxesOf(Rig &rig, const Slider &slider, bool vertical = false) {
+  const auto layout = rig.Worker().Laid(
+      rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
+  const auto &lines = CoreAccess::StateOf(slider).Children();
+  Expect(lines.size() == 2);
+  const auto &bars = lines.at(0)->Children();
+  const auto &row = lines.at(1)->Children();
+  Expect(bars.size() == 2 && row.size() == 3);
+  return {.slider = BoxOf(layout, CoreAccess::StateOf(slider).Id()),
+          .filled = BoxOf(layout, bars.at(vertical ? 1 : 0)->Id()),
+          .knob = BoxOf(layout, row.at(1)->Id())};
+}
+
+// Whether two places are within a unit, which the shares round by.
+bool Near(double one, double other) { return std::abs(one - other) <= 1; }
+
+// Covers: canvas-slider R15, R19
+void TestTheFillEndsAtTheKnobsCenter() {
+  for (const double value : {0.0, 25.0, 50.0, 100.0}) {
+    Rig rig;
+    const Slider &slider = SliderIn(rig, value);
+
+    rig.Loop().Then([&] {
+      const SliderBoxes boxes = BoxesOf(rig, slider);
+      // An `auto` size is 160 along and 24 across.
+      Expect(boxes.slider.width == 160 && boxes.slider.height == 24);
+      const double center = boxes.knob.x + (boxes.knob.width / 2);
+      Expect(Near(center, boxes.slider.x + 8 + (value / 100 * 144)));
+      Expect(Near(boxes.filled.x + boxes.filled.width, center));
+    });
+
+    rig.RunWithNothingRejected();
+  }
+}
+
+// Covers: canvas-slider R15, R19
+void TestAVerticalSlidersFillEndsAtTheKnobsCenter() {
+  Rig rig;
+  const Slider &slider = SliderIn(rig, 25, Orientation::kVertical);
+
+  rig.Loop().Then([&] {
+    const SliderBoxes boxes = BoxesOf(rig, slider, true);
+    Expect(boxes.slider.width == 24 && boxes.slider.height == 160);
+    const double center = boxes.knob.y + (boxes.knob.height / 2);
+    Expect(Near(center, boxes.slider.y + 160 - 8 - (0.25 * 144)));
+    Expect(Near(boxes.filled.y, center));
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: canvas-slider R15
+void TestASliderShorterThanItsKnobCentersIt() {
+  Rig rig;
+  Slider &slider = SliderIn(rig, 100);
+  Expect(slider.SetWidth(Length::Units(10)).has_value());
+
+  rig.Loop().Then([&] {
+    const SliderBoxes boxes = BoxesOf(rig, slider);
+    Expect(boxes.slider.width == 10);
+    Expect(Near(boxes.knob.x + (boxes.knob.width / 2),
+                boxes.slider.x + (boxes.slider.width / 2)));
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// The frame's color at the middle of `box`, without its alpha.
+std::uint32_t ColorAt(Rig &rig, const RectF &box) {
+  return rig.Worker().Frame(kWindow).At(
+             static_cast<int>(box.x + (box.width / 2)),
+             static_cast<int>(box.y + (box.height / 2))) &
+         0xffffffU;
+}
+
+std::uint32_t ThemeColor(Rig &rig, ColourRole role) {
+  const auto color = Resolve(rig.Worker().ThemeOf(), Variant::kLight).At(role);
+  return Rgb(color.red, color.green, color.blue);
+}
+
+// Covers: canvas-slider R19
+void TestASliderDrawsItsColorsAndItsDisabledOnes() {
+  for (const bool enabled : {true, false}) {
+    Rig rig;
+    Slider &slider = SliderIn(rig, 50);
+    Expect(slider.SetEnabled(enabled).has_value());
+
+    rig.Loop().Then([&] {
+      while (rig.Worker().Settle()) {
+      }
+      const SliderBoxes boxes = BoxesOf(rig, slider);
+      // Clear of the knob, on each side of it.
+      RectF filled = boxes.filled;
+      filled.width = 8;
+      const RectF unfilled{.x = boxes.slider.x + boxes.slider.width - 16,
+                           .y = boxes.filled.y,
+                           .width = 8,
+                           .height = boxes.filled.height};
+      Expect(ColorAt(rig, filled) ==
+             ThemeColor(rig, enabled ? ColourRole::kSliderFill
+                                     : ColourRole::kSliderFillDisabled));
+      Expect(ColorAt(rig, unfilled) ==
+             ThemeColor(rig, enabled ? ColourRole::kSliderTrack
+                                     : ColourRole::kSliderTrackDisabled));
+      Expect(ColorAt(rig, boxes.knob) ==
+             ThemeColor(rig, enabled ? ColourRole::kSliderKnob
+                                     : ColourRole::kSliderKnobDisabled));
+    });
+
+    rig.RunWithNothingRejected();
+  }
+}
+
 }  // namespace
 
 int main() {
+  TestTheFillEndsAtTheKnobsCenter();
+  TestAVerticalSlidersFillEndsAtTheKnobsCenter();
+  TestASliderShorterThanItsKnobCentersIt();
+  TestASliderDrawsItsColorsAndItsDisabledOnes();
   TestAPressDragAndReleaseReachTheAppAndTheFrameWaitsForIt();
   TestAControlInsideTakesItsOwnPressesAndTheInnermostAreaHears();
   TestADisabledAreaHearsNothingAndNeitherDoesTheOneAroundIt();

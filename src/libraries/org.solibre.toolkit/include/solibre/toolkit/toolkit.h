@@ -36,6 +36,7 @@
 #include <solibre/toolkit/select.h>
 #include <solibre/toolkit/separator.h>
 #include <solibre/toolkit/sidebar_list.h>
+#include <solibre/toolkit/slider.h>
 #include <solibre/toolkit/split_view.h>
 #include <solibre/toolkit/stack_sidebar.h>
 #include <solibre/toolkit/status_bar.h>

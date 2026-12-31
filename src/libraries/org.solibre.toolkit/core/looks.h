@@ -86,6 +86,23 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties SeparatorLook(Axis axis);
 /// The line inside a separator, in the `separator` color.
 [[nodiscard]] Properties SeparatorLineLook(Axis axis);
+/// A slider's box (canvas-slider R17, R19): the role `slider`, which takes the
+/// left button and keeps only its newest drag, and is a control. It places its
+/// lines by position, one over the other.
+[[nodiscard]] Properties SliderLook();
+/// A line of a slider along `axis`, 160 units long and 24 across, which fills
+/// the slider's box: the track's, inset by half a knob at each end, or with
+/// `knob` the knob's, which centers what it holds.
+[[nodiscard]] Properties SliderLineLook(Axis axis, bool knob);
+/// A part of a slider's track along `axis`, 4 units thick with rounded ends,
+/// in the color `role`, as long as its grow factor's share.
+[[nodiscard]] Properties SliderBarLook(Axis axis, std::string_view role);
+/// The space either side of a slider's knob along `axis`, as long as its grow
+/// factor's share.
+[[nodiscard]] Properties SliderSpaceLook(Axis axis);
+/// A slider's knob: round, 16 units across, with a 1-unit border, which draws
+/// the slider's focus ring.
+[[nodiscard]] Properties SliderKnobLook();
 /// A split view's divider (toolkit-showcase R9): a 1-unit line the worker
 /// drags, stretched across its row.
 [[nodiscard]] Properties DividerLook();

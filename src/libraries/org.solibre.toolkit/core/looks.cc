@@ -64,7 +64,19 @@ constexpr std::string_view kSelectGap = "8";
 constexpr std::string_view kTileRadius = "12";
 constexpr std::string_view kTilePadding = "4";
 // The bits of the left (1), right (2) and middle (4) buttons.
+constexpr std::uint8_t kLeftButton = 1;
 constexpr std::uint8_t kEveryButton = 7;
+// A slider's sizes, in units (canvas-slider R19): its `auto` length and
+// thickness, its track's, and its knob's, with half the knob as the track's
+// inset at each end.
+constexpr std::int32_t kSliderLength = 160;
+constexpr std::int32_t kSliderThickness = 24;
+constexpr std::int32_t kSliderTrackThickness = 4;
+constexpr std::string_view kSliderTrackRadius = "2";
+constexpr std::int32_t kSliderKnobSize = 16;
+constexpr std::string_view kSliderKnobRadius = "8";
+constexpr std::string_view kSliderInset = "8";
+constexpr std::uint8_t kSliderKnobBorderWidth = 1;
 
 Properties WithRole(std::string_view role) {
   Properties properties;
@@ -294,6 +306,64 @@ Properties SeparatorLineLook(Axis axis) {
   properties.container.fill = "separator";
   properties.item.grow = 1;
   (axis == Axis::kRow ? properties.item.width : properties.item.height) = 0;
+  return properties;
+}
+
+Properties SliderLook() {
+  Properties properties = BoxLook(Axis::kNone);
+  properties.item.role = "slider";
+  properties.pointer_buttons = kLeftButton;
+  properties.focusable = true;
+  return properties;
+}
+
+Properties SliderLineLook(Axis axis, bool knob) {
+  Properties properties = BoxLook(axis);
+  const bool across = axis == Axis::kRow;
+  properties.item.width = across ? kSliderLength : kSliderThickness;
+  properties.item.height = across ? kSliderThickness : kSliderLength;
+  properties.item.grow = 1;
+  properties.item.align_self = app::AlignSelf::kStretch;
+  properties.align_items = app::Align::kCentre;
+  if (knob) {
+    // Which also centers a knob longer than its slider (R15).
+    properties.justify = app::Justify::kCentre;
+  } else {
+    std::string &start = across ? properties.container.padding_left
+                                : properties.container.padding_top;
+    std::string &end = across ? properties.container.padding_right
+                              : properties.container.padding_bottom;
+    start = kSliderInset;
+    end = kSliderInset;
+  }
+  return properties;
+}
+
+Properties SliderBarLook(Axis axis, std::string_view role) {
+  Properties properties = SliderSpaceLook(axis);
+  (axis == Axis::kRow ? properties.item.height : properties.item.width) =
+      kSliderTrackThickness;
+  properties.container.fill = std::string(role);
+  properties.container.radius = kSliderTrackRadius;
+  return properties;
+}
+
+Properties SliderSpaceLook(Axis axis) {
+  Properties properties = BoxLook(Axis::kNone);
+  (axis == Axis::kRow ? properties.item.width : properties.item.height) = 0;
+  return properties;
+}
+
+Properties SliderKnobLook() {
+  Properties properties = BoxLook(Axis::kNone);
+  properties.item.width = kSliderKnobSize;
+  properties.item.height = kSliderKnobSize;
+  properties.item.shrink = 0;
+  properties.container.fill = "slider.knob";
+  properties.container.border = "slider.knob.border";
+  properties.container.border_width = kSliderKnobBorderWidth;
+  properties.container.radius = kSliderKnobRadius;
+  properties.takes_ring = true;
   return properties;
 }
 
