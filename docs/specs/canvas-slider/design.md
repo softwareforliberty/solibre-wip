@@ -337,14 +337,22 @@ here.
   sleeps, nor waits by the wall clock. A test of a busy or hung app holds the
   app's turn back instead of waiting.
 - **R30:** reference cases beside the worker's.
-- **R35:** rows in `boot-smoke-test-qemu.sh` after `demo search`. A row waits
+- **R35:** rows in `boot-smoke-test-qemu.sh` just before `hung quit`, which
+  ends the demo, so that no later reference shows what they changed. A row waits
   only where what it does next needs a changed layout, and then for the box it
   needs to show on screen as its reference has it: the window record, rewritten
-  once a second, is too slow to wait on within R35's time. The press, the move
-  and the release of a drag follow each other with no wait between, and the
-  screen match after them is the check. Neither row stops the app. A step that
-  has to stop it settles it first, with `smoke::settle` or
-  `smoke::demo_signal STOP`.
+  once a second, is too slow to wait on within R35's time. A drag is its press
+  and then, with no wait, one command holding both the move to its end and the
+  release: the tablet merges an unread report into the next with the same
+  buttons, so a move sent alone could take the place of an unread press. A
+  screen match after them is the check. Each row ends with a screen match after
+  its last click, which waits for the row it closed. Neither row stops the app,
+  but `hung quit`, which follows them, does, so no click of theirs may still be
+  unread (steadier-speed-checks R13). The pointer area row checks its line and
+  caption before that click, not after: that match shows the release was read,
+  and the click's move, read with an unread release, would draw the line on to
+  the sidebar. A step that has to stop the app settles
+  it first, with `smoke::settle` or `smoke::demo_signal STOP`.
 - **Q1, Q2:** two programs in `<D>/tests/speed/`, of the test kind
   `display-speed`, never a gate unit test:
   - `slider_speed.cc`, on the loopback as `text_app_speed.cc` is, with the
@@ -432,3 +440,7 @@ as the worker's and toolkit's do today.
 | 2026-12-31 | Scene rules | `kMaxLengthUnits` is gone | rebuild-1 architecture-reviewer 5: only a test read it; the schema's bounds are the limit |
 | 2026-12-31 | Errors | Names the press on a reused node id, which the new box hears | rebuild-1 bug-reviewer 6: telling it apart needs a protocol change, left for later |
 | 2026-12-31 | Worker input | A new core channel ends every press, not the box press alone | rebuild-2 bug-reviewer 1 |
+| 2026-12-31 | Testing | The smoke rows run just before `hung quit`, not after `demo search` | `demo overlay` needs the search and page as they were; rebuild-4 spec-reviewer 2, project-docs-reviewer 3 |
+| 2026-12-31 | Testing | The smoke rows wait on the screen, not on the window record, and a drag waits for nothing between its parts | The rows took 13 to 14 s against R35's 5: the record is rewritten once a second |
+| 2026-12-31 | Testing | Each smoke row ends with a screen match after its last click, on the row it closed | `hung quit` stops the demo, so no click may be left unread (steadier-speed-checks R13); rebuild-5 project-docs-reviewer 1, spec-reviewer 1 |
+| 2026-12-31 | Testing | A drag sends the move to its end and the release in one command | The tablet could merge an unread press into the move to the end, so that no drag was seen; rebuild-6 bug-reviewer 1, 2 |

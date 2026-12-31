@@ -337,7 +337,9 @@ glossary's.
   optional (R26), and `pointer` row, and toolkit-demo's `scroll` message, which
   both gain modifiers (R6, R22); toolkit-demo's Thumb definition (R21) and its
   Control and Focusable definitions (R17), Scene nodes' `box` row (R5, R10, R17), Tree rules (R11,
-  R19, R26) and the Limits row on input kept by a worker (R3, R10).
+  R19, R26) and the Limits row on input kept by a worker (R3, R10);
+  steadier-speed-checks' Timed program definition (Q1, Q2); and toolkit-demo's
+  Reference cases and Smoke test and desktop's Smoke test (R35).
 - **R34:** A decision record, at the next free number (0046, as 0045 is taken),
   says how a large zoomed image is shown: image pieces the app composes in a
   two-way view, scaled by the renderer, with no canvas widget and the offset
@@ -497,3 +499,5 @@ None.
 | 2026-12-31 | R9 | A core restart also ends a press of a button by Space or Enter | rebuild-3 bug-reviewer 1: its release is lost too, so the button stayed pressed |
 | 2026-12-31 | R33 | Names scene-workers' R33, and says R9 changes toolkit-demo's R74 and R75 too | rebuild-3 project-docs-reviewer 1 |
 | 2026-12-31 | R28 | A gray `field.border` border, 1 unit wide, frames the demo's drawing area, outside the pointer area | The user asked for it: the white picture had no edge to show where to draw |
+| 2026-12-31 | Interfaces | `steadier-speed-checks` was merged first, so its version 12 and ids 54 and 55 are in master | The note said what would follow from either order; rebuild-4 spec-reviewer 3 |
+| 2026-12-31 | R33 | Names steadier-speed-checks' Timed program definition, and toolkit-demo's and desktop's smoke test statements | rebuild-4 project-docs-reviewer 1, 2 |

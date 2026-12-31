@@ -1110,6 +1110,9 @@ Now: system-settings R30: every reference showing the dock shows its fourth tile
 
 Now: spreadsheet R47: every reference showing the dock shows its fifth tile, Spreadsheet's second. Before boot 2's rows the smoke test also writes `sums.csv` in the user's downloads, and after `editor quit` boot 2 has Spreadsheet's rows `sheet open`, `sheet edit`, `sheet hung`, `sheet save` and `sheet quit`; `files-boxes.txt` names `row-sums` too. Boot 1 gains `settings start` after `keyboard hotplug` (a click on its tile, then a drag of its window to (840, 120)), and its `windows shown` lists `One`, `System Settings` and `Two`; boot 2 starts System Settings from its tile in `frame time at scale 2` and quits it by Super+Q, and gains `settings open`, `settings dark`, `settings hung`, `settings keyboard` and `settings kept` after `worker frame times`. Boot 1's tile clicks read `desktop-boxes.txt` at half its scale 2 pixels.
 
+Now: canvas-slider R35: boot 2 gains the rows `demo slider` and
+`demo pointer area` just before `hung quit`.
+
 Boot 1's startup file is `desktop`, `test-client "One"`,
 `test-client "Two"`; its rows pass as before, their references retaken,
 its `idle core` row holds for the desktop and its worker too, and it gains
@@ -1431,3 +1434,4 @@ None.
 | 2026-12-24 | About windows | A `Now: adoption R9` line: the About window's column is the toolkit's card layout, centered both ways, with the card's padding | adoption R9, build batch 1, entry 6. |
 | 2026-12-29 | Summary | A `Now: file-tracking` line: submenus, any number of items in batches, scrolling menus (the task row is in gui.md, not this spec) | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | Out of scope, R22, R26, R27, Menus, App interface, Limits | `Now: file-tracking R29, R36, R42, R43` lines: submenus one level deep, menu lists in batches with no 32-item limit, scrolling menus, three menu windows | file-tracking entry 33 |
+| 2026-12-31 | Smoke test | A `Now: canvas-slider R35` line: boot 2 gains `demo slider` and `demo pointer area` | canvas-slider R33, rebuild-4 project-docs-reviewer 2 |

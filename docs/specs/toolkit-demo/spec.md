@@ -1261,7 +1261,13 @@ sidebar at 900 × 640 and at the 800 × 540 that `demo resize` leaves, in
 for the sidebar; and the demo's new cases of toolkit-showcase's Reference
 cases are drawn by `test_demo_references`.
 
+Now: canvas-slider R35 (Reference cases): `demo-boxes.txt` also holds the
+Icons & images page's boxes, whose names start `icons-`.
+
 ### Smoke test
+
+Now: canvas-slider R35 (Smoke test): two rows run just before `hung quit`,
+`demo slider` and `demo pointer area`.
 
 Now: toolkit-showcase R44 (Smoke test): every demo row acts on its widget
 on the page that holds it, first clicking that page's row in the sidebar
@@ -1559,3 +1565,4 @@ None.
 | 2026-12-31 | R24 | A `Now: grid-editor-follow-ups R14, R18` line: the outline marks the grown cell editor | grid-editor-follow-ups R23 |
 | 2026-12-31 | Definitions, R24, R26, R38, R40, R41, R72 to R75, Scene nodes, Layout properties, Tree rules, Limits, Accessibility roles, Theme additions, Worker interface | `Now: canvas-slider` lines: sliders and pointer areas, two-way scroll views, sizes to 32,768 and modifiers on `scroll` | canvas-slider R33, entry 7.7 |
 | 2026-12-31 | R74, R75 | `Now: canvas-slider R9` lines: a core restart ends a thumb's drag and a held page | rebuild-3 project-docs-reviewer 1 |
+| 2026-12-31 | Reference cases, Smoke test | `Now: canvas-slider R35` lines: the `icons-` boxes and two more rows | canvas-slider R33, rebuild-4 project-docs-reviewer 2 |

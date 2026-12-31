@@ -53,6 +53,9 @@ limit**.
 - **Timed program:** one of the three native programs the timed checks run:
   `text-area-speed` and `text-app-speed` (check `text area speed`), and
   `sheet-speed` (check `sheet speed`).
+  Now: canvas-slider Q1, Q2: `slider-speed` (check `slider speed`) and
+  `image-pieces-speed` (check `image pieces speed`) are timed programs too,
+  under R1, R3, R5 to R10 and R23.
 - **Busy:** the share of the engine's CPU time, over every processor, that
   was not idle between two reads of the aggregate `cpu` line of
   `/proc/stat` 2 s apart, read inside the checkout instance: 100 × (1 −
@@ -525,3 +528,4 @@ None open. One decided:
 | 2026-12-31 | R19 | A held old-core ping carries the new core's covered settles: a restart sets each held ping's covered count to 0, and a pong sends `settled` for the settles then covered, none for a count of 0. | bug-reviewer 1 and spec-reviewer 1 (rebuild-2): a new settle covered by an old-core ping was answered by no `settled`, so the core's counts drifted. |
 | 2026-12-31 | R19 | A settle ping held when the core restarts is answered by its pong in order, but sends no `settled`. | bug-reviewer 1 (rebuild-1): a `settled` for the old core's settle reached a new core with none outstanding, a protocol error that killed the worker. |
 | 2026-12-31 | R23 | New: the three timed programs run with malloc keeping its freed pages (`GLIBC_TUNABLES`, one Makefile variable). Q8 recorded as the user's decision. | User 2026-12-31 (Q8, option a); diagnosis-3: the first frame after SetText read 100 to 117 ms because of first-touch page faults, 62 ms with the pages kept. |
+| 2026-12-31 | Definitions | A `Now: canvas-slider Q1, Q2` line: two more timed programs, `slider-speed` and `image-pieces-speed` | canvas-slider R33, rebuild-4 project-docs-reviewer 1 |

@@ -699,7 +699,8 @@ _Avoid:_ host (for the engine), VM
 
 **Timed check:**
 An audit check that runs a native program timing the code against its
-specs' targets: `text area speed` and `sheet speed`.
+specs' targets: `text area speed`, `sheet speed`, `slider speed` and
+`image pieces speed`.
 _Avoid:_ benchmark, perf test
 
 **Target:**
