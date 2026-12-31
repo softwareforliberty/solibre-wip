@@ -166,8 +166,11 @@ app::SetTextArea TextAreaOf(std::uint32_t window, const NodeState &node) {
   return set;
 }
 
-// A surface's pixels go out with its record; a surface with none sends nothing.
+// A surface's record goes out with its pixels, or without them where the
+// worker keeps the ones it holds, whose size is `held`; a surface with none
+// sends nothing.
 void PushSurface(std::uint32_t window, const NodeState &node,
+                 std::optional<scene::PixelSize> held,
                  std::vector<Outbound> &out) {
   const Properties &p = node.Props();
   if (!p.pixels) {
@@ -178,7 +181,13 @@ void PushSurface(std::uint32_t window, const NodeState &node,
   set.pixel_height = p.pixel_height;
   set.alpha = p.alpha;
   set.stride = p.pixel_width * scene::kBytesPerPixel;
-  set.pixels = {.fd = -1, .bytes = std::uint64_t{set.stride} * p.pixel_height};
+  set.pixels = {.fd = -1, .bytes = 0};
+  if (scene::KeepsPixels(held,
+                         {.width = p.pixel_width, .height = p.pixel_height})) {
+    out.push_back({.message = std::move(set), .pixels = nullptr});
+    return;
+  }
+  set.pixels.bytes = std::uint64_t{set.stride} * p.pixel_height;
   out.push_back({.message = std::move(set), .pixels = p.pixels});
 }
 
@@ -773,6 +782,20 @@ void WindowModel::MotionChanged(NodeState &node, std::size_t before,
   }
 }
 
+std::optional<scene::PixelSize> WindowModel::HeldPixelsOf(
+    const NodeState &node) {
+  if (!node.announced_ || node.sent_pixels_ != node.props_.pixels) {
+    return std::nullopt;
+  }
+  return node.sent_size_;
+}
+
+void WindowModel::NotePixelsSent(NodeState &node) {
+  const Properties &p = node.Props();
+  node.sent_pixels_ = p.pixels;
+  node.sent_size_ = {.width = p.pixel_width, .height = p.pixel_height};
+}
+
 std::uint32_t WindowModel::BeforeOf(const NodeState &node) {
   const NodeState *parent = node.Parent();
   if (parent->NodeKind() == scene::Kind::kList) {
@@ -909,7 +932,7 @@ void WindowModel::DescribeKind(const NodeState &node,
       out.push_back({.message = FieldOf(id_, node), .pixels = nullptr});
       break;
     case scene::Kind::kSurface:
-      PushSurface(id_, node, out);
+      PushSurface(id_, node, HeldPixelsOf(node), out);
       break;
     case scene::Kind::kRegion:
       out.push_back(
@@ -928,6 +951,7 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
         late_stops_.push_back(&node);
       }
       Describe(node, out);
+      NotePixelsSent(node);
     }
     if (node.field_text_out_) {
       out.push_back({.message = FieldTextOf(id_, node), .pixels = nullptr});
@@ -963,6 +987,7 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
 // The node's record and its motions as they stand, once it is announced.
 void WindowModel::EmitAll(NodeState &node, std::vector<Outbound> &out) {
   Describe(node, out);
+  NotePixelsSent(node);
   // The record sends a field's text whole.
   node.field_text_out_ = false;
   // The copy, sealed whole, already holds the edits of an area's text.

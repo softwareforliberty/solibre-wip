@@ -82,7 +82,8 @@ struct Outbound {
   /// The message.
   Message message;
   /// The pixels a `set-surface` carries, shared with the node that keeps them
-  /// for a replay; null for any other message.
+  /// for a replay; null for any other message, and for a `set-surface` that
+  /// leaves them out because the worker holds them.
   std::shared_ptr<const SealedPixels> pixels;
 };
 

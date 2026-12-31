@@ -19,6 +19,7 @@
 #include "protocol/app.h"
 #include "solibre/toolkit/app_icon.h"
 #include "solibre/toolkit/application.h"
+#include "solibre/toolkit/box.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/image.h"
 #include "solibre/toolkit/stock_icon.h"
@@ -32,7 +33,9 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Alpha;
 using solibre::toolkit::AppIcon;
+using solibre::toolkit::Box;
 using solibre::toolkit::Error;
+using solibre::toolkit::Length;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::toolkit::Image;
 using solibre::toolkit::StockIcon;
@@ -146,6 +149,37 @@ void TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay() {
   Expect(surfaces.at(0).pixel_width == 3 && surfaces.at(0).pixel_height == 2);
   Expect(surfaces.at(0).item.role == "image");
   Expect(harness.Platform().SentWithPixels() == 2);
+}
+
+// Covers: canvas-slider R26: resizing image pieces sends none of their pixels,
+// and changing one piece's sends no other's.
+void TestOnlyAChangedImagePiecesPixelsAreSentAgain() {
+  Harness harness;
+  harness.Platform().SealPixels(true);
+  Box &box = ContentOf<Box>(harness);
+  Image &first = box.Add(std::make_unique<Image>(harness.App())).value();
+  Image &second = box.Add(std::make_unique<Image>(harness.App())).value();
+  const std::array<std::uint32_t, 1> pixels{kStraightPixel};
+  Expect(first.SetPixels(pixels, 1, 1).has_value());
+  Expect(second.SetPixels(pixels, 1, 1).has_value());
+  harness.App().OnEnvironment(
+      [&](const solibre::toolkit::Environment &environment) {
+        if (environment.scale == 2.0) {
+          Expect(first.SetWidth(Length::Units(8)).has_value());
+          Expect(second.SetWidth(Length::Units(8)).has_value());
+        }
+        if (environment.scale == 3.0) {
+          Expect(second.SetPixels(pixels, 1, 1).has_value());
+        }
+      });
+
+  Expect(harness.Run({Messages(At(512)), Messages(At(768))}) == 1);
+
+  const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
+  Expect(surfaces.size() == 5);
+  Expect(surfaces.at(2).pixels.bytes == 0 && surfaces.at(3).pixels.bytes == 0);
+  Expect(surfaces.at(4).pixels.bytes == 4);
+  Expect(harness.Platform().SentWithPixels() == 3);
 }
 
 // Covers: toolkit-demo R51: an image whose pixels cannot be sealed, or whose
@@ -376,6 +410,7 @@ void TestAStockIconOfAnApplicationNotConnectedIsNotConnected() {
 
 int main() {
   TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay();
+  TestOnlyAChangedImagePiecesPixelsAreSentAgain();
   TestAnImageThatCannotBeSealedOrIsNotConnectedIsRefused();
   TestOpaquePixelsAreSentWithAlphaFalse();
   TestStraightPixelsAreSentPremultipliedWithAlphaTrue();

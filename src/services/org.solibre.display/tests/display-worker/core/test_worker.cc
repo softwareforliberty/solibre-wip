@@ -1649,16 +1649,21 @@ void TestARejectedSceneMessageIsTheAppsProblem() {
   Expect(problem.error() == "window 9 is not in use");
 }
 
+// Node 5's `set-surface` of 2 by 2 pixels at `x`, `x`, carrying `bytes` bytes.
+app::SetSurface TwoByTwo(int x, std::uint64_t bytes) {
+  auto surface = Placed<app::SetSurface>(5, x, x, 8, 8);
+  surface.pixels.bytes = bytes;
+  surface.pixel_width = 2;
+  surface.pixel_height = 2;
+  surface.stride = 8;
+  return surface;
+}
+
 void TestASurfacesPixelsComeThroughThePort() {
   Rig rig;
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(5, app::NodeKind::kSurface));
-  auto surface = Placed<app::SetSurface>(5, 0, 0, 8, 8);
-  surface.pixels.bytes = std::uint64_t{4} * 2 * 4;
-  surface.pixel_width = 2;
-  surface.pixel_height = 2;
-  surface.stride = 8;
-  Apply(rig.worker, std::move(surface));
+  Apply(rig.worker, TwoByTwo(0, 16));
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Count("core frame") == 2);
 }
@@ -1678,6 +1683,17 @@ void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
   const auto problem = rig.worker.OnApp(std::move(surface));
   Expect(!problem.has_value());
   Expect(problem.error() == "not sealed");
+}
+
+// Covers: canvas-slider R26: a surface sent without pixels has no memfd to
+// map.
+void TestASurfaceSentWithoutPixelsAsksThePortForNone() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kSurface));
+  Apply(rig.worker, TwoByTwo(0, 16));
+  rig.output.FailPixels("not sealed");
+  Expect(rig.worker.OnApp(TwoByTwo(4, 0)).has_value());
 }
 
 // A text area 5 in window 1, shown.
@@ -4029,6 +4045,7 @@ int main() {
   TestARejectedSceneMessageIsTheAppsProblem();
   TestASurfacesPixelsComeThroughThePort();
   TestASurfaceThePortCannotMapIsAProblemOfTheApp();
+  TestASurfaceSentWithoutPixelsAsksThePortForNone();
   TestASetAreaTextIsMappedAndAnsweredAtTheCommit();
   TestASetOfBytesThatAreNoTextIsAProblemOfTheApp();
   TestASetTheWorkerCannotMapIsAProblemOfTheApp();

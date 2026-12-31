@@ -618,7 +618,7 @@ class SceneTrees {
   /// protocol error, and changing nothing. Every rule is tested through
   /// `scene/rules.h`, and every string value is parsed once through
   /// `scene/values.h`. `pixels` are a `set-surface`'s, copied out of its
-  /// memfd.
+  /// memfd, and none for one that leaves them out, which keeps the node's.
   [[nodiscard]] std::expected<void, std::string> Apply(
       const protocol::app::FromApp &message, const SurfacePixels &pixels = {},
       const MappedText &text = {});

@@ -1897,6 +1897,9 @@ std::optional<std::string> SurfaceProblem(const protocol::app::SetSurface &m,
   if (auto problem = SurfaceShapeProblem(m)) {
     return problem;
   }
+  if (m.pixels.bytes == 0) {
+    return std::nullopt;  // left out: the node says whether it may be
+  }
   const std::uint32_t row = m.pixel_width * kBytesPerPixel;
   const std::uint64_t needed =
       (static_cast<std::uint64_t>(m.pixel_height - 1) * m.stride) + row;
@@ -1911,6 +1914,16 @@ std::optional<std::string> SurfaceProblem(const protocol::app::SetSurface &m,
   return std::nullopt;
 }
 
+// The size of the pixels a surface holds, when it holds any.
+std::optional<scene::PixelSize> HeldSize(const SurfaceProps *surface) {
+  if (surface == nullptr || surface->pixels == nullptr) {
+    return std::nullopt;
+  }
+  return scene::PixelSize{
+      .width = static_cast<std::uint32_t>(surface->pixel_width),
+      .height = static_cast<std::uint32_t>(surface->pixel_height)};
+}
+
 }  // namespace
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -1922,11 +1935,20 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
+  SurfacePixels shown = pixels;
+  if (m.pixels.bytes == 0) {
+    const auto *held = std::get_if<SurfaceProps>(&(*target)->props);
+    if (!scene::KeepsPixels(HeldSize(held), {.width = m.pixel_width,
+                                             .height = m.pixel_height})) {
+      return Problem("surface holds no pixels of this size to keep");
+    }
+    shown = held->pixels;
+  }
   if (auto set = SetItem(**target, m.item); !set) {
     return set;
   }
   (*target)->props =
-      SurfaceProps{.pixels = pixels,
+      SurfaceProps{.pixels = shown,
                    .pixel_width = static_cast<int>(m.pixel_width),
                    .pixel_height = static_cast<int>(m.pixel_height),
                    .alpha = m.alpha};

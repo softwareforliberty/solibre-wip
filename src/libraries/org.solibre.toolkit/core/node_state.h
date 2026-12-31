@@ -461,6 +461,10 @@ class NodeState {
   NodeState *parent_ = nullptr;
   // A text area's copy of its text; null for any other kind.
   std::unique_ptr<AreaCopy> area_;
+  // A surface's pixels and their size as the worker was last sent them, which
+  // stand while the node is announced; none for any other kind.
+  std::shared_ptr<const SealedPixels> sent_pixels_;
+  display::scene::PixelSize sent_size_;
   // Whether the worker last said the field has the focused control.
   bool focused_ = false;
   // Whether the worker knows of the node, and whether its record changed

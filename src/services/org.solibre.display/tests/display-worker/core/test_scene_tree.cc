@@ -1037,6 +1037,23 @@ void TestASurfaceNeedsItsNodeToBeOneOfItsKind() {
          "node 7 is of another kind");
 }
 
+// Covers: canvas-slider R26: a surface sent without pixels keeps the ones it
+// holds, and is refused when it has none of that size.
+void TestASurfaceSentWithoutPixelsKeepsThoseItHolds() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kSurface)));
+  Expect(Says(trees, Surface(5, 3, 2, 12, 0)) ==
+         "surface holds no pixels of this size to keep");
+  const SurfacePixels six = Pixels(6);
+  Expect(Takes(trees, Surface(5, 3, 2, 12, 24), six));
+  (void)trees.Commit();
+  Expect(Takes(trees, Surface(5, 3, 2, 12, 0)));
+  Expect(trees.Commit().changed.empty());
+  Expect(PropsOf<solibre::display::SurfaceProps>(trees, 1, 5).pixels == six);
+  Expect(Says(trees, Surface(5, 2, 3, 12, 0)) ==
+         "surface holds no pixels of this size to keep");
+}
+
 void TestARemovedNodeTakesItsSubtreeAndFreesTheIds() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0)));
@@ -3809,6 +3826,7 @@ int main() {
   TestASurfaceNeedsItsStrideItsBytesAndItsPixels();
   TestASurfaceOutsideOneByOneToTwoThousandAndFortyEightIsAProblem();
   TestASurfaceNeedsItsNodeToBeOneOfItsKind();
+  TestASurfaceSentWithoutPixelsKeepsThoseItHolds();
   TestARemovedNodeTakesItsSubtreeAndFreesTheIds();
   TestAnAddedNodeIsReportedAsStructure();
   TestAMovedOrResizedNodeIsReportedAsLayout();

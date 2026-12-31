@@ -903,7 +903,7 @@ std::expected<void, std::string> Worker::OnScene(app::FromApp message) {
     return trees_.Apply(message, {}, *text);
   }
   auto *surface = std::get_if<app::SetSurface>(&message);
-  if (surface == nullptr) {
+  if (surface == nullptr || surface->pixels.bytes == 0) {
     return trees_.Apply(message);
   }
   auto pixels = output_->MapPixels(std::move(surface->pixels),

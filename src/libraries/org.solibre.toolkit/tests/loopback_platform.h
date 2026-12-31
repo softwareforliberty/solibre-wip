@@ -504,14 +504,17 @@ class Loopback final : public detail::Platform,
   }
 
   // A surface goes to the worker, which maps its pixels, and to the mirror.
+  // One sent without pixels keeps those both hold.
   void SendSurface(const app::SetSurfaceOut &surface,
                    const display::SurfacePixels &kept) {
-    Expect(kept != nullptr);
-    if (kept == nullptr) {
-      return;
+    if (surface.pixels.bytes != 0) {
+      Expect(kept != nullptr);
+      if (kept == nullptr) {
+        return;
+      }
+      stage_->Output().UsePixels(kept);
     }
     Expect(mirror_.Apply(SurfaceFor(surface), kept).has_value());
-    stage_->Output().UsePixels(kept);
     const auto done = stage_->Core().OnApp(SurfaceFor(surface));
     if (!done) {
       rejected_.push_back(done.error());

@@ -119,6 +119,25 @@ void TestASurfaceCarriesItsSealedPixelsByDescriptor() {
   Expect(set != nullptr && set->pixels.fd.Valid());
 }
 
+// Covers: canvas-slider R26: a surface sent without its pixels goes with no
+// descriptor.
+void TestASurfaceWithoutPixelsCarriesNoDescriptor() {
+  const Ends ends = MakeEnds();
+  SocketTransport transport(ends.app_end.Get());
+  app::SetSurfaceOut surface;
+  surface.window = 1;
+  surface.node = 2;
+  surface.pixel_width = 4;
+  surface.pixel_height = 4;
+  surface.stride = 16;
+
+  Expect(transport.Send(Message{surface}, nullptr));
+
+  const auto message = NextFromApp(ends.worker_end.Get());
+  const auto *set = message ? std::get_if<app::SetSurface>(&*message) : nullptr;
+  Expect(set != nullptr && set->pixels.bytes == 0 && !set->pixels.fd.Valid());
+}
+
 void TestAnAreaTextCarriesItsSealedMemoryByDescriptor() {
   const Ends ends = MakeEnds();
   SocketTransport transport(ends.app_end.Get());
@@ -231,6 +250,7 @@ void TestAFullSocketMakesTheSenderWaitUntilTheWorkerReads() {
 int main() {
   TestAMessageArrivesAsOnePacketTheWorkerDecodes();
   TestASurfaceCarriesItsSealedPixelsByDescriptor();
+  TestASurfaceWithoutPixelsCarriesNoDescriptor();
   TestAnAreaTextCarriesItsSealedMemoryByDescriptor();
   TestAnEmptyAreaTextCarriesNoDescriptor();
   TestAMessageTheEncoderRefusesIsNotSent();

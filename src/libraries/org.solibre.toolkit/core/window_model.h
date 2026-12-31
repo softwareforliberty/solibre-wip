@@ -301,6 +301,11 @@ class WindowModel {
   // none of it.
   void EmitAreaCopy(NodeState &node, std::vector<Outbound> &out);
   [[nodiscard]] static std::uint32_t BeforeOf(const NodeState &node);
+  // The size of the pixels the worker holds for a surface, when they are
+  // still the ones in its record; and notes those its record was sent with.
+  [[nodiscard]] static std::optional<display::scene::PixelSize> HeldPixelsOf(
+      const NodeState &node);
+  static void NotePixelsSent(NodeState &node);
   void Describe(const NodeState &node, std::vector<Outbound> &out) const;
   void DescribeKind(const NodeState &node, std::vector<Outbound> &out) const;
   // Whether `node` is a box whose Tab stop the worker is not told of yet: it
