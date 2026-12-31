@@ -149,6 +149,18 @@ class Harness {
   return 0;
 }
 
+/// The nodes the app added under `parent`, in order.
+[[nodiscard]] inline std::vector<std::uint32_t> ChildrenOf(
+    Harness &harness, std::uint32_t parent) {
+  std::vector<std::uint32_t> children;
+  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
+    if (add.parent == parent) {
+      children.push_back(add.node);
+    }
+  }
+  return children;
+}
+
 /// A wait that gives a connection that ended, with `cause` as its failure.
 [[nodiscard]] inline detail::Received Failed(const std::string &cause) {
   detail::Received failed;

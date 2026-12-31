@@ -8,7 +8,6 @@
 #include <optional>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -25,6 +24,7 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::ProgressBar;
+using solibre::toolkit::testing::ChildrenOf;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
@@ -115,17 +115,6 @@ void TestClearingABarWithNoValueSendsNothing() {
   });
 
   Expect(harness.Platform().Count<app::Commit>() == 1);
-}
-
-// The nodes the app added under `parent`, in order.
-std::vector<std::uint32_t> ChildrenOf(Harness &harness, std::uint32_t parent) {
-  std::vector<std::uint32_t> children;
-  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
-    if (add.parent == parent) {
-      children.push_back(add.node);
-    }
-  }
-  return children;
 }
 
 // The nodes of a shown label's two texts, in the cell that is the root's last

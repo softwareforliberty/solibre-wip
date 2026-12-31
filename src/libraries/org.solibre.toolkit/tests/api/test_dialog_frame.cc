@@ -49,6 +49,7 @@ using solibre::toolkit::detail::DialogFrame;
 using solibre::toolkit::detail::DialogShape;
 using solibre::toolkit::detail::WayOut;
 // jscpd:ignore-start (each test names the symbols it uses)
+using solibre::toolkit::testing::ChildrenOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
@@ -146,17 +147,6 @@ bool ButtonEnabled(Harness &harness, const std::string &title) {
     }
   }
   return enabled;
-}
-
-// The nodes added under `parent`, in order.
-std::vector<std::uint32_t> ChildrenOf(Harness &harness, std::uint32_t parent) {
-  std::vector<std::uint32_t> children;
-  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
-    if (add.parent == parent) {
-      children.push_back(add.node);
-    }
-  }
-  return children;
 }
 
 // The node whose text is `text`, or 0.
