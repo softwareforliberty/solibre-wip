@@ -201,6 +201,11 @@ class AppSessions {
   /// app follows it.
   void OnFocused(const std::optional<WindowKey> &window);
 
+  /// The modifiers held, as the keys given to `OnKey` left them
+  /// (`Shortcuts::HeldModifiers`).
+  [[nodiscard]] std::uint8_t HeldModifiers() const {
+    return shortcuts_.HeldModifiers();
+  }
   /// R29: whether the key is taken, which goes no further; a taken press
   /// acts.
   [[nodiscard]] bool OnKey(const InputEvent &event, Millis now);

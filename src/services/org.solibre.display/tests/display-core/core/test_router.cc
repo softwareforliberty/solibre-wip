@@ -1,5 +1,5 @@
 // Covers: scene-workers R36, R38, R39, R40; toolkit-demo R37, R47, R50;
-// desktop R73; system-settings R10
+// desktop R73; system-settings R10; canvas-slider R6, R22
 //
 // Where each input event goes: to a worker, or to a move, with
 // the grab, the content box the pointer is in and the close button's hover.
@@ -56,11 +56,13 @@ struct Rig {
   WindowKey first{.app = 1, .id = 1};
   WindowKey second{.app = 1, .id = 2};
   solibre::display::PixelRect box;
+  // The modifiers held, as the core's shortcuts count them.
+  std::uint8_t modifiers = 0;
 
   Rig() { box = stack.Place(first, "one", 200, 100)->content; }
 
   std::vector<Routed> At(double x, double y, const InputEvent &event) {
-    return router.Route(event, PointF{.x = x, .y = y}, stack);
+    return router.Route(event, PointF{.x = x, .y = y}, stack, modifiers);
   }
   std::vector<Routed> Move(double x, double y) {
     return At(x, y, PointerMotion{.dx = 0, .dy = 0});
@@ -292,6 +294,34 @@ void TestEachPointerMessageCarriesTheTimeOfItsInputEvent() {
   Expect(Workers<worker::Pointer>(routed).at(0).kind ==
          worker::PointerKind::kLeave);
   Expect(Workers<worker::Pointer>(routed).at(0).time == 4000);
+}
+
+// Covers: canvas-slider R6, R22: every pointer message, an enter and a leave
+// included, and every scroll carries the modifiers held, and none when none
+// is.
+void TestEachPointerMessageAndScrollCarriesTheHeldModifiers() {
+  Rig rig;
+  const PointF inside = rig.In(1, 1);
+  Expect(
+      Workers<worker::Pointer>(rig.Move(inside.x, inside.y)).at(0).modifiers ==
+      0);
+  rig.modifiers = 5;
+  Expect(
+      Workers<worker::Pointer>(rig.Press(inside.x, inside.y)).at(0).modifiers ==
+      5);
+  Expect(Workers<worker::Scroll>(rig.At(inside.x, inside.y, Wheel(120)))
+             .at(0)
+             .modifiers == 5);
+  Expect(Workers<worker::Pointer>(rig.Release(inside.x, inside.y))
+             .at(0)
+             .modifiers == 5);
+  rig.modifiers = 2;
+  const auto left = Workers<worker::Pointer>(rig.Move(900, 700));
+  Expect(left.at(0).kind == worker::PointerKind::kLeave);
+  Expect(left.at(0).modifiers == 2);
+  const auto entered = Workers<worker::Pointer>(rig.Move(inside.x, inside.y));
+  Expect(entered.at(0).kind == worker::PointerKind::kEnter);
+  Expect(entered.at(0).modifiers == 2);
 }
 
 void TestAMiddlePressIsRoutedAndOtherButtonsAreIgnored() {
@@ -876,6 +906,7 @@ int main() {
   TestAPositionBetweenUnitsKeepsItsFractionInPoints();
   TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp();
   TestEachPointerMessageCarriesTheTimeOfItsInputEvent();
+  TestEachPointerMessageAndScrollCarriesTheHeldModifiers();
   TestAMiddlePressIsRoutedAndOtherButtonsAreIgnored();
   TestAPressOverNoWindowGivesTheCardEverythingUntilTheRelease();
   TestALeftPressOnTheTitleBarMovesTheWindowAndNoWorkerHearsIt();

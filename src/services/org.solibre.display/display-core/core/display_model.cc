@@ -1279,7 +1279,8 @@ void DisplayModel::OnInput(const InputEvent &event, Millis now) {
   // units.
   const PointF position{.x = device.x / screen_.scale,
                         .y = device.y / screen_.scale};
-  for (const Routed &routed : router_.Route(event, position, stack_)) {
+  for (const Routed &routed :
+       router_.Route(event, position, stack_, sessions_.HeldModifiers())) {
     OnRouted(routed);
   }
   TrackKeyRepeat(event, now);

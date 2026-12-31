@@ -1,4 +1,4 @@
-// Covers: desktop R29
+// Covers: desktop R29; canvas-slider R6, R22
 //
 // The desktop's shortcuts: exact modifiers, a taken press's repeats and
 // release, Ctrl and Alt never taken, and the key found from the press's level-1
@@ -293,6 +293,40 @@ void TestAPressWithNoLevelsFallsBackToItsKeysym() {
   Expect(shortcuts.OnKey(plain, focus).taken);
 }
 
+// Covers: canvas-slider R6, R22: the held modifiers are told by one bit each,
+// for either key of a pair, until both keys of it are up.
+void TestEachHeldModifierSetsItsBitForEitherKeyOfAPair() {
+  struct Pair {
+    std::uint32_t left;
+    std::uint32_t right;
+    std::uint8_t bit;
+  };
+  const ShortcutFocus focus = Focus(nullptr);
+  for (const Pair &pair : {Pair{.left = kSuper, .right = 0xffec, .bit = 1},
+                           Pair{.left = kShift, .right = 0xffe2, .bit = 2},
+                           Pair{.left = kAlt, .right = 0xffea, .bit = 4},
+                           Pair{.left = kCtrl, .right = 0xffe4, .bit = 8}}) {
+    Shortcuts shortcuts;
+    Expect(shortcuts.HeldModifiers() == 0);
+    Hold(shortcuts, pair.left, 1, focus);
+    Expect(shortcuts.HeldModifiers() == pair.bit);
+    Hold(shortcuts, pair.right, 2, focus);
+    (void)shortcuts.OnKey(KeyRelease{.keysym = pair.left, .keycode = 1}, focus);
+    Expect(shortcuts.HeldModifiers() == pair.bit);
+    (void)shortcuts.OnKey(KeyRelease{.keysym = pair.right, .keycode = 2},
+                          focus);
+    Expect(shortcuts.HeldModifiers() == 0);
+  }
+}
+
+void TestModifiersHeldTogetherSetAllTheirBits() {
+  const ShortcutFocus focus = Focus(nullptr);
+  Shortcuts shortcuts;
+  Hold(shortcuts, kShift, kShiftCode, focus);
+  Hold(shortcuts, kCtrl, kCtrlCode, focus);
+  Expect(shortcuts.HeldModifiers() == 10);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -312,5 +346,7 @@ int main() {
   TestAKeyWhoseLevelsAreNoShortcutKeyIsNeverTaken();
   TestTheShortcutKeysAreLettersDigitsAndTheComma();
   TestAPressWithNoLevelsFallsBackToItsKeysym();
+  TestEachHeldModifierSetsItsBitForEitherKeyOfAPair();
+  TestModifiersHeldTogetherSetAllTheirBits();
   return check_status();
 }

@@ -76,6 +76,19 @@ std::optional<char> ShortcutKeyOf(std::uint32_t keysym) {
   return std::nullopt;
 }
 
+std::uint8_t Shortcuts::HeldModifiers() const {
+  using Bit = std::pair<Modifier, unsigned>;
+  static constexpr std::array<Bit, 4> kBits{{{Modifier::kSuper, 1U},
+                                             {Modifier::kShift, 2U},
+                                             {Modifier::kAlt, 4U},
+                                             {Modifier::kCtrl, 8U}}};
+  unsigned held = 0;
+  for (const auto &[modifier, bit] : kBits) {
+    held |= Held(modifier) ? bit : 0U;
+  }
+  return static_cast<std::uint8_t>(held);
+}
+
 bool Shortcuts::Held(Modifier modifier) const {
   return std::ranges::any_of(held_, [modifier](const auto &entry) {
     return entry.second == modifier;

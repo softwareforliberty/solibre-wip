@@ -52,7 +52,7 @@ std::int32_t Points(double units) {
 }
 
 // The pointer's place in points (1/256 logical unit) from the window's content
-// box. Its time is stamped by `Route`.
+// box. Its time and modifiers are stamped by `Route`.
 worker::Pointer PointerAt(const Window &window, worker::PointerKind kind,
                           worker::Button button, const PointF &position) {
   return {.window = window.key.id,
@@ -147,12 +147,17 @@ bool TakesPressWithMenu(const Window *over,
 }
 
 // Gives each pointer message the time of the input event that made it
-// (desktop R73).
-void StampTime(std::vector<Routed> &out, std::uint64_t time) {
+// (desktop R73), and it and each scroll the modifiers held (canvas-slider R6,
+// R22).
+void Stamp(std::vector<Routed> &out, std::uint64_t time,
+           std::uint8_t modifiers) {
   for (Routed &item : out) {
     if (auto *to = std::get_if<ToWorker>(&item)) {
       if (auto *pointer = std::get_if<worker::Pointer>(&to->message)) {
         pointer->time = time;
+        pointer->modifiers = modifiers;
+      } else if (auto *scroll = std::get_if<worker::Scroll>(&to->message)) {
+        scroll->modifiers = modifiers;
       }
     }
   }
@@ -162,7 +167,8 @@ void StampTime(std::vector<Routed> &out, std::uint64_t time) {
 
 std::vector<Routed> InputRouter::Route(const InputEvent &event,
                                        const PointF &position,
-                                       WindowStack &stack) {
+                                       WindowStack &stack,
+                                       std::uint8_t modifiers) {
   std::vector<Routed> out;
   if (const auto *press = std::get_if<KeyPress>(&event)) {
     // With no focused window a key goes to no worker (system-settings R10).
@@ -190,7 +196,7 @@ std::vector<Routed> InputRouter::Route(const InputEvent &event,
   } else {
     OnMotion(position, stack, out);
   }
-  StampTime(out, InputTime(event));
+  Stamp(out, InputTime(event), modifiers);
   return out;
 }
 

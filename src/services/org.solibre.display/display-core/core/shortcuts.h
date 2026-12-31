@@ -1,7 +1,9 @@
 // The desktop's key shortcuts (desktop R29): the core tracks which modifiers
 // are held from the presses and releases it reads, and takes the presses of
 // Super+Q, Super+W, Super+, and the focused app's items before any window
-// would get them, with their repeats and releases. Ctrl is never taken.
+// would get them, with their repeats and releases. Ctrl is never taken. It
+// also tells the modifiers held, which each pointer and scroll message carries
+// to a worker (canvas-slider R6, R22).
 // Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SHORTCUTS_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SHORTCUTS_H_
@@ -54,6 +56,11 @@ class Shortcuts {
   /// Gives a key event to the shortcuts; any other event is not taken.
   [[nodiscard]] ShortcutResult OnKey(const InputEvent &event,
                                      const ShortcutFocus &focus);
+
+  /// The modifiers held now, as the worker's protocol sends them (canvas-slider
+  /// R6, R22): 1 Super, 2 Shift, 4 Alt, 8 Ctrl. Either key of a pair sets its
+  /// bit.
+  [[nodiscard]] std::uint8_t HeldModifiers() const;
 
  private:
   enum class Modifier : std::uint8_t { kSuper, kShift, kCtrl, kAlt };

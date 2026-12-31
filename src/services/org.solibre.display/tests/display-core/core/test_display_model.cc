@@ -3,6 +3,7 @@
 // R27, R28, R33, R39, R42, Startup file
 // Covers: scene-workers R17, R18, R19, R28, R34, R35, R37, R39, R40, R41,
 // R42, R44, R45, R46, R47
+// Covers: canvas-slider R6, R22
 //
 // The model over a fake output, mapper and shaper: the 16-app limit, the
 // worker started for each app, each message a worker sends, the buffers and
@@ -1834,6 +1835,36 @@ void TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer() {
   Expect(sent.dy == -120);
   Expect(sent.source == worker::ScrollSource::kWheel);
   Expect(rig.model.Windows().Focused() == (WindowKey{.app = 2, .id = 1}));
+}
+
+// Covers: canvas-slider R6, R22: a window hears the modifiers already held
+// when a press gives it focus, and those held while it has none.
+void TestAWindowWithoutFocusHearsTheHeldModifiers() {
+  Rig rig;
+  const auto [first, second] = rig.ConnectTwoWithWindows();
+  // Shift goes down while the second window has the focus.
+  rig.model.OnInput(KeyPress{.text = "",
+                             .keysym = 0xffe1,
+                             .keycode = 42,
+                             .repeats = false,
+                             .level1 = 0xffe1,
+                             .level2 = 0xffe1},
+                    10);
+  rig.MoveTo(45, 77, 11);
+  rig.model.OnInput(
+      Scroll{
+          .source = ScrollSource::kWheel, .dx = 0, .dy = -120, .stop = false},
+      12);
+  const auto moved = rig.output.To<worker::Pointer>(first);
+  Expect(!moved.empty() && moved.back().modifiers == 2);
+  const auto scrolls = rig.output.To<worker::Scroll>(first);
+  Expect(scrolls.size() == 1 && scrolls.at(0).modifiers == 2);
+  rig.PressLeft(13);
+  CHECK(rig.model.Windows().Focused() == (WindowKey{.app = 1, .id = 1}));
+  const auto pressed = rig.output.To<worker::Pointer>(first);
+  Expect(!pressed.empty() &&
+         pressed.back().kind == worker::PointerKind::kPress &&
+         pressed.back().modifiers == 2);
 }
 
 void TestAScrollOverNoWindowGoesToNoWorker() {
@@ -3985,6 +4016,7 @@ int main() {
   TestAKeyWithNoWindowFocusedGoesToNoWorker();
   TestAPressOverNoWindowFocusesNoneAndTheCursorIsTheArrow();
   TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer();
+  TestAWindowWithoutFocusHearsTheHeldModifiers();
   TestAScrollOverNoWindowGoesToNoWorker();
   TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape();
   TestACursorForAWindowThatIsNotOpenIsAProtocolError();

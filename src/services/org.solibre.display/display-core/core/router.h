@@ -7,6 +7,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_ROUTER_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_ROUTER_H_
 
+#include <cstdint>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -62,10 +63,12 @@ class InputRouter {
  public:
   /// Routes the event, with the pointer at `position` once the event is
   /// applied, over `stack`, which a press raises and focuses on and a drag
-  /// moves in.
+  /// moves in. Each pointer and scroll message carries `modifiers`, those held
+  /// (canvas-slider R6, R22), which decide nothing here.
   [[nodiscard]] std::vector<Routed> Route(const InputEvent &event,
                                           const PointF &position,
-                                          WindowStack &stack);
+                                          WindowStack &stack,
+                                          std::uint8_t modifiers);
 
   /// The shape of the cursor over `hit` (R50): the arrow, but the I-beam over
   /// a window's content whose worker asked for `text`.
