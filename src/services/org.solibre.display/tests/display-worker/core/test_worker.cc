@@ -843,18 +843,56 @@ void TestAPressOnAFieldSendsTheFocusAndTheTextPointer() {
 }
 
 // A window with box 6 from (40, 10) of 30 by 20, which takes the left button,
-// with the left button pressed on it at (45, 12).
-void PressABox(Rig &rig) {
+// with the left button pressed on it at (45, 12), when the app's connection
+// takes `app_room` more messages, or any number for -1.
+void PressABox(Rig &rig, int app_room = -1,
+               app::KeepDrags keep_drags = app::KeepDrags::kNewest) {
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(6, app::NodeKind::kBox));
   auto box = Placed<app::SetBox>(6, 40, 10, 30, 20);
   box.pointer_buttons = 1;
+  box.keep_drags = keep_drags;
   Apply(rig.worker, box);
   Apply(rig.worker, app::Commit{});
   LetTheBuffersGo(rig);
   FocusAndForget(rig);
+  rig.output.SetAppRoom(app_room);
   CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
               45, 12, 4000);
+}
+
+// The app's connection takes everything again, and the worker writes to it.
+void DrainTheApp(Rig &rig) {
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+}
+
+// Covers: canvas-slider R10: each drag of a box that keeps `every` drag
+// reaches a busy app, and of one that keeps the `newest`, the last alone.
+void TestABoxsKeepDragsSaysWhichDragsABusyAppGets() {
+  for (const auto &[keep_drags, drags] :
+       {std::pair{app::KeepDrags::kNewest, std::size_t{1}},
+        std::pair{app::KeepDrags::kEvery, std::size_t{2}}}) {
+    Rig rig;
+    PressABox(rig, 0, keep_drags);
+    CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+                worker::Button::kNone, 46, 12, 5000);
+    CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+                worker::Button::kNone, 47, 12, 6000);
+    DrainTheApp(rig);
+    Expect(rig.output.Count("app box-pointer 1 6 drag") == drags);
+  }
+}
+
+// Covers: canvas-slider R10: what is kept for a window that has closed is
+// dropped.
+void TestAClosedWindowsKeptBoxEventsAreDropped() {
+  Rig rig;
+  PressABox(rig, 0);
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::Commit{});
+  DrainTheApp(rig);
+  Expect(rig.output.Count("app box-pointer") == 0);
 }
 
 // Covers: canvas-slider R2, R5, R6, R7: a press, a drag and a release on a
@@ -3384,6 +3422,16 @@ void ReshowOnANewChannel(Rig &rig, std::uint32_t scale, bool refuse) {
   Handshake(rig.worker, false, scale);
 }
 
+// Covers: canvas-slider R10: what is kept for a window the encoder refuses when
+// it is shown again on a new channel is dropped.
+void TestARefusedWindowsKeptBoxEventsAreDropped() {
+  Rig rig;
+  PressABox(rig, 0);
+  ReshowOnANewChannel(rig, 256, true);
+  DrainTheApp(rig);
+  Expect(rig.output.Count("app box-pointer") == 0);
+}
+
 // Pop-up 5 was never shown to the core, the app was answered none, and the
 // worker is still running.
 void ExpectPopUpFiveForgotten(const Rig &rig) {
@@ -3925,6 +3973,9 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
 int main() {
   TestAPressOnABoxAndItsDragAndReleaseReachTheApp();
   TestACommitThatRemovesAPressedBoxSendsItsCancelAtOnce();
+  TestABoxsKeepDragsSaysWhichDragsABusyAppGets();
+  TestAClosedWindowsKeptBoxEventsAreDropped();
+  TestARefusedWindowsKeptBoxEventsAreDropped();
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpTallerThanTheScreenIsAsHighAsItsRoom();

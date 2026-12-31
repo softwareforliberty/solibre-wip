@@ -273,7 +273,9 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
 }
 
 // The one door to the app.
-void Worker::ToApp(const app::FromWorker &message) { outbox_.Send(message); }
+void Worker::ToApp(const app::FromWorker &message, app::KeepDrags drags) {
+  outbox_.Send(message, drags);
+}
 
 // Desktop R42: the screen's size and the scale, in the app's units, once the
 // core has said the screen's size.
@@ -568,9 +570,20 @@ void Worker::SendTextPointers(WindowScene &scene) {
 void Worker::SendBoxPointers(WindowScene &scene) {
   for (const app::BoxPointer &pointer : scene.TakeBoxPointers()) {
     if (!app_gone_) {
-      ToApp(pointer);
+      ToApp(pointer, KeepDragsOf(pointer));
     }
   }
+}
+
+// The `keep-drags` of the box `pointer` is of, which the message doesn't
+// carry: the newest for a box that is gone.
+app::KeepDrags Worker::KeepDragsOf(const app::BoxPointer &pointer) const {
+  const Window *window = trees_.Committed(pointer.window);
+  const Node *node =
+      window == nullptr ? nullptr : window->tree.Find(pointer.node);
+  const auto *box =
+      node == nullptr ? nullptr : std::get_if<BoxProps>(&node->props);
+  return box == nullptr ? app::KeepDrags::kNewest : box->keep_drags;
 }
 
 void Worker::SendBoxSizes(WindowScene &scene) {
@@ -1211,6 +1224,7 @@ void Worker::Remove(WindowId id) {
       ClosePopUp(0);
     }
   }
+  outbox_.DropWindow(id);
   const auto found = shown_.find(id);
   if (found == shown_.end()) {
     return;
@@ -1403,6 +1417,7 @@ void Worker::SetVariant(Variant variant) {
 void Worker::ForgetRefused(WindowId id) {
   shown_.erase(id);
   trees_.Discard(id);
+  outbox_.DropWindow(id);
   if (pop_up_ == id) {
     pop_up_.reset();
     ToApp(app::PopUpAnswer{.pop_up = id, .item = 0});

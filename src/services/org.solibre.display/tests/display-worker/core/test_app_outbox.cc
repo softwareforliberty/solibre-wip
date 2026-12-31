@@ -176,6 +176,105 @@ void TestABoxsDragsInARowAreKeptAsTheNewest() {
               BoxLine("drag", 3), BoxLine("release", 4)}));
 }
 
+// Sends drags of a box that keeps `every` drag, at x `first` to `last`.
+void SendEveryDrags(FullConnection &full, std::int32_t first,
+                    std::int32_t last) {
+  for (std::int32_t x = first; x <= last; ++x) {
+    full.outbox.Send(OnBox(app::BoxPointerKind::kDrag, x),
+                     app::KeepDrags::kEvery);
+  }
+}
+
+// What the app gets of a press, `drags` drags and a release, all kept.
+Log KeptStroke(std::int32_t drags) {
+  FullConnection full;
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+  SendEveryDrags(full, 1, drags);
+  full.outbox.Send(OnBox(app::BoxPointerKind::kRelease, -1));
+  full.GiveRoomAndWrite();
+  return full.output.Log();
+}
+
+// Covers: canvas-slider R10: up to 1,024 of a box's `every` drags are kept in
+// order, and a further one replaces the newest kept of its press.
+void TestABoxsEveryDragIsKeptUpTo1024() {
+  for (const std::int32_t drags : {1023, 1024, 1025}) {
+    const Log log = KeptStroke(drags);
+    const std::size_t kept = drags < 1024 ? 1023 : 1024;
+    Expect(log.size() == kept + 2);
+    if (log.size() != kept + 2) {
+      continue;
+    }
+    Expect(log.at(1) == BoxLine("drag", 1));
+    Expect(log.at(kept - 1) ==
+           BoxLine("drag", static_cast<std::int32_t>(kept) - 1));
+    Expect(log.at(kept) == BoxLine("drag", drags));
+    Expect(log.back() == BoxLine("release", -1));
+  }
+}
+
+// Covers: canvas-slider R10: kept `every` drags are counted apart, so they
+// never cost a key or a release its place.
+void TestKeptEveryDragsCostNoKeyOrReleaseItsPlace() {
+  FullConnection full;
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+  SendEveryDrags(full, 1, 1030);
+  SendKeys(full, 1023);
+  full.outbox.Send(OnBox(app::BoxPointerKind::kRelease));
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log().size() == 1 + 1024 + 1023 + 1);
+}
+
+// Covers: canvas-slider R10: the drag that replaces the newest kept stays
+// after what came between the two.
+void TestAReplacingEveryDragStaysInOrder() {
+  FullConnection full;
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+  SendEveryDrags(full, 1, 1024);
+  SendKeys(full, 1);
+  SendEveryDrags(full, 2000, 2000);
+  full.GiveRoomAndWrite();
+  const Log log = full.output.Log();
+  Expect(log.size() == 1026 && log.at(1024) == "app key 1 b down" &&
+         log.back() == BoxLine("drag", 2000));
+}
+
+// Covers: canvas-slider R10: with 1,024 drags kept, a drag of a press that has
+// none kept is dropped, and replaces no other press's.
+void TestAnEveryDragWithNoneOfItsPressKeptIsDropped() {
+  FullConnection full;
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+  SendEveryDrags(full, 1, 1024);
+  full.outbox.Send(OnBox(app::BoxPointerKind::kRelease, -1));
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress, -2));
+  SendEveryDrags(full, 2000, 2000);
+  full.outbox.Send(OnBox(app::BoxPointerKind::kRelease, -3));
+  full.GiveRoomAndWrite();
+  const Log log = full.output.Log();
+  Expect(log.size() == 1028 && log.at(1024) == BoxLine("drag", 1024) &&
+         log.at(1026) == BoxLine("press", -2) &&
+         log.back() == BoxLine("release", -3));
+}
+
+// Covers: canvas-slider R10: what is kept for a window that has closed is
+// dropped, and what is kept for another stays.
+void TestDropWindowDropsThatWindowsBoxEventsAlone() {
+  FullConnection full;
+  full.outbox.Send(OnBox(app::BoxPointerKind::kPress));
+  SendEveryDrags(full, 1, 2);
+  app::BoxPointer other = OnBox(app::BoxPointerKind::kPress, 7);
+  other.window = 2;
+  full.outbox.Send(other);
+  SendKeys(full, 1);
+
+  full.outbox.DropWindow(1);
+  full.GiveRoomAndWrite();
+
+  Expect(full.output.Log() ==
+         (Log{"app box-pointer 2 5 press left 7,0 of 0x0 at 0",
+              "app key 1 b down"}));
+}
+
 void TestMessagesTheConnectionTakesGoAtOnceInOrder() {
   FakeWorkerOutput output;
   AppOutbox outbox(output);
@@ -877,6 +976,11 @@ int main() {
   TestTheEndOfASentPressIsKeptPast1024Inputs();
   TestADroppedPressDropsWhatFollowsUntilTheNextPress();
   TestABoxsDragsInARowAreKeptAsTheNewest();
+  TestABoxsEveryDragIsKeptUpTo1024();
+  TestKeptEveryDragsCostNoKeyOrReleaseItsPlace();
+  TestAReplacingEveryDragStaysInOrder();
+  TestAnEveryDragWithNoneOfItsPressKeptIsDropped();
+  TestDropWindowDropsThatWindowsBoxEventsAlone();
   TestTheNewestAnswerOfAnAreaIsKeptApartFromARefusal();
   TestADragAndAViewportReplaceTheOnesKeptForTheirNode();
   TestADragAfterAKeyIsNotCoalescedWithTheDragBeforeIt();

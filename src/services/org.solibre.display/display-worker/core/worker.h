@@ -204,6 +204,8 @@ class Worker {
   void SendTextPointers(WindowScene &scene);
   /// Tells the app the presses on boxes that report them.
   void SendBoxPointers(WindowScene &scene);
+  [[nodiscard]] protocol::app::KeepDrags KeepDragsOf(
+      const protocol::app::BoxPointer &pointer) const;
   /// Gives each window the focus request and the scrolls of a commit
   /// (files-app R37, R38).
   void AskScenes(const CommitResult &result);
@@ -234,7 +236,9 @@ class Worker {
   void OnRelease(BufferId buffer);
   void OnFocus(const protocol::worker::Focus &focus);
   void OnClose(const protocol::worker::Close &close);
-  void ToApp(const protocol::app::FromWorker &message);
+  void ToApp(
+      const protocol::app::FromWorker &message,
+      protocol::app::KeepDrags drags = protocol::app::KeepDrags::kNewest);
   void Reshow(bool rescale);
   bool ReshowWindow(WindowId id, Shown &shown, bool rescale);
   void ForgetRefused(WindowId id);

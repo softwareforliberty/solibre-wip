@@ -10,7 +10,9 @@
 // `text-pointer`, `text-focus`, `grid-pointer` and `box-pointer` in order (at
 // most 1,024, a drag replacing the drag kept last of its node; the release or
 // `cancel` of a box press past them, and nothing of a press that was
-// dropped), the newest `cells-set` or
+// dropped), up to 1,024 `box-pointer` drags of boxes that keep `every` drag,
+// counted apart, a further one replacing the newest of its press, the newest
+// `cells-set` or
 // `cells-refused` of each grid, and for the desktop the newest `found-app` and
 // `app-state` of each app, the newest focused set and one `dismiss`; all others
 // are dropped. One due `ping` is kept apart and goes first. A settle ping
@@ -49,12 +51,17 @@ class AppOutbox {
   /// `area-refused` (each replacing the same kind kept for the same area), a
   /// `text-viewport` (replacing the one of its node), a `key`, `text-pointer`,
   /// `text-focus`, `grid-pointer` or `box-pointer` (in order, up to 1,024, a
-  /// box press's release or `cancel` past them), a desktop
+  /// box press's release or `cancel` past them; a `box-pointer` drag given
+  /// with `every` in a 1,024 of its own), a desktop
   /// message (a `found-app` or `app-state` replacing the one for the same app,
   /// a `focused-app` dropping the focused set kept before it, one `dismiss`),
   /// or a `quit`, `reopen`, `settings`, `picked` or `open` (as `KeptMessages`
   /// keeps them), and dropped otherwise.
-  void Send(const protocol::app::FromWorker &message);
+  void Send(const protocol::app::FromWorker &message,
+            protocol::app::KeepDrags drags = protocol::app::KeepDrags::kNewest);
+
+  /// Drops what is kept of the boxes of `window`, which has closed.
+  void DropWindow(std::uint32_t window);
 
   /// Sends a `ping` after the messages sent or kept so far. The serial when
   /// the connection took it at once; a ping it couldn't take is kept, to be
@@ -101,7 +108,8 @@ class AppOutbox {
   /// One place of the queue: a message kept as it is, or the next of the
   /// `KeptMessages`.
   struct Entry {
-    enum class Kind : std::uint8_t { kMessage, kKept, kSettlePing };
+    /// `kEveryDrag` is a message too: a drag counted apart.
+    enum class Kind : std::uint8_t { kMessage, kKept, kSettlePing, kEveryDrag };
     Kind kind = Kind::kMessage;
     std::optional<protocol::app::FromWorker> message;
     /// The serial of a settle ping.
@@ -113,7 +121,12 @@ class AppOutbox {
   [[nodiscard]] static bool Same(const protocol::app::FromWorker &kept,
                                  const protocol::app::FromWorker &message);
   [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
-  void Keep(const protocol::app::FromWorker &message);
+  void Keep(const protocol::app::FromWorker &message,
+            protocol::app::KeepDrags drags);
+  /// Keeps `message`, a drag of a box of `window` that keeps `every` one; with
+  /// 1,024 kept, it replaces the newest of its press, or is dropped.
+  void KeepEveryDrag(const protocol::app::FromWorker &message,
+                     std::uint32_t window);
   /// Keeps a message of a focused set, which `focused-app` starts anew; past
   /// 1,024 kept messages the set is dropped whole, and so is the rest of it.
   void KeepFocused(const protocol::app::FromWorker &message);
@@ -126,6 +139,9 @@ class AppOutbox {
   /// Keeps input to a field, area, grid or box after those kept, up to 1,024
   /// of it, and the end of a box press past them.
   void KeepInput(const protocol::app::FromWorker &message);
+  /// Puts `message` in the place of the last kept, if it is a drag that
+  /// replaces it; whether it did.
+  [[nodiscard]] bool ReplaceLastDrag(const protocol::app::FromWorker &message);
   /// Whether `message` is to go on, which the rules of a focused set and of a
   /// dropped box press decide.
   [[nodiscard]] bool Admit(const protocol::app::FromWorker &message);

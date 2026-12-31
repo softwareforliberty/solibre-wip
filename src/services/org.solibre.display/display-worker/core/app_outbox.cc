@@ -117,6 +117,9 @@ bool SameAnyNode(const app::FromWorker &kept, const app::FromWorker &message) {
 // The most input to a field, area or grid kept for an app, in order (R46).
 constexpr std::size_t kMaxKeptInput = 1024;
 
+// The most `every` drags of boxes kept for an app.
+constexpr std::size_t kMaxKeptDrags = 1024;
+
 // The most messages of one focused menu set kept for an app (R42): 1,024
 // batches of 32 entries, far more than any menu holds.
 constexpr std::size_t kMaxKeptFocused = 1024;
@@ -156,6 +159,13 @@ bool SameDrag(const app::FromWorker &kept, const app::FromWorker &message) {
 bool ReplacesDrag(const app::FromWorker &kept, const app::FromWorker &message) {
   return SameDrag<app::TextPointer>(kept, message) ||
          SameDrag<app::BoxPointer>(kept, message);
+}
+
+// The `box-pointer` a queue's place holds, if it holds one.
+const app::BoxPointer *BoxPointerOf(
+    const std::optional<app::FromWorker> &message) {
+  return message.has_value() ? std::get_if<app::BoxPointer>(&*message)
+                             : nullptr;
 }
 
 // Whether the message ends a box's press, which is then always kept.
@@ -241,17 +251,25 @@ bool AppOutbox::Same(const app::FromWorker &kept,
          SameKey(kept, *resized, [](const auto &one) { return one.window; });
 }
 
+bool AppOutbox::ReplaceLastDrag(const app::FromWorker &message) {
+  if (queue_.empty() || queue_.back().kind != Entry::Kind::kMessage) {
+    return false;
+  }
+  std::optional<app::FromWorker> &last = queue_.back().message;
+  if (!last.has_value() || !ReplacesDrag(*last, message)) {
+    return false;
+  }
+  last = CopyOf(message);
+  return true;
+}
+
 void AppOutbox::KeepInput(const app::FromWorker &message) {
   // A drag replaces the drag kept last for the same node, in its place.
-  if (!queue_.empty()) {
-    std::optional<app::FromWorker> &last = queue_.back().message;
-    if (last.has_value() && ReplacesDrag(*last, message)) {
-      last = CopyOf(message);
-      return;
-    }
+  if (ReplaceLastDrag(message)) {
+    return;
   }
   const auto kept = std::ranges::count_if(queue_, [](const Entry &entry) {
-    return entry.message.has_value() && IsInput(*entry.message);
+    return entry.kind == Entry::Kind::kMessage && IsInput(*entry.message);
   });
   const auto *box = std::get_if<app::BoxPointer>(&message);
   if (std::cmp_less(kept, kMaxKeptInput) ||
@@ -287,7 +305,48 @@ bool AppOutbox::AdmitBoxPointer(const app::BoxPointer &pointer) {
   return false;
 }
 
-void AppOutbox::Keep(const app::FromWorker &message) {
+void AppOutbox::KeepEveryDrag(const app::FromWorker &message,
+                              std::uint32_t window) {
+  const auto kept =
+      std::ranges::count(queue_, Entry::Kind::kEveryDrag, &Entry::kind);
+  if (std::cmp_greater_equal(kept, kMaxKeptDrags)) {
+    // R10: the newest kept of this press makes way, at the queue's end so
+    // that nothing goes ahead of what came before it.
+    auto newest = queue_.end();
+    for (auto entry = queue_.end(); entry != queue_.begin();) {
+      --entry;
+      const app::BoxPointer *box = BoxPointerOf(entry->message);
+      if (box == nullptr || box->window != window) {
+        continue;
+      }
+      if (entry->kind == Entry::Kind::kEveryDrag) {
+        newest = entry;
+      }
+      break;
+    }
+    if (newest == queue_.end()) {
+      return;
+    }
+    queue_.erase(newest);
+  }
+  queue_.push_back(
+      {.kind = Entry::Kind::kEveryDrag, .message = CopyOf(message)});
+}
+
+void AppOutbox::DropWindow(std::uint32_t window) {
+  std::erase_if(queue_, [window](const Entry &entry) {
+    const app::BoxPointer *box = BoxPointerOf(entry.message);
+    return box != nullptr && box->window == window;
+  });
+  lost_presses_.erase(window);
+}
+
+void AppOutbox::Keep(const app::FromWorker &message, app::KeepDrags drags) {
+  const auto *drag = DragOf<app::BoxPointer>(message);
+  if (drag != nullptr && drags == app::KeepDrags::kEvery) {
+    KeepEveryDrag(message, drag->window);
+    return;
+  }
   if (IsInput(message)) {
     KeepInput(message);
     return;
@@ -377,7 +436,7 @@ bool AppOutbox::Flush(std::vector<std::uint32_t> &pings) {
   return true;
 }
 
-void AppOutbox::Send(const app::FromWorker &message) {
+void AppOutbox::Send(const app::FromWorker &message, app::KeepDrags drags) {
   if (closed_) {
     return;
   }
@@ -394,7 +453,7 @@ void AppOutbox::Send(const app::FromWorker &message) {
       queue_.push_back({.kind = Entry::Kind::kKept, .message = std::nullopt});
     }
   } else if (Keeps(message)) {
-    Keep(message);
+    Keep(message, drags);
   }
 }
 
