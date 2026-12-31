@@ -67,15 +67,12 @@ constexpr std::string_view kTilePadding = "4";
 constexpr std::uint8_t kLeftButton = 1;
 constexpr std::uint8_t kEveryButton = 7;
 // A slider's sizes, in units (canvas-slider R19): its `auto` length and
-// thickness, its track's, and its knob's, with half the knob as the track's
-// inset at each end.
+// thickness and its track's. The knob's size is the slider model's, which
+// gives it to these looks.
 constexpr std::int32_t kSliderLength = 160;
 constexpr std::int32_t kSliderThickness = 24;
 constexpr std::int32_t kSliderTrackThickness = 4;
 constexpr std::string_view kSliderTrackRadius = "2";
-constexpr std::int32_t kSliderKnobSize = 16;
-constexpr std::string_view kSliderKnobRadius = "8";
-constexpr std::string_view kSliderInset = "8";
 constexpr std::uint8_t kSliderKnobBorderWidth = 1;
 
 Properties WithRole(std::string_view role) {
@@ -317,7 +314,7 @@ Properties SliderLook() {
   return properties;
 }
 
-Properties SliderLineLook(Axis axis, bool knob) {
+Properties SliderLineLook(Axis axis, bool knob, std::int32_t knob_size) {
   Properties properties = BoxLook(axis);
   const bool across = axis == Axis::kRow;
   properties.item.width = across ? kSliderLength : kSliderThickness;
@@ -333,8 +330,9 @@ Properties SliderLineLook(Axis axis, bool knob) {
                                 : properties.container.padding_top;
     std::string &end = across ? properties.container.padding_right
                               : properties.container.padding_bottom;
-    start = kSliderInset;
-    end = kSliderInset;
+    // Half the knob at each end, so that its center reaches the track's ends.
+    start = std::to_string(knob_size / 2);
+    end = start;
   }
   return properties;
 }
@@ -354,15 +352,15 @@ Properties SliderSpaceLook(Axis axis) {
   return properties;
 }
 
-Properties SliderKnobLook() {
+Properties SliderKnobLook(std::int32_t size) {
   Properties properties = BoxLook(Axis::kNone);
-  properties.item.width = kSliderKnobSize;
-  properties.item.height = kSliderKnobSize;
+  properties.item.width = size;
+  properties.item.height = size;
   properties.item.shrink = 0;
   properties.container.fill = "slider.knob";
   properties.container.border = "slider.knob.border";
   properties.container.border_width = kSliderKnobBorderWidth;
-  properties.container.radius = kSliderKnobRadius;
+  properties.container.radius = std::to_string(size / 2);
   properties.takes_ring = true;
   return properties;
 }

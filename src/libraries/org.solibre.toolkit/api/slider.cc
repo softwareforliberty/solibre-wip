@@ -51,17 +51,20 @@ Slider::Slider(const detail::SliderModel &model, Orientation orientation)
   const detail::Axis axis = orientation == Orientation::kVertical
                                 ? detail::Axis::kColumn
                                 : detail::Axis::kRow;
-  track_line_ =
-      std::make_unique<detail::SliderPart>(detail::SliderLineLook(axis, false));
-  knob_line_ =
-      std::make_unique<detail::SliderPart>(detail::SliderLineLook(axis, true));
+  constexpr auto kKnobSize =
+      static_cast<std::int32_t>(detail::SliderModel::kKnobLength);
+  track_line_ = std::make_unique<detail::SliderPart>(
+      detail::SliderLineLook(axis, false, kKnobSize));
+  knob_line_ = std::make_unique<detail::SliderPart>(
+      detail::SliderLineLook(axis, true, kKnobSize));
   filled_ = std::make_unique<detail::SliderPart>(
       detail::SliderBarLook(axis, "slider.fill"));
   unfilled_ = std::make_unique<detail::SliderPart>(
       detail::SliderBarLook(axis, "slider.track"));
   space_below_ =
       std::make_unique<detail::SliderPart>(detail::SliderSpaceLook(axis));
-  knob_ = std::make_unique<detail::SliderPart>(detail::SliderKnobLook());
+  knob_ =
+      std::make_unique<detail::SliderPart>(detail::SliderKnobLook(kKnobSize));
   space_above_ =
       std::make_unique<detail::SliderPart>(detail::SliderSpaceLook(axis));
   const auto join = [](const Widget &parent, const Widget &child) {

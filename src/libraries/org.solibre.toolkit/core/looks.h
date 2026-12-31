@@ -91,18 +91,19 @@ enum class Axis : std::uint8_t {
 /// lines by position, one over the other.
 [[nodiscard]] Properties SliderLook();
 /// A line of a slider along `axis`, 160 units long and 24 across, which fills
-/// the slider's box: the track's, inset by half a knob at each end, or with
-/// `knob` the knob's, which centers what it holds.
-[[nodiscard]] Properties SliderLineLook(Axis axis, bool knob);
+/// the slider's box: the track's, inset at each end by half a knob of
+/// `knob_size`, or with `knob` the knob's, which centers what it holds.
+[[nodiscard]] Properties SliderLineLook(Axis axis, bool knob,
+                                        std::int32_t knob_size);
 /// A part of a slider's track along `axis`, 4 units thick with rounded ends,
 /// in the color `role`, as long as its grow factor's share.
 [[nodiscard]] Properties SliderBarLook(Axis axis, std::string_view role);
 /// The space either side of a slider's knob along `axis`, as long as its grow
 /// factor's share.
 [[nodiscard]] Properties SliderSpaceLook(Axis axis);
-/// A slider's knob: round, 16 units across, with a 1-unit border, which draws
-/// the slider's focus ring.
-[[nodiscard]] Properties SliderKnobLook();
+/// A slider's knob: round, `size` units across, with a 1-unit border, which
+/// draws the slider's focus ring.
+[[nodiscard]] Properties SliderKnobLook(std::int32_t size);
 /// A split view's divider (toolkit-showcase R9): a 1-unit line the worker
 /// drags, stretched across its row.
 [[nodiscard]] Properties DividerLook();
