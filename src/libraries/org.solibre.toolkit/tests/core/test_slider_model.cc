@@ -1,4 +1,4 @@
-// Covers: canvas-slider R12, R13, R14, R15, R18
+// Covers: canvas-slider R12, R13, R14, R15, R16, R18
 //
 // The rules of a slider's value: its range and step, and what the app's calls
 // and the user's input make of the value.
@@ -10,11 +10,13 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "scene/keysyms.h"
 #include "solibre/toolkit/error.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,bugprone-unchecked-optional-access)
 namespace {
 
+namespace keysym = solibre::display::keysym;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::detail::SliderAxis;
@@ -276,6 +278,69 @@ void TestANewRuleInMidDragIsKeptAtThePlacePressed() {
   Expect(set.Value() == 40);
 }
 
+void TestAnArrowMovesByTheStep() {
+  SliderModel slider = Stepped(25, 50);
+  Expect(slider.Key(keysym::kRight) == true);
+  Expect(slider.Value() == 75);
+  Expect(slider.Key(keysym::kLeft) == true);
+  Expect(slider.Value() == 50);
+  Expect(slider.Key(keysym::kUp) == true);
+  Expect(slider.Value() == 75);
+  Expect(slider.Key(keysym::kDown) == true);
+  Expect(slider.Value() == 50);
+}
+
+void TestWithNoStepAnArrowMovesByAHundredthOfTheRange() {
+  SliderModel slider = *SliderModel::Make(0, 200, 50);
+  Expect(slider.Key(keysym::kRight) == true);
+  Expect(slider.Value() == 52);
+  Expect(slider.Key(keysym::kDown) == true);
+  Expect(slider.Value() == 50);
+}
+
+void TestAPageKeyMovesByATenthOfTheRange() {
+  SliderModel slider = *SliderModel::Make(0, 200, 50);
+  Expect(slider.Key(keysym::kPageUp) == true);
+  Expect(slider.Value() == 70);
+  Expect(slider.Key(keysym::kPageDown) == true);
+  Expect(slider.Value() == 50);
+}
+
+void TestAPageKeyMovesByTheStepWhenThatIsMore() {
+  SliderModel slider = Stepped(25, 50);
+  Expect(slider.Key(keysym::kPageUp) == true);
+  Expect(slider.Value() == 75);
+}
+
+void TestHomeAndEndSetTheEnds() {
+  SliderModel slider = Stepped(25, 50);
+  Expect(slider.Key(keysym::kEnd) == true);
+  Expect(slider.Value() == 100);
+  Expect(slider.Key(keysym::kHome) == true);
+  Expect(slider.Value() == 0);
+}
+
+void TestAnyOtherKeyIsNotTheSliders() {
+  SliderModel slider = Percent(40);
+  Expect(!slider.Key(keysym::kTab).has_value());
+  Expect(!slider.Key(keysym::kReturn).has_value());
+  Expect(!slider.Key(keysym::kSpace).has_value());
+  Expect(slider.Value() == 40);
+}
+
+void TestAKeyAtAnEndIsTheSlidersThoughNothingChanges() {
+  SliderModel top = Percent(100);
+  Expect(top.Key(keysym::kRight) == false);
+  Expect(top.Key(keysym::kPageUp) == false);
+  Expect(top.Key(keysym::kEnd) == false);
+  SliderModel bottom = Percent(0);
+  Expect(bottom.Key(keysym::kDown) == false);
+  Expect(bottom.Key(keysym::kPageDown) == false);
+  Expect(bottom.Key(keysym::kHome) == false);
+  Expect(top.Value() == 100);
+  Expect(bottom.Value() == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,bugprone-unchecked-optional-access)
 
@@ -308,5 +373,12 @@ int main() {
   TestAReturnToThePressedPlaceGivesExactlyTheOldValue();
   TestACancelEndsThePressAndKeepsTheValue();
   TestANewRuleInMidDragIsKeptAtThePlacePressed();
+  TestAnArrowMovesByTheStep();
+  TestWithNoStepAnArrowMovesByAHundredthOfTheRange();
+  TestAPageKeyMovesByATenthOfTheRange();
+  TestAPageKeyMovesByTheStepWhenThatIsMore();
+  TestHomeAndEndSetTheEnds();
+  TestAnyOtherKeyIsNotTheSliders();
+  TestAKeyAtAnEndIsTheSlidersThoughNothingChanges();
   return check_status();
 }

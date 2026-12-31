@@ -4,12 +4,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <expected>
 #include <optional>
 
 #include <solibre/toolkit/error.h>
 
+#include "scene/keysyms.h"
+
 namespace solibre::toolkit::detail {
+
+namespace keysym = display::keysym;
 
 namespace {
 
@@ -56,6 +61,34 @@ std::expected<void, Error> SliderModel::SetStep(std::optional<double> step) {
   value_ = Nearest(value_);
   anchor_.reset();
   return {};
+}
+
+std::optional<bool> SliderModel::Key(std::uint32_t keysym) {
+  const double range = maximum_ - minimum_;
+  const double small = step_.value_or(range / 100);
+  const double large = std::max(range / 10, step_.value_or(0));
+  switch (keysym) {
+    case keysym::kLeft:
+    case keysym::kDown:
+      return MoveValueTo(value_ - small);
+    case keysym::kPageDown:
+      return MoveValueTo(value_ - large);
+    case keysym::kPageUp:
+      return MoveValueTo(value_ + large);
+    case keysym::kHome:
+      return MoveValueTo(minimum_);
+    case keysym::kEnd:
+      return MoveValueTo(maximum_);
+    case keysym::kRight:
+    case keysym::kUp:
+      return MoveValueTo(value_ + small);
+    default:
+      return std::nullopt;
+  }
+}
+
+bool SliderModel::MoveValueTo(double number) {
+  return Take(Nearest(std::clamp(number, minimum_, maximum_)));
 }
 
 double SliderModel::FromMinimum(double place, double length) const {

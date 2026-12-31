@@ -59,6 +59,10 @@ class SliderModel {
   /// Drops the press and leaves the value (R18).
   void Cancel() { grab_.reset(); }
 
+  /// A key pressed with no modifier held (R16): whether it changed the value,
+  /// or none for a key that isn't the slider's.
+  [[nodiscard]] std::optional<bool> Key(std::uint32_t keysym);
+
  private:
   // The place pressed and the value there: a drag back to it gives exactly
   // that value, so rounding never counts as a change (R13).
@@ -78,6 +82,9 @@ class SliderModel {
   // Takes the value of a knob whose center is at `center`, and says whether
   // it changed.
   [[nodiscard]] bool MoveKnobTo(double center, double length);
+  // Takes the allowed value nearest to `number`, one past an end stopping
+  // there, and says whether the value changed.
+  [[nodiscard]] bool MoveValueTo(double number);
   // Takes `value`, and says whether it changed.
   [[nodiscard]] bool Take(double value);
 
