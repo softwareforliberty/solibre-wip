@@ -25,8 +25,9 @@ void SettlePings::Taken(std::uint32_t serial) {
 }
 
 void SettlePings::Orphan() {
+  // A held ping then covers only the settles of the core now connected.
   for (Ping &ping : pings_) {
-    ping.orphan = true;
+    ping.covered = 0;
   }
 }
 
@@ -37,7 +38,7 @@ SettlePings::Result SettlePings::Answer(std::uint32_t serial) {
   }
   const Ping answered = pings_.front();
   pings_.pop_front();
-  return {.kind = answered.orphan ? Answered::kOrphan : Answered::kSettle,
+  return {.kind = answered.covered == 0 ? Answered::kOrphan : Answered::kSettle,
           .covered = answered.covered};
 }
 

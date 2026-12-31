@@ -65,6 +65,16 @@ void TestAnOrphanedPingIsAnsweredInOrderAsAnOrphan() {
   Expect(pings.Answer(5).kind == kSettle);
 }
 
+void TestAnOrphanedPingCoversTheNewCoresSettles() {
+  SettlePings pings;
+  pings.Add(3, true);
+  pings.Orphan();
+  pings.Cover();
+  const SettlePings::Result answered = pings.Answer(3);
+  Expect(answered.kind == kSettle);
+  Expect(answered.covered == 1);
+}
+
 void TestAPingCoversOneSettleUnlessMoreAreCoveredByIt() {
   SettlePings pings;
   pings.Add(3, true);
@@ -96,6 +106,7 @@ int main() {
   TestALaterSerialDoesNotAnswerTheOldest();
   TestClearLeavesNone();
   TestAnOrphanedPingIsAnsweredInOrderAsAnOrphan();
+  TestAnOrphanedPingCoversTheNewCoresSettles();
   TestAPingCoversOneSettleUnlessMoreAreCoveredByIt();
   TestTheSetIsFullAtSixteenPingsAndFreeAgainWhenOneIsAnswered();
   return check_status();

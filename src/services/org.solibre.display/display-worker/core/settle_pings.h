@@ -24,10 +24,11 @@ class SettlePings {
   enum class Answered {
     /// Not the oldest settle ping, or one the connection never took.
     kNone,
-    /// The oldest, taken ping of a core that has since restarted: held no
-    /// more, and the new core has no settle outstanding for it.
+    /// The oldest, taken ping, which covers no settle of the core now
+    /// connected (it is from one that restarted): held no more, no `settled`.
     kOrphan,
-    /// The oldest, taken ping: held no more, and its core awaits `settled`.
+    /// The oldest, taken ping, covering settles: held no more, and the core
+    /// awaits a `settled` for each.
     kSettle,
   };
 
@@ -51,7 +52,8 @@ class SettlePings {
   /// The connection took the settle ping `serial`, once it could.
   void Taken(std::uint32_t serial);
 
-  /// The core restarted: every ping held belongs to the old core.
+  /// The core restarted: every ping held belongs to the old core, so covers
+  /// none of the new core's settles until `Cover` adds one.
   void Orphan();
 
   /// The app answered ping `serial`: what that did, as `Result` says.
@@ -64,7 +66,6 @@ class SettlePings {
   struct Ping {
     std::uint32_t serial = 0;
     bool taken = false;
-    bool orphan = false;
     std::uint32_t covered = 1;
   };
 

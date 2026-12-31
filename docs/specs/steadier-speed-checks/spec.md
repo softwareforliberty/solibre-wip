@@ -297,8 +297,11 @@ X11's `XSync` (the user, 2026-12-30).
     every ping, in order, already (toolkit-demo R53). When the worker takes
     the handshake of a restarted core, each settle ping it holds belongs to
     the old core: the app's pong of it is still matched in order, but the
-    worker sends no `settled` for it, since the new core counts no settle
-    outstanding for it.
+    worker sends no `settled` for the old core's settles, since the new core
+    counts none outstanding for them. A held ping covers only the settles of
+    the core now connected, so when the new core's settle is covered by a
+    ping held from the old one (16 held across the restart), that ping's
+    pong sends `settled` for it, and the counts stay in step.
   - **Count:** a `settled` raises `<settled>` (R20) by one on every window
     the worker had when the core sent the oldest `settle` outstanding to
     it; a `settled` with no `settle` outstanding to that worker is a
@@ -500,4 +503,5 @@ None.
 | 2026-12-31 | R16 | A smoke wait for a worker's restart waits for `ok` under a new pid (`smoke::await_restarted`), not `ok` then one pid check. | Whole smoke failed 2/2 at `device helper killed`: the record carries the input count, so the click writes it and the 1 s write interval holds back the kill's write (diagnosis-2). |
 | 2026-12-31 | R22 | New: the worker takes the app's caret and selection whenever the text was set since the last frame and on a field's first drawing. | The same diagnosis; ADR 0039 makes the caret the app's. |
 | 2026-12-31 | R19, R21 | The worker holds at most 16 settle pings, sent or kept; a settle past that is covered by the newest one, whose pong sends one `settled` for each settle it covers. This replaces "a 17th is dropped and never answered". | architecture-reviewer 1 (a dropped settle left the core's answer numbers one behind for good) and security-reviewer 1 (the held pings grew with the app's silence), rebuild-1; the user's coordinator accepted both. |
+| 2026-12-31 | R19 | A held old-core ping carries the new core's covered settles: a restart sets each held ping's covered count to 0, and a pong sends `settled` for the settles then covered, none for a count of 0. | bug-reviewer 1 and spec-reviewer 1 (rebuild-2): a new settle covered by an old-core ping was answered by no `settled`, so the core's counts drifted. |
 | 2026-12-31 | R19 | A settle ping held when the core restarts is answered by its pong in order, but sends no `settled`. | bug-reviewer 1 (rebuild-1): a `settled` for the old core's settle reached a new core with none outstanding, a protocol error that killed the worker. |

@@ -203,8 +203,9 @@ handles SIGTERM alone and is shared with config and pinned-places.
     owns the worker's one ping serial sequence, which settle pings share.
   - `settle_pings.h` (new, pure): `SettlePings`, the settle pings that are
     outstanding, oldest first, at most 16 (`kMaxSettlePings`). Each entry
-    holds the serial, whether the connection took it, whether its core has
-    restarted (orphan) and how many settles it covers. `bool Full()`,
+    holds the serial, whether the connection took it and how many settles
+    of the core now connected it covers (`Orphan()` sets every count to 0
+    when the core restarts; a pong at 0 is an orphan's). `bool Full()`,
     `Add(serial, bool taken)` (one settle covered), `Cover()` (one more
     settle on the newest entry), `Taken(serial)`, `Orphan()`,
     `Answer(serial)` (the ping removed, and what it was: none, an orphan,

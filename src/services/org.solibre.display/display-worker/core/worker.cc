@@ -795,6 +795,8 @@ void Worker::OnSettle() {
   const std::uint32_t serial = pings_.TakeSerial();
   const AppOutbox::SettleSend sent = outbox_.SendSettlePing(serial);
   if (sent == AppOutbox::SettleSend::kDropped) {
+    // Only a closed outbox drops, and it closes only with `app_gone_` set
+    // (OnAppGone), which returned above: so this holds as a safeguard.
     settles_.Cover();
   } else {
     settles_.Add(serial, sent == AppOutbox::SettleSend::kSent);

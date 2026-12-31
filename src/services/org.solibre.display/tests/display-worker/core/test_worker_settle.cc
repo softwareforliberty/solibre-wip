@@ -134,6 +134,22 @@ void TestA17thSettleIsCoveredByTheNewestSentPing() {
   CheckThe17thSettleIsCoveredByTheNewestPing(rig);
 }
 
+void TestANewCoresSettleCoveredByAnOldCoresPingIsAnswered() {
+  Rig rig;
+  for (int i = 0; i < 16; ++i) {
+    Settle(rig);
+  }
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  solibre::display::testing::Handshake(rig.worker, false);
+  // The new core's settle finds 16 pings held, all from the old core.
+  Settle(rig);
+  for (std::uint32_t serial = 0; serial < 15; ++serial) {
+    PongSettles(rig, serial, 0);
+  }
+  PongSettles(rig, 15, 1);
+}
+
 void TestAPingHeldWhenTheCoreRestartsSendsNoSettled() {
   Rig rig;
   Settle(rig);
@@ -161,5 +177,6 @@ int main() {
   TestA17thSettleIsCoveredByTheNewestKeptPing();
   TestA17thSettleIsCoveredByTheNewestSentPing();
   TestAPingHeldWhenTheCoreRestartsSendsNoSettled();
+  TestANewCoresSettleCoveredByAnOldCoresPingIsAnswered();
   return check_status();
 }
