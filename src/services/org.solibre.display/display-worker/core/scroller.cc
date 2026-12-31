@@ -417,4 +417,15 @@ std::optional<std::int64_t> Scroller::NextDeadline(std::int64_t now) const {
   return next;
 }
 
+void ScrollBothWays(Scroller *across, Scroller &down,
+                    protocol::worker::ScrollSource source, std::int32_t dx,
+                    std::int32_t dy, bool stop, std::int64_t now) {
+  if (across != nullptr && (dx != 0 || stop)) {
+    across->OnScroll(source, dx, stop, now);
+  }
+  if (dy != 0 || stop) {
+    down.OnScroll(source, dy, stop, now);
+  }
+}
+
 }  // namespace solibre::display

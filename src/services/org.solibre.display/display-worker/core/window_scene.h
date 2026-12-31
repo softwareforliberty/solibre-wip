@@ -252,9 +252,20 @@ class WindowScene {
   /// Gives each scroller the extent the layout just gave its node and the
   /// theme's durations.
   void UpdateScrollers(std::int64_t now, const Styling &styling);
+  /// The same for the scroller across of each two-way view.
+  void UpdateAcrossExtents(std::int64_t now);
 
   /// Whether any scroller moves or fades at `now`.
   [[nodiscard]] bool ScrollersAnimating(std::int64_t now) const;
+
+  /// Calls `visit` with every scroller of the window, on each axis.
+  template <typename Self, typename Visit>
+  static void VisitScrollers(Self &self, const Visit &visit);
+
+  /// The scrollers of node `id`: across first, null where the node scrolls
+  /// only down, and down, null where it doesn't scroll.
+  template <typename Self>
+  static auto ScrollersOf(Self &self, NodeId id);
 
   /// A finger's lift: it ends the gesture and gives the scroll it moved the
   /// glide.
@@ -473,6 +484,10 @@ class WindowScene {
   /// node has no scroller.
   [[nodiscard]] std::optional<ScrollShown> ShownScroll(NodeId id,
                                                        std::int64_t now) const;
+  /// How one of the node's scrollers shows at `now`.
+  [[nodiscard]] ScrollAxisShown ShownAxis(NodeId id, ScrollAxis axis,
+                                          const Scroller &scroller,
+                                          std::int64_t now) const;
   /// The areas the commit changed: a set resets the editor, the layout and
   /// the scroll; one gone or disabled lets go of its press.
   void NoteAreas(const ChangedWindow &changed, std::int64_t now);
@@ -537,6 +552,9 @@ class WindowScene {
   /// One scroller for each scroll or list of the tree, by the node, and the
   /// scroll that a finger's gesture is moving, until it lifts.
   std::map<NodeId, Scroller> scrollers_;
+  /// The scroller across of each two-way view, whose one in `scrollers_` goes
+  /// down (R20).
+  std::map<NodeId, Scroller> across_;
   std::optional<NodeId> gesture_;
   /// One tracker for each list of the tree, by the list's node.
   std::map<NodeId, RowsTracker> rows_;

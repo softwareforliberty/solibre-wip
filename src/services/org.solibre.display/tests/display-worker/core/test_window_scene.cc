@@ -867,6 +867,119 @@ void AddFieldNode(Rig &rig, std::uint32_t node, std::uint32_t parent, int x,
   Expect(rig.Trees().Apply(field).has_value());
 }
 
+// A two-way view of 100 by 60, node `node`, holding a box of `width` by
+// `height`, node `node + 1`.
+void AddTwoWay(Rig &rig, std::uint32_t node, std::uint32_t parent, int width,
+               int height, app::ScrollAxes axes = app::ScrollAxes::kBoth) {
+  if (rig.Trees().Committed(1)->tree.Find(node) == nullptr) {
+    Expect(rig.Trees()
+               .Apply(Added(node, app::NodeKind::kScroll, parent))
+               .has_value());
+  }
+  auto scroll = Placed<app::SetScroll>(node, 0, 0, 100, 60);
+  scroll.axes = axes;
+  Expect(rig.Trees().Apply(scroll).has_value());
+  if (rig.Trees().Committed(1)->tree.Find(node + 1) == nullptr) {
+    AddBoxNode(rig, node + 1, node, 0, 0, width, height);
+  }
+}
+
+// Commits and shows what the app made, with the pointer at (50, 30).
+void CommitAndHover(Rig &rig) {
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kMotion, 50,
+          30);
+  (void)rig.Frame();
+}
+
+// The pointer over a two-way view over a box of `width` by `height`, shown.
+void HoverATwoWayView(Rig &rig, int width, int height) {
+  AddTwoWay(rig, 1, 0, width, height);
+  CommitAndHover(rig);
+}
+
+void ScrollBothBy(Rig &rig, ScrollSourceKind source, int dx, int dy,
+                  std::int64_t now = kNow, bool stop = false) {
+  rig.Scene().OnScroll(
+      {.window = 1, .source = source, .dx = dx, .dy = dy, .stop = stop}, now);
+}
+
+// Covers: canvas-slider R21: a wheel that turns across moves a two-way view's
+// content across, eased, and leaves it where it is down.
+void TestAWheelAcrossMovesATwoWayViewsContentAcross() {
+  Rig rig;
+  HoverATwoWayView(rig, 300, 300);
+  ScrollBothBy(rig, ScrollSourceKind::kWheel, 120, 0);
+  Expect(rig.Scene().Animating(kNow + 80 * kMs));
+  Expect(rig.Scene().NextDeadline(kNow + 80 * kMs).has_value());
+  (void)rig.Frame(kNow + 80 * kMs);
+  Expect(Resolved(rig, 2).box.x < 0 && Resolved(rig, 2).box.x > -48);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+}
+
+// Covers: canvas-slider R21: a finger moves both axes at once, and its lift
+// glides on along both until another scroll event stops it.
+void TestAFingerMovesAndGlidesBothAxesOfATwoWayView() {
+  Rig rig;
+  HoverATwoWayView(rig, 600, 600);
+  for (int i = 0; i < 4; ++i) {
+    ScrollBothBy(rig, ScrollSourceKind::kFinger, 2560, 5120,
+                 kNow + 10 * kMs * i);
+  }
+  (void)rig.Frame(kNow + 30 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -40) &&
+         Near(Resolved(rig, 2).box.y, -80));
+  ScrollBothBy(rig, ScrollSourceKind::kFinger, 0, 0, kNow + 40 * kMs, true);
+  (void)rig.Frame(kNow + 100 * kMs);
+  const auto gliding = Resolved(rig, 2).box;
+  Expect(gliding.x < -40 && gliding.y < -80);
+  ScrollBothBy(rig, ScrollSourceKind::kWheel, 0, 0, kNow + 100 * kMs);
+  (void)rig.Frame(kNow + 500 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, gliding.x));
+  Expect(Near(Resolved(rig, 2).box.y, gliding.y));
+}
+
+// Covers: canvas-slider R21: a view takes what it can move for, on either
+// axis, and passes the rest to the one outside.
+void TestAViewThatCannotMoveAcrossPassesTheWheelOutside() {
+  Rig rig;
+  AddTwoWay(rig, 1, 0, 300, 300);
+  AddScrollNode(rig, 3, 2, 0, 0, 100, 60);
+  AddBoxNode(rig, 4, 3, 0, 0, 100, 300);
+  CommitAndHover(rig);
+  ScrollBothBy(rig, ScrollSourceKind::kWheel, 120, 0);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  ScrollBothBy(rig, ScrollSourceKind::kWheel, 0, 120, kNow + 300 * kMs);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+  Expect(Near(Resolved(rig, 4).box.y, -48));
+}
+
+// Covers: canvas-slider R20: a view keeps its offset across over a commit, and
+// set back to vertical it is at offset 0 across, and stays there.
+void TestAViewSetBackToVerticalReturnsToOffsetZeroAcross() {
+  Rig rig;
+  HoverATwoWayView(rig, 300, 300);
+  ScrollBothBy(rig, ScrollSourceKind::kContinuous, 2560, 2560);
+  rig.Box(9, 80, 70);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 2).box.x, -10) &&
+         Near(Resolved(rig, 2).box.y, -10));
+  AddTwoWay(rig, 1, 0, 300, 300, app::ScrollAxes::kVertical);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 2).box.x, 0) && Near(Resolved(rig, 2).box.y, -10));
+  AddTwoWay(rig, 1, 0, 300, 300);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 2).box.x, 0));
+}
+
 // Covers: toolkit-demo R38: a wheel notch over a list moves its rows 48 units,
 // eased, and wants a frame.
 void TestAWheelScrollOverAListMovesItsRowsEasedAndWantsAFrame() {
@@ -2955,6 +3068,10 @@ void TestATextAreasScrollBarDragsItsText() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAWheelAcrossMovesATwoWayViewsContentAcross();
+  TestAFingerMovesAndGlidesBothAxesOfATwoWayView();
+  TestAViewThatCannotMoveAcrossPassesTheWheelOutside();
+  TestAViewSetBackToVerticalReturnsToOffsetZeroAcross();
   TestABoxsPressesAndKeysChangeNothingUntilTheAppDoes();
   TestACommitThatTakesThePressedBoxAwayCancelsThePress();
   TestABoxMadeAgainUnderItsIdEndsTheOldPress();

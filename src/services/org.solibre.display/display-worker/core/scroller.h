@@ -233,6 +233,14 @@ class Scroller {
   std::int64_t page_due_ = 0;
 };
 
+/// A scroll event of `source` over two axes: `dx` scrolls `across`, which may
+/// be null, and `dy` `down`, each as `Scroller::OnScroll` does. An axis with
+/// nothing to move is left alone, as a zero would end its ease; a `stop` goes
+/// to both.
+void ScrollBothWays(Scroller *across, Scroller &down,
+                    protocol::worker::ScrollSource source, std::int32_t dx,
+                    std::int32_t dy, bool stop, std::int64_t now);
+
 }  // namespace solibre::display
 
 #endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SCROLLER_H_

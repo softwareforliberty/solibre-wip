@@ -141,6 +141,36 @@ void CallBar(Scroller &scroller, const BarCall &call, double y,
 
 }  // namespace
 
+template <typename Self, typename Visit>
+void WindowScene::VisitScrollers(Self &self, const Visit &visit) {
+  for (auto &entry : self.scrollers_) {
+    visit(entry.second);
+  }
+  for (auto &entry : self.across_) {
+    visit(entry.second);
+  }
+  for (auto &entry : self.grids_) {
+    visit(entry.second.view.X());
+    visit(entry.second.view.Y());
+  }
+}
+
+template <typename Self>
+auto WindowScene::ScrollersOf(Self &self, NodeId id) {
+  using Found = decltype(&self.scrollers_.find(id)->second);
+  if (const auto grid = self.grids_.find(id); grid != self.grids_.end()) {
+    return std::pair<Found, Found>{&grid->second.view.X(),
+                                   &grid->second.view.Y()};
+  }
+  const auto down = self.scrollers_.find(id);
+  if (down == self.scrollers_.end()) {
+    return std::pair<Found, Found>{nullptr, nullptr};
+  }
+  const auto across = self.across_.find(id);
+  return std::pair<Found, Found>{
+      across == self.across_.end() ? nullptr : &across->second, &down->second};
+}
+
 void WindowScene::ApplyEdits(const Effects &effects, std::int64_t now,
                              const Styling &styling) {
   for (const AreaEdit &edit : effects.area_edits) {
@@ -214,8 +244,7 @@ void WindowScene::OnScroll(const protocol::worker::Scroll &event,
     LiftFinger(event, now);
     return;
   }
-  // A grid scrolls across as well as down (R13).
-  if (event.dy == 0 && (event.dx == 0 || grids_.empty())) {
+  if (event.dx == 0 && event.dy == 0) {
     return;
   }
   const std::optional<NodeId> target = ScrollTarget(event, now);
@@ -242,38 +271,32 @@ std::optional<NodeId> WindowScene::ScrollTarget(
   return movable == held.end() ? std::nullopt : std::optional(*movable);
 }
 
-// Scrolls the grid, across and down, or the scroll, down.
+// Scrolls the grid or the scroll, across where it can and down.
 void WindowScene::ScrollNode(NodeId id, const protocol::worker::Scroll &event,
                              std::int64_t now) {
-  if (const auto grid = grids_.find(id); grid != grids_.end()) {
-    grid->second.view.OnScroll(event.source, event.dx, event.dy, false, now);
-  } else {
-    scrollers_.at(id).OnScroll(event.source, event.dy, false, now);
+  const auto [across, down] = ScrollersOf(*this, id);
+  if (down != nullptr) {
+    ScrollBothWays(across, *down, event.source, event.dx, event.dy, false, now);
   }
 }
 
-// Whether the scroll or grid can move for the event: a grid by either axis.
+// Whether the scroll or grid can move for the event, by either axis.
 bool WindowScene::CanScroll(NodeId id, const protocol::worker::Scroll &event,
                             std::int64_t now) const {
-  if (const auto grid = grids_.find(id); grid != grids_.end()) {
-    return (event.dy != 0 && grid->second.view.Y().CanMove(event.dy, now)) ||
-           (event.dx != 0 && grid->second.view.X().CanMove(event.dx, now));
-  }
-  return event.dy != 0 && scrollers_.find(id)->second.CanMove(event.dy, now);
+  const auto [across, down] = ScrollersOf(*this, id);
+  return (across != nullptr && across->CanMove(event.dx, now)) ||
+         (down != nullptr && down->CanMove(event.dy, now));
 }
 
 // A finger's lift goes to the scroll it moved, wherever the pointer is.
 void WindowScene::LiftFinger(const protocol::worker::Scroll &event,
                              std::int64_t now) {
-  if (const auto grid = gesture_ ? grids_.find(*gesture_) : grids_.end();
-      grid != grids_.end()) {
-    grid->second.view.OnScroll(event.source, 0, 0, true, now);
-    stale_ = true;
-  } else if (const auto moved =
-                 gesture_ ? scrollers_.find(*gesture_) : scrollers_.end();
-             moved != scrollers_.end()) {
-    moved->second.OnScroll(event.source, 0, true, now);
-    stale_ = true;
+  if (gesture_) {
+    const auto [across, down] = ScrollersOf(*this, *gesture_);
+    if (down != nullptr) {
+      ScrollBothWays(across, *down, event.source, 0, 0, true, now);
+      stale_ = true;
+    }
   }
   gesture_.reset();
 }
@@ -320,13 +343,7 @@ void WindowScene::OnTime(std::int64_t now) {
   if (tooltip_.Tick(now / kMicrosPerMs)) {
     stale_ = true;
   }
-  for (auto &entry : scrollers_) {
-    entry.second.OnTime(now);
-  }
-  for (auto &entry : grids_) {
-    entry.second.view.X().OnTime(now);
-    entry.second.view.Y().OnTime(now);
-  }
+  VisitScrollers(*this, [now](Scroller &scroller) { scroller.OnTime(now); });
   AutoScrollAreas(now);
 }
 
@@ -418,11 +435,11 @@ std::vector<NodeId> WindowScene::HeldScrollTargets() const {
 
 void WindowScene::StopGlides(std::int64_t now) {
   for (const NodeId id : HeldScrollTargets()) {
-    if (const auto grid = grids_.find(id); grid != grids_.end()) {
-      grid->second.view.X().StopGlide(now);
-      grid->second.view.Y().StopGlide(now);
-    } else {
-      scrollers_.find(id)->second.StopGlide(now);
+    const auto [across, down] = ScrollersOf(*this, id);
+    for (Scroller *scroller : {across, down}) {
+      if (scroller != nullptr) {
+        scroller->StopGlide(now);
+      }
     }
   }
 }
@@ -462,15 +479,9 @@ void WindowScene::Reveal(NodeId id, std::int64_t now) {
 
 std::optional<std::int64_t> WindowScene::NextDeadline(std::int64_t now) const {
   std::optional<std::int64_t> next = NextBlink(now);
-  for (const auto &entry : scrollers_) {
-    next = Earlier(next, entry.second.NextDeadline(now));
-  }
-  for (const auto &entry : grids_) {
-    for (const Scroller *scroller :
-         {&entry.second.view.X(), &entry.second.view.Y()}) {
-      next = Earlier(next, scroller->NextDeadline(now));
-    }
-  }
+  VisitScrollers(*this, [&next, now](const Scroller &scroller) {
+    next = Earlier(next, scroller.NextDeadline(now));
+  });
   for (const auto &entry : areas_) {
     next = Earlier(next, entry.second.editor.NextDeadline());
   }
@@ -678,17 +689,27 @@ void WindowScene::TrackRows() {
 
 void WindowScene::TrackScrollers() {
   std::map<NodeId, Scroller> kept;
+  std::map<NodeId, Scroller> across;
+  const auto keep = [](std::map<NodeId, Scroller> &from,
+                       std::map<NodeId, Scroller> &to, NodeId id) {
+    const auto before = from.find(id);
+    to.emplace(id,
+               before == from.end() ? Scroller{} : std::move(before->second));
+  };
   for (const NodeId id : tree_->Ids()) {
-    const protocol::app::NodeKind kind = tree_->Find(id)->kind;
-    if (kind == protocol::app::NodeKind::kScroll ||
-        kind == protocol::app::NodeKind::kList ||
-        kind == protocol::app::NodeKind::kTextArea) {
-      const auto before = scrollers_.find(id);
-      kept.emplace(id, before == scrollers_.end() ? Scroller{}
-                                                  : std::move(before->second));
+    const Node &node = *tree_->Find(id);
+    if (node.kind == protocol::app::NodeKind::kScroll ||
+        node.kind == protocol::app::NodeKind::kList ||
+        node.kind == protocol::app::NodeKind::kTextArea) {
+      keep(scrollers_, kept, id);
+    }
+    if (const auto *scroll = std::get_if<ScrollProps>(&node.props);
+        scroll != nullptr && scroll->axes == protocol::app::ScrollAxes::kBoth) {
+      keep(across_, across, id);
     }
   }
   scrollers_ = std::move(kept);
+  across_ = std::move(across);
   if (gesture_ && !scrollers_.contains(*gesture_)) {
     gesture_.reset();
   }
@@ -701,8 +722,9 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
           theme, scene::Quantity{.name = "motion.scroll", .number = 0}),
       .fade_ms = ResolveDuration(
           theme, scene::Quantity{.name = "motion.fade", .number = 0})};
+  VisitScrollers(*this,
+                 [&timing](Scroller &scroller) { scroller.SetTiming(timing); });
   for (auto &[id, scroller] : scrollers_) {
-    scroller.SetTiming(timing);
     const std::optional<RectF> box = layout_.Box(id);
     if (!box) {
       continue;
@@ -723,11 +745,20 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
       scroller.SetExtent(box->height, *content, now);
     }
   }
+  UpdateAcrossExtents(now);
   for (auto &[id, state] : grids_) {
-    state.view.X().SetTiming(timing);
-    state.view.Y().SetTiming(timing);
     if (const std::optional<RectF> box = layout_.Box(id)) {
       state.view.SetBox(box->width, box->height, now);
+    }
+  }
+}
+
+void WindowScene::UpdateAcrossExtents(std::int64_t now) {
+  for (auto &[id, scroller] : across_) {
+    const std::optional<RectF> box = layout_.Box(id);
+    const std::optional<double> content = layout_.ContentWidth(id);
+    if (box && content) {
+      scroller.SetExtent(box->width, *content, now);
     }
   }
 }
@@ -916,17 +947,24 @@ std::optional<ScrollShown> WindowScene::ShownScroll(NodeId id,
   if (found == scrollers_.end()) {
     return std::nullopt;
   }
-  const Scroller &scroller = found->second;
-  ScrollShown shown{
-      .y = {.offset = scroller.Offset(now),
-            .indicator = scroller.IndicatorOpacity(now),
-            .bar = scroller.BarOpacity(now),
-            .thumb_hover = interaction_.ThumbHovered(id, ScrollAxis::kY),
-            .thumb_pressed = scroller.Dragging()}};
+  ScrollShown shown{.y = ShownAxis(id, ScrollAxis::kY, found->second, now)};
+  if (const auto across = across_.find(id); across != across_.end()) {
+    shown.x = ShownAxis(id, ScrollAxis::kX, across->second, now);
+  }
   if (const auto area = areas_.find(id); area != areas_.end()) {
     shown.content = area->second.content;
   }
   return shown;
+}
+
+ScrollAxisShown WindowScene::ShownAxis(NodeId id, ScrollAxis axis,
+                                       const Scroller &scroller,
+                                       std::int64_t now) const {
+  return {.offset = scroller.Offset(now),
+          .indicator = scroller.IndicatorOpacity(now),
+          .bar = scroller.BarOpacity(now),
+          .thumb_hover = interaction_.ThumbHovered(id, axis),
+          .thumb_pressed = scroller.Dragging()};
 }
 
 std::optional<AreaView> WindowScene::ShownArea(NodeId id, double width,
@@ -1021,14 +1059,11 @@ void WindowScene::NoteAreaChange(NodeId node, const AreaProps &props,
 }
 
 bool WindowScene::ScrollersAnimating(std::int64_t now) const {
-  return std::ranges::any_of(scrollers_,
-                             [now](const auto &entry) {
-                               return entry.second.Animating(now);
-                             }) ||
-         std::ranges::any_of(grids_, [now](const auto &entry) {
-           return entry.second.view.X().Animating(now) ||
-                  entry.second.view.Y().Animating(now);
-         });
+  bool animating = false;
+  VisitScrollers(*this, [&animating, now](const Scroller &scroller) {
+    animating = animating || scroller.Animating(now);
+  });
+  return animating;
 }
 
 void WindowScene::FindWantedRows(std::int64_t now) {

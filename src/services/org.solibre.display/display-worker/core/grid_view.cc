@@ -128,12 +128,7 @@ void GridView::Reveal(CellPos cell, std::int64_t now) {
 
 void GridView::OnScroll(protocol::worker::ScrollSource source, std::int32_t dx,
                         std::int32_t dy, bool stop, std::int64_t now) {
-  if (dx != 0 || stop) {
-    x_.OnScroll(source, dx, stop, now);
-  }
-  if (dy != 0 || stop) {
-    y_.OnScroll(source, dy, stop, now);
-  }
+  ScrollBothWays(&x_, y_, source, dx, dy, stop, now);
 }
 
 void GridView::ForgetFits() { fits_.clear(); }
