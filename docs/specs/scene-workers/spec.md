@@ -1179,7 +1179,7 @@ processes as they check the workers' and test clients').
 | `key routing` | the keys `ok` | `key-routing` (`Two`'s field `ok`) within 5 seconds, in both frames (`One` unchanged) |
 | `focus by click` | a click at (8, 100) in `One`'s content box, left of `Two`'s frame and clear of `One`'s button and field, then the key `x` | `focus-click` within 5 seconds: `One` on top and focused, its field `x` |
 | `window move` | a press on `One`'s title bar, moves to 300 pixels lower in 10 steps, a release | `window-moved` within 5 seconds; the record gives `One` 300 pixels lower |
-| `worker killed` | `SIGKILL` to `One`'s worker, then at once a click on `Two`'s button | within 2 seconds the kernel log holds `display-core: worker <pid> ended: killed by signal 9` with `One`'s old worker pid; `killed-click` (`Two`'s count 12) within 5 seconds, in `Two`'s frame; within 10 seconds `One` `ok` with a new worker pid and `worker-restored` (its field still `x`) in its frame; the core's pid unchanged |
+| `worker killed` | a mark written to the kernel log (`<7>smoke: mark <t>`), then at once `SIGKILL` to `One`'s worker, then at once a click on `Two`'s button | the kernel log holds, stamped 0 to 2 seconds after the mark by the log's own stamps (smoke-flakes R5 to R7), `display-core: worker <pid> ended: killed by signal 9` with `One`'s old worker pid; `killed-click` (`Two`'s count 12) within 5 seconds, in `Two`'s frame; within 10 seconds `One` `ok` with a new worker pid and `worker-restored` (its field still `x`) in its frame; the core's pid unchanged |
 | `worker stuck` | `SIGSTOP` to `Two`'s worker, then a click on `Two`'s button, then a click on `One`'s button | within 3 seconds `Two` unresponsive; `stuck-click` (`One`'s count 1) within 5 seconds, in `One`'s frame; within 10 seconds `Two` `ok` with a new worker pid and `stuck-restored` (its count still 12: the click the stuck worker held is lost) in its frame, and no process has the old pid; the core's pid unchanged |
 | `theme to a stopped app` | `SIGSTOP` to `Two`'s test client, then a click on the card's button | `stopped-light` within 10 seconds: both windows and the card in `light`. Now: system-settings R30: the click is on System Settings' switch and the row passes on `stopped-dark` (both test clients' windows and System Settings' in `dark`) within 10 seconds; a second click then gives `stopped-light` within 10 seconds |
 | `app killed` | `SIGKILL` to `One`'s test client; then a click on `One`'s close button | `One` unresponsive in the record within 5 seconds; after the click, `One` gone from the record and its worker ended within 5 seconds |
@@ -1397,6 +1397,11 @@ passes only when no process then runs as `display`, `display-worker` or
   starts at once, and the smoke test sees the crash in the kernel log, not
   on screen. Not chosen: a 3-second delay, which the spike tried so that a
   screen reference could catch the window unresponsive.
+- The smoke test's `worker killed` row times the kill by the kernel log's
+  stamps alone (smoke-flakes R8): the log's clock (`local_clock`) and the
+  guest's uptime (`CLOCK_BOOTTIME`) differ by an offset set once each boot,
+  which measured -17.3 to +50.0 ms over 13 boots, so no row compares one with
+  the other. Source: `docs/specs/smoke-flakes/research/kmsg-vs-uptime-clocks.md`.
 
 ## Open questions
 
@@ -1498,3 +1503,4 @@ None.
 | 2026-12-29 | R6 | A `Now: file-tracking R46` line: a full connection keeps the app's input to fields, areas and grids in order, up to 1,024 | file-tracking entry 26 |
 | 2026-12-30 | R6, Interfaces and messages, Limits, Window record | `Now: steadier-speed-checks` lines: a full app connection keeps up to 16 settle pings in order; `worker` version 12 with `settle` and `settled`; a `settled` needs a `settle` outstanding to that worker; the `<input>` and `<settled>` columns of the window record | steadier-speed-checks R19, R20, R21 (build batch 10, entry 10.1) |
 | 2026-12-31 | R6 | The `Now: steadier-speed-checks` line: the worker holds at most 16 settle pings, and a settle past that is covered by the newest, not dropped | steadier-speed-checks R19 (rebuild-1 review, architecture-reviewer 1, security-reviewer 1) |
+| 2026-12-31 | Smoke test, Assumptions | The row `worker killed` marks the kernel log before the kill and checks the core's entry 0 to 2 seconds after the mark by the log's stamps; an assumption on the two clocks | smoke-flakes R8 |

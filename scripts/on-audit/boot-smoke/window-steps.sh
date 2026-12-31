@@ -63,9 +63,9 @@ readonly MOVE_SETTLE="${MOVE_SETTLE:-0.3}"
 # once a second (display-core's window record), so a read just after the
 # release may show an earlier step.
 readonly MOVE_RECORD_SECONDS="${MOVE_RECORD_SECONDS:-3}"
-# The most the core's log line may follow a kill by, in clock ticks (hundredths
-# of a second).
-readonly KILL_LOG_TICKS=200
+# The most the core's log line may follow the kill's mark by, in microseconds,
+# by the kernel log's own stamps.
+readonly KILL_LOG_MICROSECONDS=2000000
 # The seconds a killed helper has to be made again, and the seconds between two
 # looks of the guest, which leaves each loop as soon as its condition holds.
 readonly HELPER_BACK_SECONDS="${HELPER_BACK_SECONDS:-5}"
@@ -556,28 +556,36 @@ step_window_move() {
 
 # R45, R47: a killed worker is caught, the other window carries on, and the
 # worker comes back with the window as it was. The replacement starts at once,
-# so `One` is unresponsive too briefly to see: the core's log line, within 2
-# seconds of the kill by the kernel's timestamps, shows the crash was caught.
+# so `One` is unresponsive too briefly to see: the core's log line, stamped 0 to
+# 2 seconds after a mark written just before the kill, by the kernel log's own
+# stamps (smoke-flakes R5 to R7), shows the crash was caught.
 step_worker_killed() {
   smoke::windows || return 1
   local pid core line
   pid="$(smoke::wfield One 1)"
   line="${PIDOF}; echo core \$(pidof_ display-core);"
-  line+=' read -r up _ </virtual/processes/uptime; echo "killed ${up/./}";'
-  line+=" kill -9 ${pid}"
+  line+=" $(smoke::kmsg_mark) kill -9 ${pid}"
   step_line "${line}" || return 1
   core="$(sed -En 's/^core ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
-  local killed
-  killed="$(sed -En 's/^killed ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
   smoke::click_window Two button || return 1
-  line="$(smoke::kmsg_find "*'display-core: worker ${pid} ended: killed by signal 9'*")"
+  line="$(smoke::kmsg_find_marked "*'display-core: worker ${pid} ended: killed by signal 9'*")"
   step_line "${line}" 5 || return 1
-  local logged
+  local marked logged
+  marked="$(sed -En 's/^kmsg-marked [0-9]+,[0-9]+,([0-9]+),.*/\1/p' \
+    <<<"${SESSION_OUT}")"
   logged="$(sed -En 's/^kmsg-found [0-9]+,[0-9]+,([0-9]+),.*/\1/p' \
     <<<"${SESSION_OUT}")"
-  [[ -z "${logged}" ]] || logged=$((logged / 10000))
-  [[ -n "${killed}" && -n "${logged}" ]] \
-    && ((logged >= killed - 1 && logged - killed <= KILL_LOG_TICKS)) || return 1
+  if [[ -z "${marked}" ]]; then
+    printf '%s: the kill'\''s mark is not in the kernel log\n' \
+      "$(smoke::step_name)" >&2
+    return 1
+  fi
+  [[ -n "${logged}" ]] || return 1
+  if ((logged < marked || logged - marked > KILL_LOG_MICROSECONDS)); then
+    printf '%s: the core'\''s entry at %s us is not within 0 to %s us of the mark at %s us\n' \
+      "$(smoke::step_name)" "${logged}" "${KILL_LOG_MICROSECONDS}" "${marked}" >&2
+    return 1
+  fi
   smoke::screen_matches killed-click 5 || return 1
   smoke::await_restarted One "${pid}" "${WORKER_BACK_SECONDS}" || return 1
   smoke::screen_matches worker-restored 5 || return 1
