@@ -290,6 +290,12 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Now: grid-cell-editor R2, R16: the edit opens in the grid's cell editor, or in
   its linked field (the formula bar) when pressed there, by `OpenEdit` with an
   `EditPlace`; the grid makes the cell editor.
+  Now: grid-editor-follow-ups R19, R25: in a right-aligned cell (`kNumber`
+  or `kEnd`) the pending and commit texts above end at the end text place
+  while their needed width fits the cell, and start at the text place
+  otherwise, so a number that fits stays at one device pixel from the first
+  key through the open edit to the commit and the set cell; a `kStart` cell's
+  and an empty cell's are left-aligned as above.
 - **R20:** Now: file-tracking R39: the edit field and the formula bar are plain toolkit fields the app edits. While editing, the focused one of the edit's fields takes Text
   keys (text-editor) and these, in place of toolkit-demo R23's traversal,
   R25's `submitted` and R26's `key`: Enter commits and moves down,
@@ -311,6 +317,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   it was.
   Now: grid-cell-editor R3, R4: the keys, commit, cancel and moves above are the
   cell editor's, which the grid owns; its typing joins no undo stack.
+  Now: grid-editor-follow-ups R20: a press anywhere in the cell editor's box,
+  its grown part included, is a press on the editor and places the caret; a
+  press on a cell outside the box commits and selects it.
 - **R21:** The edit is shown in a field over the selected cell and in the
   formula bar, kept in step: each edit in one shows in the other as the
   app handles it. As the grid scrolls, even while the app hangs, the
@@ -324,6 +333,10 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   looking as the cell it covers (no frame, the cell's fill and font, its text at
   the grid's text place), and the grid keeps it and the formula bar (its linked
   field) in step itself.
+  Now: grid-editor-follow-ups R14, R15, R16: the field keeps the cell's left
+  edge and grows right to its text's width, up to the limit edge (the cell
+  area's right edge or the last column's, if nearer), where its text scrolls;
+  it moves with its cell and is clipped to the cell area.
 - **R22:** Now: file-tracking R39: the toolkit's grid input takes the key, and the app clears the cell. BackSpace or Delete, while no edit is open or pending, clears
   the selected cell: its input becomes empty and R10 recalculates.
 - **R23:** The Edit menu ([Menus](#menus)), the document layer's (R52),
@@ -658,6 +671,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Now: grid-cell-editor R5, R7, R11: the `sheet-window` reference is retaken: the
   open edit is the grid's cell editor, styled as its cell with no ring, the
   selected cell's outline marking it.
+  Now: grid-editor-follow-ups R22: the `sheet-window` reference is retaken at
+  scales 1 and 2 (`sheet-window-2`) with a formula longer than its cell, the
+  editor grown past it and the outline around the whole editor.
 - **R47:** Boot 2 runs [Smoke test](#smoke-test)'s rows; every reference
   showing the dock is retaken with its new tile.
 
@@ -739,6 +755,10 @@ and its open edit's `field` is the grid's own cell editor, made by the toolkit.
 
 Now: grid-cell-editor R1 (Tree rules): a `grid` has one `field` child, its cell
 editor, and any other child breaks the rule; the app makes no edit field.
+
+Now: grid-editor-follow-ups R14, R21 (Tree rules): the worker places the open
+edit's `field` at the edited cell's left edge, as wide as its text needs up to
+the limit edge and never less than the cell; no message changes.
 
 ### Toolkit API
 
@@ -1023,6 +1043,8 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
   keeps the edit field in its window always, so opening an edit adds no
   node (Scene nodes, Document window). Not chosen: the app laying the
   field at a `CellBox` the toolkit gives, two owners of one box.
+  Now: grid-editor-follow-ups R14, R21: the box is the cell's left edge to its
+  text's width up to the limit edge, never less than the cell.
 - Unattended decision (spike review): R16's keys end a pending edit with
   its commit even at the sheet's edge, as they commit an open edit there,
   the selection staying (R19, R20). Not chosen: the key doing nothing at
@@ -1166,3 +1188,4 @@ None.
 | 2026-12-29 | Toolkit API (`Grid`), R34 | A `Now: file-tracking R39, R45, R46` line on the `Grid` row (the worker's moves and pending text are the toolkit's, no event carries a serial); the R34 line moved up from under the Theme heading | rebuild-1 project-docs-reviewer 5, 9 |
 | 2026-12-30 | Definitions (Edit field), R19, R20, R21, R34, R46, Toolkit API (`Grid`), Scene nodes, Tree rules, Document window, Limits, Reference cases | `Now: grid-cell-editor` lines: the edit field is the grid's own cell editor, styled as its cell; the formula bar is its linked field (`SetLinkedField`); `OpenEdit` takes an `EditPlace`; the grid has no other child; the window makes no edit field; `sheet window` is retaken | grid-cell-editor R14, build batch 5, entry 5.1 |
 | 2026-12-30 | Q3 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |
+| 2026-12-31 | R19, R20, R21, R46, Tree rules, Assumptions | `Now: grid-editor-follow-ups` lines: the cell editor grows to its text's width up to the limit edge, a right-aligned cell's pending, open and commit texts follow the fit rule, presses in the grown part are the editor's, and `sheet-window` is retaken at scales 1 and 2 | grid-editor-follow-ups R23 |

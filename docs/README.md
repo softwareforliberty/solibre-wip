@@ -147,6 +147,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0042 clang-tidy 23 lints the C++, with the checks 18 lacked turned off](adr/0042-clang-tidy-23-lints-the-cxx-its-new-checks-off.md)
 - [0043 The grid owns its cell editor](adr/0043-the-grid-owns-its-cell-editor.md)
 - [0044 The smoke flow settles apps with a round trip before it stops one](adr/0044-the-smoke-flow-settles-apps-with-a-round-trip-before-it-stops-one.md)
+- [0045 The cell editor grows to its text](adr/0045-the-cell-editor-grows-to-its-text.md)
 
 ## Specs
 

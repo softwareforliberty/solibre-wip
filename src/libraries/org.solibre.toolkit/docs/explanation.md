@@ -69,9 +69,12 @@ messages, while the app is busy, so no key typed meanwhile is lost.
 A grid owns its cell editor. It is a field the grid makes with itself and
 holds as its one child, so an app never makes, sees or places one. It has no
 frame, no radius and no ring, the cell's fill and font, and its text at the
-same place as the cell's own text, so opening an edit changes nothing the user
-sees but the caret. The selected cell's outline, drawn as ever, marks the cell
-being edited. An app may link a second field, such as a spreadsheet's formula
+same place as the cell's own text (a number's or `kEnd` cell's text at its end,
+while it fits the cell), so opening an edit changes nothing the user sees but
+the caret. As the text gets longer the editor grows right to the text's width,
+up to the limit edge, covering the cells it lies over, and then scrolls its
+text; the selected cell's outline, drawn as ever, goes around the whole editor.
+ADR 0045 records this. An app may link a second field, such as a spreadsheet's formula
 bar, with `SetLinkedField`: the grid keeps it and the cell editor showing the
 same text, so the app handles one edit and neither field is the grid's owner.
 The name says what the field is to the grid, a field linked to the cell

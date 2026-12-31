@@ -57,7 +57,7 @@ References are `A1` to `Z1000`; a range is two of them joined by `:`.
 | Key | Does |
 | --- | --- |
 | Arrows, Tab, Shift+Tab, Enter, Shift+Enter | move the selection |
-| any text | start an edit replacing the cell, in the cell editor over it |
+| any text | start an edit replacing the cell, in the cell editor over it, which grows right with the text |
 | F2, a click on the formula bar | edit the cell's contents, in the cell editor or the formula bar (the grid's linked field) |
 | Enter, Tab, Up, Down while editing | commit and move |
 | Escape while editing | cancel |

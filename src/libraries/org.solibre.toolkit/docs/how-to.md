@@ -108,7 +108,8 @@ A window holds one grid; a second `Add` gives `kLimit`.
 
 The grid edits its own cells. F2, a press of count 2 or typing on the selected
 cell opens an edit in the grid's cell editor, which the grid makes, styles as
-the cell and keeps in the window: you make no field. Handle the edit with
+the cell, grows to its text up to the edge of the cell area and keeps in the
+window: you make no field. Handle the edit with
 `OnStartEdit`, `OnPending`, `OnCommit`, `OnCancel` and `OnClear`, and set the
 cell from the commit. To open one yourself, call
 `grid.OpenEdit(row, column, EditPlace::kCell, text)`.

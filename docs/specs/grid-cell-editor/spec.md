@@ -34,6 +34,8 @@ grid opens real edits.
 - Growing the cell editor to the right past its cell as its text gets
   longer (Excel, Calc, Sheets, Qt's `QExpandingLineEdit`). This goes in
   `.vibes/ideas/` as a later task.
+  Now: grid-editor-follow-ups R14, R15: the cell editor grows right to its
+  text's width, up to the limit edge, then scrolls.
 - A pluggable editor, such as a delegate or a widget per cell.
 - The demo's commit-then-set behavior that draws `210HELLO`: that is
   spreadsheet R19 as written.
@@ -87,6 +89,9 @@ grid opens real edits.
   scrolled out of view; and taking no traversal focus while no edit is
   open in it (toolkit-demo R23). It is hidden while no edit is open over
   the cell, including while the edit is in the linked field.
+  Now: grid-editor-follow-ups R14, R16, R20: its place is the cell's left
+  edge to its text's width, never less than the cell, and a press in the
+  grown part is a press on it.
 - **R4:** Typing in the cell editor joins no undo stack, as a field with
   `SetJoinsUndo(false)` today: Super+Z undoes its typing in it
   (text-editor R43, R44). The window's Undo and Redo act as spreadsheet R23
@@ -105,6 +110,10 @@ grid opens real edits.
   to keep the caret in view, as a field's text does inside its padding.
   It does this whatever the cell's kind: a `kNumber` or `kEnd` cell's edit
   is left-aligned, as Spreadsheet's edit is today.
+  Now: grid-editor-follow-ups R14, R15, R19: the box is the cell's left
+  edge to the text's width, up to the limit edge, and the text scrolls only
+  past it; a `kNumber` or `kEnd` cell's text ends at the end text place
+  while it fits the cell, and starts at the text place otherwise.
 - **R6:** The cell editor draws its text at the same device pixel,
   across and down, as the grid draws the same text left-aligned in that
   cell, at scales 1 and 2. A native test pins this at both scales for each
@@ -113,6 +122,10 @@ grid opens real edits.
     the edit open holding `5`;
   - F2 on a `kStart` cell showing `hello`, with the edit opened holding
     `hello`: the shown text, then the open edit.
+
+  Now: grid-editor-follow-ups R19, R25: the match extends to a
+  right-aligned cell, where the grid ends the text at the end text place,
+  and to a grown editor.
 - **R7:** While an edit is open over a cell, the grid's ordinary selected
   cell outline marks that cell, drawn as it is with no edit open: wholly
   visible, with neither it nor the grid lines covered by the cell editor's
@@ -120,6 +133,8 @@ grid opens real edits.
   It is in `grid.selection.inactive` while the linked field has the focus
   or the window isn't active. Nothing else marks the cell, and the grid as
   a whole still draws no focus ring.
+  Now: grid-editor-follow-ups R18: the outline goes around the whole grown
+  editor.
 
 ### The two fields in step
 
@@ -320,6 +335,8 @@ None.
   `text-field`, with no label.
 - Edits are left-aligned whatever the cell's kind (R5), as Spreadsheet's
   edits are today and as other spreadsheets edit.
+  Now: grid-editor-follow-ups R19, R25: a right-aligned cell's edit follows
+  the fit rule, ending at the end text place while its text fits the cell.
 
 ## Open questions
 
@@ -331,3 +348,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-30 | Interfaces | A widened tree rule with no message change keeps the `app` interface at version 12. | The user's answer to the design's open question on the interface's version. |
 | 2026-12-30 | R2 | A linked field taken out of the window is no place for `OpenEdit`, which gives `kOutOfRange`; a pending linked-field press then opens in the cell editor | Review: the toolkit and the worker disagreed about which field held the edit, so typing went to a detached field |
+| 2026-12-31 | Out of scope (growth), R3, R5, R6, R7, Assumptions | `Now: grid-editor-follow-ups` lines: the cell editor grows to its text's width up to the limit edge, a right-aligned cell's text follows the fit rule, and the outline goes around the grown editor | grid-editor-follow-ups R23 |

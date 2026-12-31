@@ -10,7 +10,8 @@ is busy: the worker answers them, and keeps the text you type until the app
 catches up.
 
 The field you type in over a cell is the grid's own cell editor, which the
-toolkit makes and styles as the cell, so Spreadsheet makes no edit field. The
+toolkit makes and styles as the cell, so Spreadsheet makes no edit field; it
+grows right with a long formula, up to the edge of the cell area. The
 formula bar is the grid's linked field: Spreadsheet links it with
 `SetLinkedField`, and the grid keeps it and the cell editor showing the same
 text while you edit. While no edit is open, Spreadsheet sets the bar to the

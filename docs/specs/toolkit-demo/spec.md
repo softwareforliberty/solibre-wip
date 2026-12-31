@@ -301,6 +301,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   off draws none.
   Now: grid-cell-editor R5, R7: a grid's cell editor draws no ring; the selected
   cell's outline marks the cell being edited.
+  Now: grid-editor-follow-ups R14, R18: the outline marks the whole grown cell
+  editor, which grows right to its text's width up to the limit edge.
 - **R25:** Space or Enter on a focused button presses it until that key's
   release, sending `pressed` at the key's press, and `released` and
   `clicked` at its release, as a pointer click does. When the focus leaves
@@ -1475,3 +1477,4 @@ None.
 | 2026-12-30 | R23, R24, Scene nodes (`grid`), Tree rules | `Now: grid-cell-editor` lines: the grid's cell editor takes no traversal focus while closed and draws no ring; `bar` is `linked-field`; a `grid` holds one `field` child | grid-cell-editor R14, build batch 5, entry 5.1 |
 | 2026-12-30 | R48, Limits | `Now: steadier-speed-checks` lines: a `pong` may also answer the oldest settle ping, which is never the watch's ping | steadier-speed-checks R19, R21 (build batch 10, entry 10.2) |
 | 2026-12-31 | Smoke test | The row `demo animates` settles after the `Progress bar` click and takes dumps until three in a row match outside the `controls-progress` box; it no longer names the `digits` box | smoke-flakes R4 |
+| 2026-12-31 | R24 | A `Now: grid-editor-follow-ups R14, R18` line: the outline marks the grown cell editor | grid-editor-follow-ups R23 |

@@ -232,6 +232,8 @@ Dialog, Pop-up menu, Item and Checkable item.
   grid draws no focus ring.
   Now: grid-cell-editor R7: the outline stays while a cell editor is open over
   the cell, in `grid.selection` while the cell editor has the focus.
+  Now: grid-editor-follow-ups R18: while the cell editor is open the outline
+  goes around the whole grown editor, not only its cell.
 - **R22:** While a grid with a selected cell does not have focus, the cell's
   outline is drawn in the new role `grid.selection.inactive`.
   Now: grid-cell-editor R7: the outline is also in `grid.selection.inactive`
@@ -706,3 +708,4 @@ None.
 | 2026-12-26 | R41 | toolkit-demo's Accessibility roles gets a `Now: toolkit-polish R18, R50` line | rebuild-1 project-docs-reviewer 1 |
 | 2026-12-25 | R10 | A disabled text field or text area dims its text | batch 1: the field has a disabled fill, so its text follows R6's shared color; controls.png shows it |
 | 2026-12-30 | R21, R22 | `Now: grid-cell-editor R7` lines: the outline's color follows the cell editor's focus too | grid-cell-editor R14, build batch 5, entry 5.1 |
+| 2026-12-31 | R21 | A `Now: grid-editor-follow-ups R18` line: the outline goes around the grown cell editor | grid-editor-follow-ups R23 |
