@@ -784,6 +784,9 @@ Effects Interaction::ForgetPresses(const ResolvedFrame &frame) {
     pressed_.reset();
     effects.redraw = true;
   }
+  effects.redraw = effects.redraw || !key_presses_.empty();
+  key_presses_.clear();
+  taken_.clear();
   grab_.reset();
   pressed_over_ = false;
   held_ = 0;

@@ -108,8 +108,9 @@ glossary's.
   without a release: the area is disabled, hidden or taken out of its window,
   its window closes, its worker is replaced, or the display's core restarts,
   which loses the release. After a core restart, a press on a scroll bar, a
-  divider, a button or text ends too, and clicks nothing. An area that is
-  destroyed calls nothing more.
+  divider, a button or text ends too, and clicks nothing, whether a pointer
+  button holds it or Space or Enter does. An area that is destroyed calls
+  nothing more.
 - **R10:** While the app's connection can't take messages, the worker keeps
   an area's events in order, with up to 1,024 `kDrag`s for the connection,
   counted apart from R3's 1,024 inputs; a further one replaces the newest kept
@@ -488,3 +489,4 @@ None.
 | 2026-12-31 | R8 | Excepts a core restart or a new worker from the wait for every button to be up | rebuild-2 spec-reviewer 1: no release arrives for a button held through one |
 | 2026-12-31 | R9 | A core restart also ends a press on a scroll bar, a divider, a button or text | rebuild-2 bug-reviewer 1: its release is lost too, so a thumb went on being dragged with no button down |
 | 2026-12-31 | R12 | `SetStep` refuses the smallest double above 0 | rebuild-2 bug-reviewer 2: its half is 0, so the value became NaN |
+| 2026-12-31 | R9 | A core restart also ends a press of a button by Space or Enter | rebuild-3 bug-reviewer 1: its release is lost too, so the button stayed pressed |

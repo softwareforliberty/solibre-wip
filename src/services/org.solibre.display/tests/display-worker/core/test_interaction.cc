@@ -2882,6 +2882,22 @@ void TestForgottenPressesLetGoOfADivider() {
              .dividers.empty());
 }
 
+// Covers: canvas-slider R9: a core that restarts loses the release, so a button
+// held by Space is let go.
+void TestForgottenPressesLetGoOfAButtonHeldBySpace() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  (void)interaction.OnKey(Key(keys::kSpace), frame);
+
+  const Effects forgotten = interaction.ForgetPresses(frame);
+
+  Expect(forgotten.redraw);
+  Expect(!interaction.States(9).pressed);
+  Expect(!interaction.OnKey(Key(keys::kSpace, false), frame).taken);
+}
+
 // Covers: toolkit-showcase R9: the pointer within 3 units of an enabled
 // divider shows the left-right cursor, and a disabled one shows the arrow.
 void TestTheCursorOverADividerIsAcross() {
@@ -3436,6 +3452,7 @@ int main() {
   TestTheReleaseEndsTheDragAndADisabledDividerIsNotGrabbed();
   TestTheDragStartsFromTheWidthAtTheGrab();
   TestForgottenPressesLetGoOfADivider();
+  TestForgottenPressesLetGoOfAButtonHeldBySpace();
   TestTheCursorOverADividerIsAcross();
   TestTheFirstFocusIsTheGrid();
   TestAFocusedGridsKeysGoToItsEditorAndAreTaken();

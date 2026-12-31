@@ -199,7 +199,7 @@ class Interaction {
 
   /// The releases of the buttons held are lost, as with a new core channel: a
   /// box press ends in `cancel`, a press on a scroll bar, divider, button or
-  /// text ends and clicks nothing, and no button counts as held.
+  /// text ends and clicks nothing, and no button or key counts as held.
   [[nodiscard]] Effects ForgetPresses(const ResolvedFrame &frame);
 
   /// A frame was shown: a first focus that waited for one is given now.
