@@ -55,8 +55,10 @@ using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::KeyOn;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::PressOnTheFirstCell;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
@@ -73,38 +75,15 @@ struct Sheet {
   TextField &linked = column.Add(std::make_unique<TextField>()).value().get();
 };
 
-// The worker's report of a Down key on the focused grid, which the grid's own
-// input takes as a selection move.
-app::Key KeyOn(std::uint32_t node, std::uint32_t keysym, std::string text) {
-  return app::Key{.window = 1,
-                  .keysym = keysym,
-                  .text = std::move(text),
-                  .pressed = true,
-                  .repeat = false,
-                  .modifiers = 0,
-                  .focus = static_cast<std::int32_t>(node),
-                  .time = 0};
-}
-
 app::Key KeyOnTheGrid(std::uint32_t keysym, std::string text) {
   return KeyOn(kGrid, keysym, std::move(text));
 }
 
+// The worker's report of a Down key on the focused grid, which the grid's own
+// input takes as a selection move.
 app::Key DownKey() {
   constexpr std::uint32_t kDown = 0xff54;
   return KeyOnTheGrid(kDown, "");
-}
-
-// The worker's report of a press of count 1 on `node`, a node of the grid.
-app::GridPointer PressOn(std::uint32_t node) {
-  return app::GridPointer{.window = 1,
-                          .node = node,
-                          .row = 0,
-                          .column = 0,
-                          .header = false,
-                          .count = 1,
-                          .modifiers = 0,
-                          .time = 0};
 }
 
 void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
@@ -444,8 +423,9 @@ void TestAnEditStartedByF2IsInTheCell() {
 void TestAPressOnTheLinkedFieldDuringAPendingEditStartsItThere() {
   Sheet sheet;
 
-  const auto places = StartPlaces(sheet, {Messages(KeyOnTheGrid('5', "5")),
-                                          Messages(PressOn(kLinkedField))});
+  const auto places =
+      StartPlaces(sheet, {Messages(KeyOnTheGrid('5', "5")),
+                          Messages(PressOnTheFirstCell(kLinkedField, 0))});
 
   Expect(!places.empty() && places.back() == EditPlace::kLinkedField);
 }
@@ -543,8 +523,10 @@ void TestTheCellEditorHasTheCellsLookAndNoRing() {
   Expect(set.container.border_width == 0 && set.container.radius.empty());
   Expect(set.container.padding_top == "0" &&
          set.container.padding_bottom == "0");
-  Expect(set.container.padding_left == "4" &&
-         set.container.padding_right == "4");
+  const auto side = std::to_string(
+      static_cast<int>(solibre::display::scene::kGridCellPadding));
+  Expect(set.container.padding_left == side &&
+         set.container.padding_right == side);
   Expect(set.font == "font.body" && set.colour == "text.body");
 }
 
@@ -587,6 +569,32 @@ void TestTheCellEditorJoinsNoUndoStack() {
   Expect(editor != nullptr && !editor->Props().joins_undo);
 }
 
+// A turn that adds up to `per_turn` labels to `column`, kept in `labels`,
+// until one is refused with `refusal`.
+void AddLabels(Column &column,
+               std::vector<std::reference_wrapper<Label>> &labels,
+               Error &refusal, int per_turn) {
+  for (int i = 0; i < per_turn && refusal == Error::kOutOfRange; ++i) {
+    auto added = column.Add(std::make_unique<Label>("x"));
+    if (!added) {
+      refusal = added.error();
+      return;
+    }
+    labels.emplace_back(added->get());
+  }
+}
+
+// A turn that adds a grid to `column`, which the full window refuses with
+// `grid_refusal`, then a label, which the room the refusal left takes.
+void AddAGridThenALabel(Harness &harness, Column &column, Error &grid_refusal) {
+  const auto grid = column.Add(std::make_unique<Grid>(harness.App()));
+  Expect(!grid.has_value());
+  if (!grid.has_value()) {
+    grid_refusal = grid.error();
+  }
+  Expect(column.Add(std::make_unique<Label>("last")).has_value());
+}
+
 // Covers: grid-cell-editor R1: joining a grid counts its cell editor, so a
 // grid with one node's room left is refused with the window unchanged.
 void TestAGridIsRefusedWithTooManyNodesWhenItsCellEditorHasNoRoom() {
@@ -597,30 +605,15 @@ void TestAGridIsRefusedWithTooManyNodesWhenItsCellEditorHasNoRoom() {
   Error refusal = Error::kOutOfRange;
   Error grid_refusal = Error::kOutOfRange;
   constexpr int kPerTurn = 800;
-  const std::function<void()> fill = [&] {
-    for (int i = 0; i < kPerTurn && refusal == Error::kOutOfRange; ++i) {
-      auto added = column.Add(std::make_unique<Label>("x"));
-      if (!added) {
-        refusal = added.error();
-        return;
-      }
-      labels.emplace_back(added->get());
-    }
-  };
-  std::vector<std::function<void()>> turns(6, fill);
+  std::vector<std::function<void()>> turns(
+      6, [&] { AddLabels(column, labels, refusal, kPerTurn); });
   // Frees one node of room, which a grid and its cell editor need two of.
   turns.emplace_back([&] {
     const auto removed = column.Remove(labels.back().get());
     Expect(removed.has_value());
   });
-  turns.emplace_back([&] {
-    const auto grid = column.Add(std::make_unique<Grid>(harness.App()));
-    Expect(!grid.has_value());
-    if (!grid.has_value()) {
-      grid_refusal = grid.error();
-    }
-    Expect(column.Add(std::make_unique<Label>("last")).has_value());
-  });
+  turns.emplace_back(
+      [&] { AddAGridThenALabel(harness, column, grid_refusal); });
 
   InTurns(harness, std::move(turns));
 
@@ -705,16 +698,16 @@ void TestAPendingLinkedFieldPressOpensInTheCellEditorOnceItLeftTheWindow() {
   // A start handler, as an app has, which leaves the edit to the test.
   sheet.grid.OnStartEdit([](Cell, EditPlace) {});
 
-  InTurns(sheet.harness,
-          {[] {}, [] {},
-           [&] {
-             Expect(sheet.column.Remove(sheet.linked).has_value());
-             opened =
-                 sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "").has_value();
-           },
-           [] {}},
-          {Messages(KeyOnTheGrid('5', "5")), Messages(PressOn(kLinkedField)),
-           Messages(), Messages()});
+  InTurns(
+      sheet.harness,
+      {[] {}, [] {},
+       [&] {
+         Expect(sheet.column.Remove(sheet.linked).has_value());
+         opened = sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "").has_value();
+       },
+       [] {}},
+      {Messages(KeyOnTheGrid('5', "5")),
+       Messages(PressOnTheFirstCell(kLinkedField, 0)), Messages(), Messages()});
 
   Expect(opened);
   const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());

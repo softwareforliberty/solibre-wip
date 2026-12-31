@@ -157,6 +157,35 @@ class Harness {
   return failed;
 }
 
+/// The worker's report of a pressed key `keysym` with `text`, while `node` has
+/// the focus.
+[[nodiscard]] inline app::Key KeyOn(std::uint32_t node, std::uint32_t keysym,
+                                    std::string text) {
+  return app::Key{.window = 1,
+                  .keysym = keysym,
+                  .text = std::move(text),
+                  .pressed = true,
+                  .repeat = false,
+                  .modifiers = 0,
+                  .focus = static_cast<std::int32_t>(node),
+                  .time = 0};
+}
+
+/// The worker's report of a press of count 1 on the cell at row 0, column 0 of
+/// the grid `node`, at `time` milliseconds; the toolkit counts presses from
+/// their times.
+[[nodiscard]] inline app::GridPointer PressOnTheFirstCell(std::uint32_t node,
+                                                          std::uint64_t time) {
+  return app::GridPointer{.window = 1,
+                          .node = node,
+                          .row = 0,
+                          .column = 0,
+                          .header = false,
+                          .count = 1,
+                          .modifiers = 0,
+                          .time = time};
+}
+
 /// Whether `result` is a failure, and with `error`.
 [[nodiscard]] inline bool Is(const auto &result, Error error) {
   return !result.has_value() && result.error() == error;

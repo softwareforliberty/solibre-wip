@@ -6,10 +6,11 @@
 // input, cut at 256 bytes, a number or else text, an empty one clearing it),
 // Escape leaves it, and BackSpace with nothing open clears it.
 // jscpd:ignore-start (a test names the headers and symbols it uses)
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -35,8 +36,10 @@ using solibre::toolkit::Grid;
 using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::KeyOn;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::PressOnTheFirstCell;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
@@ -49,8 +52,6 @@ constexpr std::uint32_t kEscape = 0xff1b;
 constexpr std::uint32_t kBackSpace = 0xff08;
 constexpr std::uint32_t kLetter = 'x';
 
-// jscpd:ignore-start (a test names what it sets up, and the toolkit's tests
-// have the same rig)
 // A grid of 10 by 10 whose cell 0, 0 shows `first`, watched by the demo.
 class DemoSheet {
  public:
@@ -92,6 +93,32 @@ class DemoSheet {
     return sets;
   }
 
+  // F2 opens an edit and Enter commits it; the one cell set it made, as
+  // `OnlySet`.
+  [[nodiscard]] std::optional<app::SetCells> CommitAnEdit() {
+    Run({Messages(KeyOn(kGrid, kF2, "")),
+         Messages(KeyOn(kCellEditor, kEnter, "\r"))});
+    return OnlySet();
+  }
+
+  // The test fails unless an edit of the cell editor opened holding `text`.
+  void ExpectAnEditHolding(const std::string &text, std::size_t opens_count) {
+    const auto opens = Opens();
+    Expect(opens.size() == opens_count && opens.at(0).field == kCellEditor);
+    Expect(EditorText() == text);
+  }
+
+  // The one cell set the app sent after the seed's, the test failing for any
+  // other number of sets or cells; none then.
+  [[nodiscard]] std::optional<app::SetCells> OnlySet() {
+    const auto sets = Sets();
+    Expect(sets.size() == 1 && sets.at(0).cells.size() == 1);
+    if (sets.empty() || sets.at(0).cells.empty()) {
+      return std::nullopt;
+    }
+    return sets.at(0);
+  }
+
  private:
   Harness harness_;
   Column &column_ = ContentOf<Column>(harness_);
@@ -100,30 +127,6 @@ class DemoSheet {
   std::shared_ptr<DemoGridCells> cells_;
 };
 
-app::Key KeyOn(std::uint32_t node, std::uint32_t keysym, std::string text) {
-  return app::Key{.window = 1,
-                  .keysym = keysym,
-                  .text = std::move(text),
-                  .pressed = true,
-                  .repeat = false,
-                  .modifiers = 0,
-                  .focus = static_cast<std::int32_t>(node),
-                  .time = 0};
-}
-
-// The worker's report of a press on the grid's cell 0, 0 at `time`
-// milliseconds; the toolkit counts presses from their times.
-app::GridPointer PressOnTheFirstCell(std::uint64_t time) {
-  return app::GridPointer{.window = 1,
-                          .node = kGrid,
-                          .row = 0,
-                          .column = 0,
-                          .header = false,
-                          .count = 1,
-                          .modifiers = 0,
-                          .time = time};
-}
-
 // Covers: grid-cell-editor R12: F2 opens an edit over the cell holding its
 // shown text.
 void TestF2OpensAnEditHoldingTheShownText() {
@@ -131,8 +134,7 @@ void TestF2OpensAnEditHoldingTheShownText() {
 
   sheet.Run({Messages(KeyOn(kGrid, kF2, ""))});
 
-  Expect(sheet.Opens().size() == 1 && sheet.Opens().at(0).field == kCellEditor);
-  Expect(sheet.EditorText() == "7");
+  sheet.ExpectAnEditHolding("7", 1);
 }
 
 // Covers: grid-cell-editor R12: a press of count 2, two within 500 ms, opens an
@@ -140,10 +142,10 @@ void TestF2OpensAnEditHoldingTheShownText() {
 void TestAPressOfCount2OpensAnEditHoldingTheShownText() {
   DemoSheet sheet("7");
 
-  sheet.Run({Messages(PressOnTheFirstCell(0), PressOnTheFirstCell(100))});
+  sheet.Run({Messages(PressOnTheFirstCell(kGrid, 0),
+                      PressOnTheFirstCell(kGrid, 100))});
 
-  Expect(sheet.Opens().size() == 1 && sheet.Opens().at(0).field == kCellEditor);
-  Expect(sheet.EditorText() == "7");
+  sheet.ExpectAnEditHolding("7", 1);
 }
 
 // Covers: grid-cell-editor R12: typing on a cell opens an edit holding the
@@ -153,8 +155,7 @@ void TestTypingOpensAnEditHoldingTheTypedText() {
 
   sheet.Run({Messages(KeyOn(kGrid, kLetter, "x"))});
 
-  Expect(!sheet.Opens().empty() && sheet.Opens().at(0).field == kCellEditor);
-  Expect(sheet.EditorText() == "x");
+  sheet.ExpectAnEditHolding("x", 1);
 }
 
 // Covers: grid-cell-editor R12: a commit sets the cell to the committed text,
@@ -162,47 +163,35 @@ void TestTypingOpensAnEditHoldingTheTypedText() {
 void TestACommitSetsTheCellAsANumber() {
   DemoSheet sheet("7");
 
-  sheet.Run({Messages(KeyOn(kGrid, kF2, "")),
-             Messages(KeyOn(kCellEditor, kEnter, "\r"))});
-
-  const auto sets = sheet.Sets();
-  Expect(sets.size() == 1 && sets.at(0).cells.size() == 1);
-  if (sets.empty() || sets.at(0).cells.empty()) {
+  const auto set = sheet.CommitAnEdit();
+  if (!set) {
     return;
   }
-  Expect(sets.at(0).texts == "7");
-  Expect(sets.at(0).cells.at(0).kind == app::CellKind::kNumber);
+  Expect(set->texts == "7");
+  Expect(set->cells.at(0).kind == app::CellKind::kNumber);
 }
 
 // Covers: grid-cell-editor R12: a text that is no number is set as text.
 void TestACommitOfATextSetsTheCellAsText() {
   DemoSheet sheet("abc");
 
-  sheet.Run({Messages(KeyOn(kGrid, kF2, "")),
-             Messages(KeyOn(kCellEditor, kEnter, "\r"))});
-
-  const auto sets = sheet.Sets();
-  Expect(sets.size() == 1 && sets.at(0).cells.size() == 1);
-  if (sets.empty() || sets.at(0).cells.empty()) {
+  const auto set = sheet.CommitAnEdit();
+  if (!set) {
     return;
   }
-  Expect(sets.at(0).texts == "abc");
-  Expect(sets.at(0).cells.at(0).kind == app::CellKind::kStart);
+  Expect(set->texts == "abc");
+  Expect(set->cells.at(0).kind == app::CellKind::kStart);
 }
 
 // Covers: grid-cell-editor R12: a commit of nothing clears the cell.
 void TestACommitOfNothingClearsTheCell() {
   DemoSheet sheet("");
 
-  sheet.Run({Messages(KeyOn(kGrid, kF2, "")),
-             Messages(KeyOn(kCellEditor, kEnter, "\r"))});
-
-  const auto sets = sheet.Sets();
-  Expect(sets.size() == 1 && sets.at(0).cells.size() == 1);
-  if (sets.empty() || sets.at(0).cells.empty()) {
+  const auto set = sheet.CommitAnEdit();
+  if (!set) {
     return;
   }
-  Expect(sets.at(0).cells.at(0).bytes == 0);
+  Expect(set->cells.at(0).bytes == 0);
 }
 
 // Covers: grid-cell-editor R12: a commit with `after_input` sets the cell's
@@ -245,15 +234,12 @@ void TestBackSpaceWithNothingOpenClearsTheCell() {
 
   sheet.Run({Messages(KeyOn(kGrid, kBackSpace, ""))});
 
-  const auto sets = sheet.Sets();
-  Expect(sets.size() == 1 && sets.at(0).cells.size() == 1);
-  if (sets.empty() || sets.at(0).cells.empty()) {
+  const auto set = sheet.OnlySet();
+  if (!set) {
     return;
   }
-  Expect(sets.at(0).cells.at(0).bytes == 0);
+  Expect(set->cells.at(0).bytes == 0);
 }
-
-// jscpd:ignore-end
 
 }  // namespace
 

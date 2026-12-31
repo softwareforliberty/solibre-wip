@@ -23,6 +23,7 @@
 #include "../../drawing/fixtures.h"
 #include "../../render/reference.h"
 #include "../../text/font_files.h"
+#include "../core/cell_editor_field.h"
 #include "../core/placed.h"
 #include "../core/rule_unicode.h"
 #include "core/field_drawing.h"
@@ -68,6 +69,7 @@ using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::testing::Added;
+using solibre::display::testing::CellEditorField;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::MemoryFonts;
@@ -1263,21 +1265,7 @@ Image GridEditCase(double scale) {
   Expect(trees.Apply(grid).has_value());
   Expect(trees.Apply(Added(kCellEditorNode, app::NodeKind::kField, kGridNode))
              .has_value());
-  auto editor = Placed<app::SetField>(kCellEditorNode, 0, 0, 100, 24);
-  editor.container.fill = "grid.fill";
-  editor.container.border_width = 0;
-  editor.container.radius = "";
-  editor.container.padding_left = "4";
-  editor.container.padding_right = "4";
-  editor.container.padding_top = "0";
-  editor.container.padding_bottom = "0";
-  editor.item.focus_ring = false;
-  editor.font = "font.body";
-  editor.colour = "text.body";
-  editor.text = text;
-  editor.max_length = 1024;
-  editor.item.enabled = true;
-  Expect(trees.Apply(editor).has_value());
+  Expect(trees.Apply(CellEditorField(kCellEditorNode, text)).has_value());
   (void)trees.Commit();
   const auto &tree = trees.Committed(1)->tree;
   Drawing drawing(Variant::kLight, scale);

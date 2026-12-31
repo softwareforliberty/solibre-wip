@@ -17,6 +17,7 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "cell_editor_field.h"
 #include "core/frame.h"
 #include "core/scene_tree.h"
 #include "core/window_scene.h"
@@ -29,6 +30,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
+#include "scene/grid_geometry.h"
 #include "scene/keysyms.h"
 #include "scene/text_layout.h"
 
@@ -53,7 +55,9 @@ using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::WindowScene;
+using solibre::display::scene::kGridCellPadding;
 using solibre::display::testing::Added;
+using solibre::display::testing::CellEditorField;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
@@ -77,7 +81,7 @@ constexpr std::uint32_t kSpacer = 8;
 // Window 1 of 400 by 300 holding a linked field 3 at (0, 0) and a grid 5 of
 // 100 rows by 30 columns at (0, 40), 300 by 200, whose child is the cell
 // editor 4, with the look the toolkit gives it: the grid's fill, no border,
-// radius or ring, and 4 units of padding at the sides.
+// radius or ring, and the cell padding at the sides.
 class Rig {
  public:
   // With `in_scroll` the grid is 300 units down in a scroll box 100 high, so
@@ -141,21 +145,7 @@ class Rig {
 
   // The cell editor's look, holding `text`.
   void SetCellEditorText(const std::string &text) {
-    auto field = Placed<app::SetField>(kCell, 0, 0, 100, 24);
-    field.container.fill = "grid.fill";
-    field.container.border_width = 0;
-    field.container.radius = "";
-    field.container.padding_left = "4";
-    field.container.padding_right = "4";
-    field.container.padding_top = "0";
-    field.container.padding_bottom = "0";
-    field.item.focus_ring = false;
-    field.font = "font.body";
-    field.colour = "text.body";
-    field.text = text;
-    field.max_length = 1024;
-    field.item.enabled = true;
-    Expect(trees_.Apply(field).has_value());
+    Expect(trees_.Apply(CellEditorField(kCell, text)).has_value());
   }
 
   // The app's cells, committed, answered and shown.
@@ -527,7 +517,7 @@ void TestAnEditInAWhollyClippedGridStaysOpen() {
 }
 
 // Covers: grid-cell-editor R5: a text wider than the cell, with the caret at
-// its end, shows only between 4 units in from each side of the cell.
+// its end, shows only between the cell padding in from each side of the cell.
 void TestTheCellEditorsTextShowsOnlyInsideItsPadding(double scale) {
   Rig rig(scale);
   rig.Open(kCell);
@@ -538,7 +528,7 @@ void TestTheCellEditorsTextShowsOnlyInsideItsPadding(double scale) {
                             .caret = text.size(),
                             .anchor = text.size()});
   const auto &box = rig.Node(kCell).device;
-  const int pad = static_cast<int>(4 * scale);
+  const int pad = static_cast<int>(kGridCellPadding * scale);
   const auto clips = rig.GlyphClipsOver(rig.Drawn());
   Expect(!clips.empty());
   for (const auto &clip : clips) {
@@ -559,7 +549,7 @@ void TestTheCellEditorsSelectionShowsOnlyInsideItsPadding(double scale) {
                             .caret = text.size(),
                             .anchor = 0});
   const auto &node = rig.Node(kCell);
-  const int pad = static_cast<int>(4 * scale);
+  const int pad = static_cast<int>(kGridCellPadding * scale);
   Expect(!node.selection.empty());
   for (const auto &shown : node.selection) {
     Expect(shown.x >= node.device.x + pad &&
