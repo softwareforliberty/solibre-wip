@@ -261,9 +261,10 @@ _Avoid:_ hint, balloon, info tip
 A short exchange with the user in a small window an app's window, or the
 app, owns, kept above an owning window: a text and a row of answer
 buttons, each with a role: Enter presses the default one, Escape the
-cancel one, and a destructive one is drawn as dangerous. Either a prompt
-dialog or a message dialog; the toolkit's `Dialog`. An app's alerts, such
-as Text Editor's Save changes, are dialogs.
+cancel one, and a destructive one is drawn as dangerous. It is a prompt,
+message, input or progress dialog; a progress dialog has at most a cancel
+button, which asks the app to stop. The toolkit's `Dialog`. An app's alerts,
+such as Text Editor's Save changes, are dialogs.
 _Avoid:_ popup, modal, sheet (a Sheet is a Spreadsheet document's cells)
 
 **Prompt dialog:**
@@ -273,6 +274,41 @@ Don't Save / Cancel; the toolkit's `PromptDialog`.
 **Message dialog:**
 A dialog that tells something, with one button to dismiss it, such as an
 open's failure; the toolkit's `MessageDialog`.
+
+**Input dialog:**
+A dialog that asks for one line of text, answering with the text or none
+when canceled, with an optional check of what is acceptable; the toolkit's
+`InputDialog`.
+_Avoid:_ text prompt, prompt dialog (which only has buttons)
+
+**Progress dialog:**
+A dialog showing how far some work has come, with a text, a progress bar
+and an optional cancel button, which the app closes when the work ends. If
+the app lets the user close it too, the work goes on without it. The
+toolkit's `ProgressDialog`.
+_Avoid:_ progress window, busy dialog
+
+**Progress bar:**
+A track with a bar showing how much of some work is done, or, with no
+value, running along it by itself while the work's length isn't known; with
+a percentage label beside it if the app turns one on. The toolkit's
+`ProgressBar`.
+_Avoid:_ progress indicator, loading bar, gauge
+
+**Group box:**
+A titled, bordered box around controls that belong together, disabled as
+one; the toolkit's `GroupBox`.
+_Avoid:_ frame, fieldset, card (the card layout is a window's)
+
+**Collapsible section:**
+A header with a chevron and a title that shows or hides the content below
+it, which keeps its state while hidden; the toolkit's `CollapsibleSection`.
+_Avoid:_ expander, disclosure group, accordion (several of them)
+
+**Stepper:**
+A field holding a number within a range, with an up and a down button that
+move it by a step; the app holds the number. The toolkit's `Stepper`.
+_Avoid:_ spin box, spin button, number field, spinner (a busy mark)
 
 **Title-bar buttons:**
 The buttons an app asks for in a window's title bar: close, minimize and
