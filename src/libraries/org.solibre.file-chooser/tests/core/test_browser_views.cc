@@ -14,6 +14,7 @@
 
 // jscpd:ignore-start (the same includes as the browser header it tests)
 #include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>

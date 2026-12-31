@@ -34,6 +34,7 @@
 #include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/listing.h>
 #include <solibre/file-chooser/navigation.h>
+#include <solibre/file-chooser/reach.h>
 #include "core/command.h"
 #include "core/files_app.h"
 #include "core/keys.h"

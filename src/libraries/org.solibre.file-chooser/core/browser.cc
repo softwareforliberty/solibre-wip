@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-chooser/sidebar.h>
 // jscpd:ignore-end
 

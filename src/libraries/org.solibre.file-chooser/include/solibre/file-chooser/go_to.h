@@ -9,6 +9,7 @@
 #include <string>
 
 #include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 

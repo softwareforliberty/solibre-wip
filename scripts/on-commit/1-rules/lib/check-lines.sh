@@ -1661,7 +1661,7 @@ config_client_allowed() {
 
 # The file-chooser's entry headers of the pure core (design, File-chooser
 # core), which the library's pure layers and its entry headers may name.
-readonly CHOOSER_CORE_HEADERS='(pins_port|listing|sidebar|browser|go_to|navigation_keys)'
+readonly CHOOSER_CORE_HEADERS='(pins_port|listing|sidebar|browser|reach|go_to|navigation_keys)'
 
 # Prints the regex of the includes an entry-point header of the libraries
 # lets through (design, Boundary rules): a pure header, standard names and
@@ -1718,6 +1718,7 @@ library_public_allowed() {
       */include/solibre/file-chooser/listing.h | \
       */include/solibre/file-chooser/sidebar.h | \
       */include/solibre/file-chooser/browser.h | \
+      */include/solibre/file-chooser/reach.h | \
       */include/solibre/file-chooser/go_to.h | \
       */include/solibre/file-chooser/navigation_keys.h)
       # navigation_keys.h also names the toolkit's modifiers (adoption R4).

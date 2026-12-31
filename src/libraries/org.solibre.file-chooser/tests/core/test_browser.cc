@@ -5,6 +5,7 @@
 // keys, the sidebar's places, Back and Forward, the home folder as the top, and
 // what takes the list's place when a folder can't be read or is empty.
 #include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>

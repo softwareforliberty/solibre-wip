@@ -15,6 +15,7 @@
 #include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/path_bar.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-operations/places.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"

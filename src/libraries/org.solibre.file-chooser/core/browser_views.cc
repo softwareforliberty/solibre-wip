@@ -15,6 +15,7 @@
 
 #include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/entry_texts.h>
 #include <solibre/file-operations/path_text.h>

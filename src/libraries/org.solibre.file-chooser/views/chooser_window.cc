@@ -38,6 +38,7 @@
 #include <solibre/file-chooser/navigation_keys.h>
 #include <solibre/file-chooser/path_bar.h>
 #include <solibre/file-chooser/pins_port.h>
+#include <solibre/file-chooser/reach.h>
 
 // The sizes and names are the spec's Save and Open windows, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

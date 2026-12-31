@@ -22,6 +22,7 @@
 #include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/list_selection.h>
 #include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/reach.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/scene_probes.h"

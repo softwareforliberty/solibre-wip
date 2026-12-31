@@ -2,8 +2,8 @@
 //
 // Go to Folder: the text a folder is shown as, how typed text is parsed, and
 // the folder it gives once resolved, with each refusal.
-#include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/go_to.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 

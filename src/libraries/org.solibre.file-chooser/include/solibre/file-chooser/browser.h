@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
@@ -72,15 +73,6 @@ struct Crumb {
   std::string folder;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
-
-/// Whether the windows of a browser show the Trash (file-libraries R6): Files'
-/// do, the Save and Open windows never.
-enum class Reach : std::uint8_t { kWithTrash, kWithoutTrash };
-
-/// Whether a window of `reach` may show `path`: every path, with
-/// `kWithTrash`; with `kWithoutTrash` none at or below the Trash folder.
-[[nodiscard]] bool Reaches(Reach reach, const fileoperations::Places &places,
-                           const std::string &path);
 
 /// One window's folder, history, rows and selection, over a port that reads
 /// folders.

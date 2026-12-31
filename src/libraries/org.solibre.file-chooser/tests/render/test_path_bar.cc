@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/reach.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/scene_probes.h"
