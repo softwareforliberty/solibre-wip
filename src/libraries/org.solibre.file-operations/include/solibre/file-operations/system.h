@@ -41,6 +41,10 @@ class SysFolders final : public FolderSource {
   /// resolve.
   [[nodiscard]] std::expected<Resolved, int> Resolve(
       const std::string &path) override;
+
+  /// Whether the folder at `path` can be written to and entered, by
+  /// `faccessat` with `W_OK | X_OK`; false when it can't, or on any error.
+  [[nodiscard]] bool Writable(const std::string &path) override;
 };
 
 /// The system's clocks: the monotonic clock in milliseconds and the time of

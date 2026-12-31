@@ -75,6 +75,11 @@ class FolderSource {
   /// or the errno of a path that doesn't resolve.
   [[nodiscard]] virtual std::expected<Resolved, int> Resolve(
       const std::string &path) = 0;
+
+  /// Whether the app may make, rename and remove entries in the folder at
+  /// `path` (files-whole-filesystem R11); false on any error, such as a path
+  /// that doesn't exist or isn't a folder.
+  [[nodiscard]] virtual bool Writable(const std::string &path) = 0;
 };
 
 /// What tells the time.

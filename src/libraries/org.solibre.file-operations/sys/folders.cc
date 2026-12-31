@@ -173,6 +173,8 @@ std::expected<Resolved, int> SysFolders::Resolve(const std::string &path) {
                   .folder = S_ISDIR(info.st_mode)};
 }
 
+bool SysFolders::Writable(const std::string & /*path*/) { return false; }
+
 std::string HomeFolder() {
   std::string home = SOLIBRE_PATH_USERS_USER_FMT;
   home.replace(home.find("%s"), 2, SOLIBRE_BUILT_IN_USER);

@@ -324,6 +324,13 @@ class FolderSource final : public fileoperations::FolderSource {
     return files_->ResolveNode(path);
   }
 
+  bool Writable(const std::string &path) override {
+    return !unwritable.contains(path);
+  }
+
+  /// The folders that answer not writable; every other is.
+  std::set<std::string> unwritable;
+
  private:
   FileSystem *files_;
 };

@@ -4,6 +4,8 @@
 #ifndef SOLIBRE_FILE_CHOOSER_TESTS_SUPPORT_FAKES_H_
 #define SOLIBRE_FILE_CHOOSER_TESTS_SUPPORT_FAKES_H_
 
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
@@ -12,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +23,7 @@
 #include <solibre/file-chooser/pins_port.h>
 #include <solibre/file-operations/path_text.h>
 #include <solibre/file-operations/ports.h>
+// jscpd:ignore-end
 
 // The fakes keep what the tests read and set.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -84,6 +88,10 @@ class FakeFolders : public fileoperations::FolderSource {
     return std::unexpected(ENOENT);
   }
 
+  [[nodiscard]] bool Writable(const std::string &path) override {
+    return !unwritable.contains(path);
+  }
+
   void Set(const std::string &path,
            std::vector<fileoperations::Entry> entries) {
     folders_[path] = std::move(entries);
@@ -94,6 +102,8 @@ class FakeFolders : public fileoperations::FolderSource {
 
   std::vector<std::string> reads;
   std::vector<std::string> counts;
+  /// The folders that answer not writable; every other is.
+  std::set<std::string> unwritable;
 
  private:
   std::map<std::string, Result> folders_;
