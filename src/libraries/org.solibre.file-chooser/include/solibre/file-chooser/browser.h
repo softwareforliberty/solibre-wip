@@ -92,7 +92,7 @@ class Browser {
   /// The shown folder's path. For the Trash it is the Trash's `items/`.
   [[nodiscard]] const std::string &Path() const { return history_[at_]; }
   /// The shown folder's display name: a sidebar place's name, `Trash` for the
-  /// Trash, else the folder's own, cut to fit a title.
+  /// Trash, `Computer` for `/`, else the folder's own, cut to fit a title.
   [[nodiscard]] std::string Title() const;
   /// The rows of the shown folder as the window's options show them, which
   /// stay valid, and unchanged, for as long as the caller holds them: a view

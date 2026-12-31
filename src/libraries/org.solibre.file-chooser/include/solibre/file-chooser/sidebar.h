@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <solibre/file-operations/places.h>
@@ -16,6 +17,10 @@ namespace solibre::filechooser {
 /// The display name of a sidebar place (`Home`, `Desktop`, ...), or empty past
 /// the last one.
 [[nodiscard]] std::string PlaceName(std::size_t place);
+
+/// The name of `/`, the root of the file system (files-whole-filesystem R4):
+/// the sidebar's button, the title of its window, the path bar's first button.
+inline constexpr std::string_view kComputerName = "Computer";
 
 /// A button of the sidebar.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

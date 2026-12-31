@@ -186,6 +186,34 @@ void TestAPlaceShowsItsFolderAndIsTitledWithItsName() {
   Expect(browser.Title() == "Home");
 }
 
+// Covers: files-whole-filesystem R1, R3, R4: the whole extent shows `/`, titled
+// Computer, and folders outside the home folder by their own names, and the
+// home folder reached from outside is still Home; the home extent refuses
+// what is outside it.
+void TestTheWholeExtentShowsTheRootAsComputerAndFoldersByTheirNames() {
+  Tree source;
+  const std::string root(1, '/');
+  source.Set(root, {Folder("system"), Folder("users")});
+  source.Set("/system", {Folder("current")});
+  source.Set("/system/current", {});
+  source.Set("/users", {Folder("user")});
+  const Reach whole{.extent = Extent::kWhole, .with_trash = true};
+  Browser browser(PlacesOf(kHome), source, source.selection, whole);
+
+  Expect(browser.ShowFolder(root));
+  Expect(browser.Path() == root);
+  Expect(browser.Title() == "Computer");
+  Expect(browser.ShowFolder("/system/current"));
+  Expect(browser.Title() == "current");
+  Expect(browser.ShowFolder("/users"));
+  Expect(browser.ShowFolder(kHome));
+  Expect(browser.Title() == "Home");
+
+  Browser chooser(PlacesOf(kHome), source, source.selection, kChooser);
+  Expect(!chooser.ShowFolder("/system"));
+  Expect(!chooser.ShowFolder(root));
+}
+
 void TestAFolderThatIsNoPlaceIsTitledWithItsOwnName() {
   Tree source;
   Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
@@ -854,6 +882,7 @@ int main() {
   TestItStartsOnTheHomeFolderWithItsRows();
   TestTheSidebarHasSevenPlacesWithTheirDisplayNames();
   TestAPlaceShowsItsFolderAndIsTitledWithItsName();
+  TestTheWholeExtentShowsTheRootAsComputerAndFoldersByTheirNames();
   TestAFolderThatIsNoPlaceIsTitledWithItsOwnName();
   TestAFolderNamedLikeAPlaceBelowAnotherIsNoPlace();
   TestALongFoldersTitleIsCutAndABadOnesIsReplaced();

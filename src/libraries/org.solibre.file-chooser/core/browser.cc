@@ -60,6 +60,9 @@ std::string Browser::Title() const {
     return PlaceName(*place);
   }
   const std::string &path = Path();
+  if (fileoperations::BaseName(path).empty()) {
+    return std::string(kComputerName);
+  }
   if (path == fileoperations::TrashItems(places_)) {
     return "Trash";
   }
