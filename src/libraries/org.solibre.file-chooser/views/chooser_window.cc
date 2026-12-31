@@ -75,7 +75,7 @@ class ChooserWindow final : public FileChooser, public OpenWindows::Window {
         open_(std::move(open)),
         home_(std::move(home)),
         browser_(fileoperations::PlacesOf(home_), source, selection_,
-                 Reach::kWithoutTrash),
+                 {.extent = Extent::kHome, .with_trash = false}),
         view_(application, browser_, selection_, {},
               [this] {
                 ClearLine();

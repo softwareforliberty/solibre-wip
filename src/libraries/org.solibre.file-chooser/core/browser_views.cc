@@ -131,7 +131,7 @@ void Browser::SetPins(std::vector<std::string> pins) {
 }
 
 std::vector<SidebarButton> Browser::Sidebar() const {
-  return SidebarButtons(places_, pins_, reach_ == Reach::kWithTrash);
+  return SidebarButtons(places_, pins_, reach_.with_trash);
 }
 
 void Browser::Rearrange(const std::optional<std::string> &keep) {

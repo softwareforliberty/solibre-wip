@@ -15,7 +15,6 @@
 #include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/path_bar.h>
-#include <solibre/file-chooser/reach.h>
 #include <solibre/file-operations/places.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -39,10 +38,10 @@ using solibre::filechooser::Closing;
 using solibre::filechooser::GoToReason;
 using solibre::filechooser::Navigation;
 using solibre::filechooser::PathBar;
-using solibre::filechooser::Reach;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakeRowSelection;
 using solibre::filechooser::testing::Folder;
+using solibre::filechooser::testing::kChooser;
 using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::Expect;
@@ -65,7 +64,7 @@ const std::string kBundle = "/system/current/applications/other.app";
 struct Rig : JoinedRig {
   Rig()
       : JoinedRig(AppStage(kBundle)),
-        browser(PlacesOf(kHome), folders, selection, Reach::kWithoutTrash),
+        browser(PlacesOf(kHome), folders, selection, kChooser),
         bar(joined.application, browser, [] {}),
         navigation(joined.application, browser, bar, folders,
                    {.shown = [this] { ++shown; },

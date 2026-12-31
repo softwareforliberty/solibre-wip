@@ -56,6 +56,8 @@ using solibre::filechooser::testing::AddKindIcon;
 using solibre::filechooser::testing::Document;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::Folder;
+using solibre::filechooser::testing::kChooser;
+using solibre::filechooser::testing::kFiles;
 using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::ButtonHolding;
@@ -87,8 +89,7 @@ const std::string kBundle = "/system/current/applications/other.app";
 // kind icons in the default theme alone.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  explicit Rig(FolderView::Features features = {},
-               Reach reach = Reach::kWithoutTrash)
+  explicit Rig(FolderView::Features features = {}, Reach reach = kChooser)
       : JoinedRig(StageOptions{.scale = 1,
                                .desktop = false,
                                .bundle = kBundle,
@@ -384,7 +385,7 @@ void TestRowsShowTheModifiedColumnAndFolderCounts() {
 // Covers: files-app R8, R30: an empty Trash and a filter nothing matches show
 // their words in the list's place.
 void TestTheMessagesTakeTheListsPlace() {
-  Rig rig({}, Reach::kWithTrash);
+  Rig rig({}, kFiles);
   rig.Loop().Then([&rig] {
     rig.folders.Set(solibre::fileoperations::TrashItems(
                         solibre::fileoperations::PlacesOf(kHome)),
@@ -426,7 +427,7 @@ bool InScrollView(const Tree &scene, NodeId node) {
 // pinned folders, then the Trash when asked, in a scroll view; a click on a
 // pinned folder or the Trash shows it, and its button takes the fill.
 void TestTheSidebarHoldsPinsAndTheTrashInAScrollView() {
-  Rig rig({}, Reach::kWithTrash);
+  Rig rig({}, kFiles);
   rig.Loop().Then([&rig] {
     const std::string trash = solibre::fileoperations::TrashItems(
         solibre::fileoperations::PlacesOf(kHome));

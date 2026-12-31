@@ -21,6 +21,7 @@
 
 #include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/pins_port.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-operations/path_text.h>
 #include <solibre/file-operations/ports.h>
 // jscpd:ignore-end
@@ -31,6 +32,12 @@ namespace solibre::filechooser::testing {
 
 /// The home folder the tests give the apps.
 inline const std::string kHome = "/users/user";
+
+/// What Files' windows reached before they went above the home folder: the
+/// home folder and below, with the Trash.
+inline constexpr Reach kFiles{.extent = Extent::kHome, .with_trash = true};
+/// What the Save and Open windows reach: the home folder and below, no Trash.
+inline constexpr Reach kChooser{.extent = Extent::kHome, .with_trash = false};
 
 /// A folder tree in memory: what reading a path gives, or ENOENT for a path it
 /// does not hold. It keeps each path it was asked for.

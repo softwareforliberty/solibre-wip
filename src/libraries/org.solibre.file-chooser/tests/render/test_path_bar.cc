@@ -14,7 +14,6 @@
 #include <vector>
 
 #include <solibre/file-chooser/browser.h>
-#include <solibre/file-chooser/reach.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/scene_probes.h"
@@ -33,9 +32,9 @@ using solibre::display::SizeD;
 using solibre::display::Tree;
 using solibre::filechooser::Browser;
 using solibre::filechooser::PathBar;
-using solibre::filechooser::Reach;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakeRowSelection;
+using solibre::filechooser::testing::kFiles;
 using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::ButtonHolding;
@@ -62,7 +61,7 @@ struct Rig : JoinedRig {
                                .bundle = kBundle,
                                .screen_width = 1280,
                                .screen_height = 720}),
-        browser(PlacesOf(kHome), folders, selection, Reach::kWithTrash),
+        browser(PlacesOf(kHome), folders, selection, kFiles),
         bar(joined.application, browser, [this] { ++navigated; }) {
     std::string path = kHome;
     folders.Set(path, {});

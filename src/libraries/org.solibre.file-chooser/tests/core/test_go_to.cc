@@ -14,14 +14,16 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../org.solibre.file-operations/tests/support/fakes.h"
+#include "../support/fakes.h"
 
 namespace {
 
 using solibre::filechooser::GoTo;
 using solibre::filechooser::GoToReason;
 using solibre::filechooser::GoToRefusal;
-using solibre::filechooser::Reach;
 using solibre::filechooser::ShownText;
+using solibre::filechooser::testing::kChooser;
+using solibre::filechooser::testing::kFiles;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::Expect;
@@ -43,7 +45,7 @@ std::expected<std::string, GoToRefusal> Went(
     solibre::fileoperations::fakes::FileSystem &files,
     const std::string &text) {
   solibre::fileoperations::fakes::FolderSource folders(files);
-  return GoTo(text, folders, kPlaces, Reach::kWithTrash);
+  return GoTo(text, folders, kPlaces, kFiles);
 }
 
 GoToRefusal Outside() {
@@ -212,11 +214,11 @@ void TestAPathAtOrBelowTheTrashIsRefusedWithoutTheTrashReach() {
 
   for (const char *text : {"~/library/trash", "~/library/trash/items",
                            "~/library/trash/items/f", "~/to-trash"}) {
-    const auto without = GoTo(text, folders, kPlaces, Reach::kWithoutTrash);
+    const auto without = GoTo(text, folders, kPlaces, kChooser);
     Expect(!without.has_value() && without.error() == trash);
-    Expect(GoTo(text, folders, kPlaces, Reach::kWithTrash).has_value());
+    Expect(GoTo(text, folders, kPlaces, kFiles).has_value());
   }
-  Expect(GoTo("~/library", folders, kPlaces, Reach::kWithoutTrash).has_value());
+  Expect(GoTo("~/library", folders, kPlaces, kChooser).has_value());
 }
 
 }  // namespace

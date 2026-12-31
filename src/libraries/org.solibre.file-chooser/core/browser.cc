@@ -34,8 +34,14 @@ constexpr std::uint32_t kOpeningClick = 2;
 
 bool Reaches(Reach reach, const fileoperations::Places &places,
              const std::string &path) {
-  return reach == Reach::kWithTrash ||
-         !fileoperations::AtOrBelow(path, places.trash);
+  if (!fileoperations::IsRootOrPlain(path)) {
+    return false;
+  }
+  if (reach.extent == Extent::kHome &&
+      !fileoperations::AtOrBelow(path, places.home)) {
+    return false;
+  }
+  return reach.with_trash || !fileoperations::AtOrBelow(path, places.trash);
 }
 
 Browser::Browser(fileoperations::Places places,
@@ -77,7 +83,7 @@ bool Browser::ShowsTrash() const {
 // in, is no row (file-libraries R6).
 void Browser::LeaveOutTheTrash(
     std::vector<fileoperations::Entry> &entries) const {
-  if (reach_ == Reach::kWithTrash) {
+  if (reach_.with_trash) {
     return;
   }
   if (Path() != fileoperations::Parent(places_.trash)) {
@@ -130,10 +136,6 @@ std::size_t Browser::Selectable() const { return shown_->Count(); }
 
 bool Browser::ShowFolder(const std::string &path) {
   if (!Reaches(reach_, places_, path)) {
-    return false;
-  }
-  if (!fileoperations::AtOrBelow(path, places_.home) ||
-      !fileoperations::IsPlain(path)) {
     return false;
   }
   Show(fileoperations::TrashShown(places_, path));

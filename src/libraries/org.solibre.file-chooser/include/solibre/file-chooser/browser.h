@@ -78,9 +78,9 @@ struct Crumb {
 /// folders.
 class Browser {
  public:
-  /// A browser on the home folder of `places`, which it never goes above,
-  /// showing it as `source` reads it, and keeping the selected row in
-  /// `selection`. The two outlive it. It shows what `reach` reaches.
+  /// A browser on the home folder of `places`, showing it as `source` reads
+  /// it, and keeping the selected row in `selection`. The two outlive it. It
+  /// shows what `reach` reaches, and no more.
   Browser(fileoperations::Places places, fileoperations::FolderSource &source,
           RowSelection &selection, Reach reach);
 
@@ -144,8 +144,8 @@ class Browser {
   bool Up();
   /// As `Up`, one row down.
   bool Down();
-  /// Shows the folder at `path`, adding it to the history, when it is the home
-  /// folder or below it; whether it did. `..` and `.` segments are refused. A
+  /// Shows the folder at `path`, adding it to the history, when the browser's
+  /// reach reaches it; whether it did. `..` and `.` segments are refused. A
   /// path that shows the Trash shows its `items/` or the folder below it (R8).
   bool ShowFolder(const std::string &path);
   /// The path of the selected row when it is a document that can be asked
@@ -186,7 +186,7 @@ class Browser {
   /// at the start and at each change.
   void SetPins(std::vector<std::string> pins);
   /// The sidebar's buttons: the places, the pinned folders, and the Trash
-  /// exactly when the browser's reach is `kWithTrash`.
+  /// exactly when the browser's reach shows the Trash.
   [[nodiscard]] std::vector<SidebarButton> Sidebar() const;
 
  private:

@@ -32,12 +32,15 @@ namespace {
 
 using solibre::filechooser::Activation;
 using solibre::filechooser::Browser;
+using solibre::filechooser::Extent;
 using solibre::filechooser::PlaceName;
 using solibre::filechooser::Reach;
 using solibre::filechooser::Reaches;
 using solibre::filechooser::Row;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakeRowSelection;
+using solibre::filechooser::testing::kChooser;
+using solibre::filechooser::testing::kFiles;
 using solibre::filechooser::testing::Numbered;
 using solibre::fileoperations::Entry;
 using solibre::fileoperations::Kind;
@@ -120,7 +123,7 @@ std::vector<std::string> NamesOf(const Browser &browser) {
 using Names = std::vector<std::string>;
 
 Browser Open(Tree &tree) {
-  return {PlacesOf(kHome), tree, tree.selection, Reach::kWithTrash};
+  return {PlacesOf(kHome), tree, tree.selection, kFiles};
 }
 
 // Shows the folder of a sidebar place, as a click on its button does.
@@ -138,8 +141,7 @@ void OpenByClicks(Browser &browser, std::size_t row) {
 void TestItStartsOnTheHomeFolderWithItsRows() {
   Tree source;
 
-  const Browser browser(PlacesOf(kHome), source, source.selection,
-                        Reach::kWithTrash);
+  const Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(browser.Path() == kHome);
   Expect(browser.Title() == "Home");
@@ -167,7 +169,7 @@ void TestTheSidebarHasSevenPlacesWithTheirDisplayNames() {
 
 void TestAPlaceShowsItsFolderAndIsTitledWithItsName() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   const std::vector<std::string> folders{"",           "/desktop", "/documents",
                                          "/downloads", "/music",   "/pictures",
                                          "/videos"};
@@ -186,7 +188,7 @@ void TestAPlaceShowsItsFolderAndIsTitledWithItsName() {
 
 void TestAFolderThatIsNoPlaceIsTitledWithItsOwnName() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   OpenByClicks(browser, kDocs);
 
@@ -199,7 +201,7 @@ void TestAFolderNamedLikeAPlaceBelowAnotherIsNoPlace() {
   Tree source;
   source.Set(kHome + "/docs", {Folder("Desktop")});
   source.Set(kHome + "/docs/Desktop", {});
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kDocs);
 
   OpenByClicks(browser, 0);
@@ -218,7 +220,7 @@ void TestALongFoldersTitleIsCutAndABadOnesIsReplaced() {
   source.Set(kHome, {Folder(longest), Folder(bad)});
   source.Set(kHome + "/" + longest, {});
   source.Set(kHome + "/" + bad, {});
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   // The bad name sorts first.
   OpenByClicks(browser, 0);
@@ -231,7 +233,7 @@ void TestALongFoldersTitleIsCutAndABadOnesIsReplaced() {
 
 void TestAClickSelectsARow() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(!browser.Click(kATxt, 1).Shown());
   Expect(browser.SelectedRow() == std::optional<std::size_t>(kATxt));
@@ -241,7 +243,7 @@ void TestAClickSelectsARow() {
 
 void TestAClickOfCount2OpensAFolderAndAddsItToTheHistory() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(!browser.Click(kDocs, 1).Shown());
   Expect(browser.Click(kDocs, 2).Shown());
@@ -255,7 +257,7 @@ void TestAClickOfCount2OpensAFolderAndAddsItToTheHistory() {
 
 void TestAClickOfCount1OnTheSelectedRowOnlySelectsItAgain() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(!browser.Click(kDocs, 1).Shown());
   Expect(!browser.Click(kDocs, 1).Shown());
@@ -266,7 +268,7 @@ void TestAClickOfCount1OnTheSelectedRowOnlySelectsItAgain() {
 
 void TestAClickOfAnotherCountOnlySelects() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(!browser.Click(kDocs, 3).Shown());
   Expect(!browser.Click(kDocs, 0).Shown());
@@ -277,7 +279,7 @@ void TestAClickOfAnotherCountOnlySelects() {
 
 void TestAClickOfCount2OpensTheRowItIsOnWhateverWasSelected() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(!browser.Click(kDocs, 1).Shown());
   Expect(browser.Click(kPics, 2).Shown());
@@ -287,7 +289,7 @@ void TestAClickOfCount2OpensTheRowItIsOnWhateverWasSelected() {
 
 void TestADocumentIsNotShownByTwoClicksButActivatedByTheSecond() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   const Activation first = browser.Click(kATxt, 1);
   const Activation second = browser.Click(kATxt, 2);
@@ -303,7 +305,7 @@ void TestADocumentIsNotShownByTwoClicksButActivatedByTheSecond() {
 
 void TestAFolderActivationIsShownAndHasNoPath() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   browser.Click(kDocs, 1);
 
   const Activation opened = browser.Click(kDocs, 2);
@@ -314,7 +316,7 @@ void TestAFolderActivationIsShownAndHasNoPath() {
 
 void TestACountOfOneOnTheSelectedDocumentOnlySelectsIt() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(browser.Click(kATxt, 1).kind == Activation::Kind::kNone);
   Expect(browser.Click(kATxt, 1).kind == Activation::Kind::kNone);
@@ -323,7 +325,7 @@ void TestACountOfOneOnTheSelectedDocumentOnlySelectsIt() {
 
 void TestEnterOnTheSelectedDocumentGivesItsPath() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   browser.Click(kATxt, 1);
 
   const Activation entered = browser.Enter();
@@ -337,7 +339,7 @@ void TestALinkOrOtherRowIsNeverActivated() {
   Tree source;
   source.Set(kHome + "/pics", {Entry{.name = "ln", .kind = Kind::kLink},
                                Entry{.name = "pipe", .kind = Kind::kOther}});
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kPics);
 
   for (const std::size_t row : {std::size_t{0}, std::size_t{1}}) {
@@ -355,7 +357,7 @@ void TestAPathThatIsNotValidUtf8IsNeverActivated() {
              {Document("bad\xff.txt"), Document("good-\xc3\xa9.txt"),
               Folder("d\xc3\x28")});
   source.Set(kHome + "/pics/d\xc3\x28", {Document("fine.txt")});
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kPics);
   const std::vector<Row> rows = RowsOf(browser);
   const auto find = [&rows](const std::string &name) {
@@ -383,7 +385,7 @@ void TestAPathThatIsNotValidUtf8IsNeverActivated() {
 
 void TestARowPastTheListIsNeverActivated() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(browser.Click(99, 2).kind == Activation::Kind::kNone);
   Expect(browser.Enter().kind == Activation::Kind::kNone);
@@ -391,7 +393,7 @@ void TestARowPastTheListIsNeverActivated() {
 
 void TestAClickOnNoRowChangesNothing() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   browser.Click(kATxt, 1);
 
   Expect(!browser.Click(99, 1).Shown());
@@ -402,7 +404,7 @@ void TestAClickOnNoRowChangesNothing() {
 
 void TestEnterOpensTheSelectedFolder() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   browser.Click(kPics, 1);
 
   Expect(browser.Enter().Shown());
@@ -413,7 +415,7 @@ void TestEnterOpensTheSelectedFolder() {
 
 void TestEnterOnADocumentOrWithNoSelectionShowsNoFolder() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(!browser.Enter().Shown());
   browser.Click(kATxt, 1);
@@ -425,7 +427,7 @@ void TestEnterOnADocumentOrWithNoSelectionShowsNoFolder() {
 
 void TestDownWithNoSelectionSelectsTheFirstRowAndMovesOneAtATime() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(browser.Down());
   Expect(browser.SelectedRow() == std::optional<std::size_t>(0));
@@ -435,7 +437,7 @@ void TestDownWithNoSelectionSelectsTheFirstRowAndMovesOneAtATime() {
 
 void TestUpWithNoSelectionSelectsTheLastRowAndMovesOneAtATime() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(browser.Up());
   Expect(browser.SelectedRow() == std::optional<std::size_t>(5));
@@ -445,7 +447,7 @@ void TestUpWithNoSelectionSelectsTheLastRowAndMovesOneAtATime() {
 
 void TestEachKeyDoesNothingAtItsEnd() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   browser.Click(0, 1);
 
   Expect(!browser.Up());
@@ -458,7 +460,7 @@ void TestEachKeyDoesNothingAtItsEnd() {
 
 void TestTheKeysDoNothingInAFolderWithNoRows() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kEmpty);
 
   Expect(!browser.Down());
@@ -470,7 +472,7 @@ void TestTheKeysDoNothingInAFolderWithNoRows() {
 // key set it there, and what a key of the list moved is what the browser reads.
 void TestTheSelectionIsHeldByThePortAndNotByTheBrowser() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   browser.Click(2, 1);
   Expect(source.selection.row == std::optional<std::size_t>(2));
@@ -488,7 +490,7 @@ void TestTheSelectionIsHeldByThePortAndNotByTheBrowser() {
 // it, or none, since the port's rows are the old ones.
 void TestARearrangementResetsThePortToTheSameEntryOrNone() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   browser.Click(4, 1);
   const int before = source.selection.resets;
 
@@ -503,7 +505,7 @@ void TestARearrangementResetsThePortToTheSameEntryOrNone() {
 void TestTheRowOfMoreItemsIsNeverSelected() {
   Tree source;
   source.Set(kHome, Numbered(10001));
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   Expect(RowsOf(browser).size() == 10001);
 
   Expect(!browser.Click(10000, 1).Shown());
@@ -516,7 +518,7 @@ void TestTheRowOfMoreItemsIsNeverSelected() {
 
 void TestBackAndForwardMoveThroughTheHistory() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kDocs);
   OpenByClicks(browser, 0);
   Expect(browser.Path() == kHome + "/docs/deep");
@@ -541,7 +543,7 @@ void TestBackAndForwardMoveThroughTheHistory() {
 
 void TestAFolderOrPlaceAddedAfterBackDropsEveryLaterOne() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kDocs);
   OpenByClicks(browser, 0);
   browser.Back();
@@ -559,7 +561,7 @@ void TestAFolderOrPlaceAddedAfterBackDropsEveryLaterOne() {
 
 void TestAFolderOpenedAfterBackDropsEveryLaterOne() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kDocs);
   browser.Back();
 
@@ -571,7 +573,7 @@ void TestAFolderOpenedAfterBackDropsEveryLaterOne() {
 
 void TestAPlaceIsAddedToTheHistoryEvenWhenItIsShown() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   ShowPlace(browser, 0);
 
@@ -581,7 +583,7 @@ void TestAPlaceIsAddedToTheHistoryEvenWhenItIsShown() {
 
 void TestNothingGoesAboveTheHomeFolder() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   // `..` and `.` are no rows, so none can be entered; Back stops at home.
   for (const Row &row : RowsOf(browser)) {
@@ -598,7 +600,7 @@ void TestNothingGoesAboveTheHomeFolder() {
 
 void TestAFolderThatCantBeReadShowsItsErrorInPlaceOfTheList() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   OpenByClicks(browser, kLocked);
 
@@ -614,7 +616,7 @@ void TestAFolderThatCantBeReadShowsItsErrorInPlaceOfTheList() {
 void TestAMissingFolderGivesItsOwnErrorAndBackStillWorks() {
   Tree source;
   source.Set(kHome, {Folder("gone")});
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   OpenByClicks(browser, 0);
 
@@ -628,7 +630,7 @@ void TestAMissingFolderGivesItsOwnErrorAndBackStillWorks() {
 
 void TestAnEmptyFolderShowsThatItIsEmpty() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   OpenByClicks(browser, kEmpty);
 
@@ -639,7 +641,7 @@ void TestAnEmptyFolderShowsThatItIsEmpty() {
 void TestAFolderOfOnlyDotNamesIsEmpty() {
   Tree source;
   source.Set(kHome + "/empty", {Document(".a"), Folder(".b")});
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   OpenByClicks(browser, kEmpty);
 
@@ -648,7 +650,7 @@ void TestAFolderOfOnlyDotNamesIsEmpty() {
 
 void TestAFolderWithEntriesHasNoMessage() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(browser.Message().empty());
   OpenByClicks(browser, kDocs);
@@ -657,7 +659,7 @@ void TestAFolderWithEntriesHasNoMessage() {
 
 void TestEachFolderShownIsReadOnceAndBackReadsItAgain() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kDocs);
   Expect(source.ReadsOf(kHome + "/docs") == 1);
 
@@ -669,7 +671,7 @@ void TestEachFolderShownIsReadOnceAndBackReadsItAgain() {
 
 void TestTheSelectionIsClearedWhenTheFolderChanges() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   browser.Click(kATxt, 1);
 
   ShowPlace(browser, 1);
@@ -682,7 +684,7 @@ void TestTheSelectionIsClearedWhenTheFolderChanges() {
 
 void TestAListingTheViewHoldsStaysTheOneItWasBuiltFor() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   const auto home = browser.Shown();
 
   OpenByClicks(browser, kDocs);
@@ -697,7 +699,7 @@ void TestAListingTheViewHoldsStaysTheOneItWasBuiltFor() {
 // the history.
 void TestAFolderBelowHomeCanBeShownAtOnce() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
 
   Expect(browser.ShowFolder(kHome + "/docs/deep"));
 
@@ -711,7 +713,7 @@ void TestAFolderBelowHomeCanBeShownAtOnce() {
 // Covers: text-editor R25, R26: home itself is shown, and nothing outside it.
 void TestAFolderOutsideHomeIsNeverShown() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   ShowPlace(browser, 2);
 
   Expect(!browser.ShowFolder("/users/other"));
@@ -727,7 +729,7 @@ void TestAFolderOutsideHomeIsNeverShown() {
 // that can be opened.
 void TestTheSelectedDocumentIsGivenByItsPath() {
   Tree source;
-  Browser browser(PlacesOf(kHome), source, source.selection, Reach::kWithTrash);
+  Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   Expect(!browser.SelectedDocument().has_value());
 
   browser.Click(kATxt, 1);
@@ -801,14 +803,47 @@ void TestReachesRefusesEveryPathAtOrBelowTheTrashWithoutTheTrash() {
   for (const std::string &path :
        {kTrash, kTrash + "/items", kTrash + "/items/f", kTrash + "/records",
         kTrash + "/records/a.kdl"}) {
-    Expect(!Reaches(Reach::kWithoutTrash, places, path));
-    Expect(Reaches(Reach::kWithTrash, places, path));
+    Expect(!Reaches(kChooser, places, path));
+    Expect(Reaches(kFiles, places, path));
   }
   for (const std::string &path :
        {kHome, kHome + "/library", kHome + "/library/trashy",
         kHome + "/documents"}) {
-    Expect(Reaches(Reach::kWithoutTrash, places, path));
-    Expect(Reaches(Reach::kWithTrash, places, path));
+    Expect(Reaches(kChooser, places, path));
+    Expect(Reaches(kFiles, places, path));
+  }
+}
+
+// Covers: files-whole-filesystem R1, R2: `/` and the paths outside the home
+// folder are reached at the whole extent only, the Trash only with it, and a
+// path that isn't plain never.
+void TestReachesAtEachOfTheFourReaches() {
+  const auto places = PlacesOf(kHome);
+  const Reach home_only{.extent = Extent::kHome, .with_trash = false};
+  const Reach home_trash{.extent = Extent::kHome, .with_trash = true};
+  const Reach whole{.extent = Extent::kWhole, .with_trash = false};
+  const Reach whole_trash{.extent = Extent::kWhole, .with_trash = true};
+  const std::string root(1, '/');
+
+  for (const std::string &outside : {root, std::string("/system")}) {
+    Expect(!Reaches(home_only, places, outside));
+    Expect(!Reaches(home_trash, places, outside));
+    Expect(Reaches(whole, places, outside));
+    Expect(Reaches(whole_trash, places, outside));
+  }
+  for (const Reach reach : {home_only, home_trash, whole, whole_trash}) {
+    Expect(Reaches(reach, places, kHome));
+    Expect(!Reaches(reach, places, "/a/../b"));
+    Expect(!Reaches(reach, places, "/a/"));
+    Expect(!Reaches(reach, places, "relative"));
+  }
+  for (const Reach reach : {home_only, whole}) {
+    Expect(!Reaches(reach, places, kTrash));
+    Expect(!Reaches(reach, places, kTrash + "/items/f"));
+  }
+  for (const Reach reach : {home_trash, whole_trash}) {
+    Expect(Reaches(reach, places, kTrash));
+    Expect(Reaches(reach, places, kTrash + "/items/f"));
   }
 }
 
@@ -865,5 +900,6 @@ int main() {
   TestEveryPathThatShowsTheTrashShowsItsItemsOrTheFolderBelowIt();
   TestAFolderOutsideTheTrashShowsNoTrash();
   TestReachesRefusesEveryPathAtOrBelowTheTrashWithoutTheTrash();
+  TestReachesAtEachOfTheFourReaches();
   return check_status();
 }
