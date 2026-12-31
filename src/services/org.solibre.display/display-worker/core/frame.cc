@@ -360,6 +360,10 @@ class Resolver {
     SetEnabled(node, enabled, out);
     if (out.visible.Empty()) {
       KeepClippedGrid(node, entry.id);
+      // A box whose ring goes to a part that shows nowhere has none.
+      if (const auto giver = RingGiver(node, out.parent, frame)) {
+        frame.nodes.at(*giver).ring = {};
+      }
       return;
     }
     ResolveFocusRing(index, node, frame, out);

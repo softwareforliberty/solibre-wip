@@ -1836,6 +1836,19 @@ void TestAFocusedBoxHasARingRoundItselfOrRoundTheChildThatTakesIt() {
 }
 
 // Covers: canvas-slider R17
+void TestABoxWhoseRingTakerIsClippedAwayDrawsNoRingRoundItself() {
+  Scene scene;
+  AddFocusableBox(scene, true);
+  auto away = Placed<app::SetBox>(2, 5000, 0, 20, 20);
+  away.takes_ring = true;
+  Expect(scene.Trees().Apply(away).has_value());
+  scene.States(OnlyTheFirstIsFocused);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 2).visible.Empty());
+  Expect(Node(frame, 1).ring.Empty());
+}
+
+// Covers: canvas-slider R17
 void TestAChildTakesNoRingWhileTheBoxHasItOffOrIsNotFocused() {
   Scene off;
   AddFocusableBox(off, true, false);
@@ -2344,6 +2357,7 @@ int main() {
   TestARingChangeDamagesTheRingAndNotTheWholeButton();
   TestAFocusableBoxIsAControlWhoseStatesItsContentsShow();
   TestAFocusedBoxHasARingRoundItselfOrRoundTheChildThatTakesIt();
+  TestABoxWhoseRingTakerIsClippedAwayDrawsNoRingRoundItself();
   TestAChildTakesNoRingWhileTheBoxHasItOffOrIsNotFocused();
   TestAStateChangeMovesTheColourOverTheStateDurationEasedOut();
   TestAFocusedFieldsCaretIsOneUnitWideAndALineHighAtTheBoundaryItFollows();
