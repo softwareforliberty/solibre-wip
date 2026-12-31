@@ -1062,6 +1062,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES)
     CXX_ALSO_spreadsheet-grid-loop = \
         $(TOOLKIT_SRC_DIR)/core/grid_editor.cc \
+        $(TOOLKIT_SRC_DIR)/core/text_cut.cc \
         $(DISPLAY_SRC_DIR)/scene/grid_geometry.cc
     # System Settings has no layers: its views and its run (not its main.cc)
     # over the toolkit's own sources and a fake platform, as the toolkit's API

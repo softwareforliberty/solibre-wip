@@ -13,6 +13,7 @@
 #include "scene/grid_geometry.h"
 #include "scene/grid_keys.h"
 #include "scene/limits.h"
+#include "text_cut.h"
 
 namespace solibre::display {
 namespace {
@@ -21,35 +22,11 @@ using scene::CellPos;
 
 constexpr std::size_t kMaxPendingBytes = scene::kMaxGridEditBytes;
 
-/// A UTF-8 continuation byte is 10xxxxxx.
-constexpr unsigned kContinuationMask = 0xC0U;
-constexpr unsigned kContinuationBits = 0x80U;
+using toolkit::detail::CutAt;
 
-bool IsContinuation(char byte) {
-  return (static_cast<unsigned char>(byte) & kContinuationMask) ==
-         kContinuationBits;
-}
-
-// The longest prefix of `text` of at most `limit` bytes that ends on a
-// character boundary: all of it when it is no longer than `limit`.
-std::string_view Cut(std::string_view text, std::size_t limit) {
-  if (text.size() <= limit) {
-    return text;
-  }
-  std::size_t end = limit;
-  while (end > 0 && IsContinuation(text[end])) {
-    --end;
-  }
-  return text.substr(0, end);
-}
-
+// Drops the last character of the non-empty `text`: it cuts one byte short.
 void PopCharacter(std::string &text) {
-  while (!text.empty() && IsContinuation(text.back())) {
-    text.pop_back();
-  }
-  if (!text.empty()) {
-    text.pop_back();
-  }
+  text.resize(CutAt(text, text.size() - 1).size());
 }
 
 bool IsMove(GridKey key) {
@@ -213,7 +190,7 @@ void GridEditor::KeyWhileIdle(GridEffects &out, GridKey key,
     case GridKey::kText:
       if (!text.empty()) {
         const PendingEdit &started = pending_.emplace(
-            PendingEdit{.text = std::string(Cut(text, kMaxPendingBytes)),
+            PendingEdit{.text = std::string(CutAt(text, kMaxPendingBytes)),
                         .by_typing = true,
                         .in_linked_field = false});
         ChangePending(out, started);
@@ -238,7 +215,7 @@ void GridEditor::KeyWhileIdle(GridEffects &out, GridKey key,
 void GridEditor::TypeWhilePending(GridEffects &out, PendingEdit &pending,
                                   std::string_view text) {
   const std::string_view taken =
-      Cut(text, kMaxPendingBytes - pending.text.size());
+      CutAt(text, kMaxPendingBytes - pending.text.size());
   if (!taken.empty()) {
     pending.text += taken;
     ChangePending(out, pending);
@@ -377,9 +354,9 @@ std::optional<OpenedEdit> GridEditor::OpenEdit(CellPos cell, GridField field,
     return std::nullopt;
   }
   OpenedEdit opened;
-  opened.text = std::string(Cut(text, kMaxPendingBytes));
+  opened.text = std::string(CutAt(text, kMaxPendingBytes));
   if (pending_.has_value()) {
-    opened.text += Cut(pending_->text, kMaxPendingBytes - opened.text.size());
+    opened.text += CutAt(pending_->text, kMaxPendingBytes - opened.text.size());
     // A press on the linked field during the pending edit, which the app
     // hadn't seen when it asked for the cell editor, opens it in the linked
     // field.

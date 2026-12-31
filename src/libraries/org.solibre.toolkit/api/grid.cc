@@ -21,6 +21,7 @@
 #include "core/grid_copy.h"
 #include "core/looks.h"
 #include "core/node_state.h"
+#include "core/text_cut.h"
 #include "core/widget_node.h"
 #include "core_access.h"
 #include "parts.h"
@@ -29,28 +30,10 @@ namespace solibre::toolkit {
 
 namespace {
 
-// A UTF-8 continuation byte is `10xxxxxx`.
-constexpr unsigned char kContinuationMask = 0xC0U;
-constexpr unsigned char kContinuation = 0x80U;
-
 // The most messages one call of the app makes of the worker: the selection,
 // the pending text, a commit, the open edit and the text of each of its two
 // fields.
 constexpr std::size_t kGridMessages = 6;
-
-// The text of `text` cut at `limit` bytes, on a character boundary.
-std::string CutAt(std::string_view text, std::size_t limit) {
-  if (text.size() <= limit) {
-    return std::string(text);
-  }
-  std::size_t end = limit;
-  // Back up to the start of the character that the cut would split.
-  while (end > 0 && (static_cast<unsigned char>(text[end]) &
-                     kContinuationMask) == kContinuation) {
-    --end;
-  }
-  return std::string(text.substr(0, end));
-}
 
 // Whether the grid is in a window and holds the cell: an edit may open there.
 bool CanOpenIn(const detail::NodeState &state, std::uint32_t row,
@@ -172,7 +155,7 @@ std::expected<void, Error> Grid::OpenEdit(std::uint32_t row,
     return room;
   }
   return state.OpenGridEdit(Cell{.row = row, .column = column}, place,
-                            CutAt(text, detail::kMaxEditBytes));
+                            detail::CutAt(text, detail::kMaxEditBytes));
 }
 
 void Grid::EndEdit() {
