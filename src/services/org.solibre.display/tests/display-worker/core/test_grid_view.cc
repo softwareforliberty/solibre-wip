@@ -464,12 +464,14 @@ void TestATextMeetingTheLimitEdgeExactlyFillsTheRoom() {
   Expect(sheet.Editor(cell, std::string(59, 'x')).box.width == 240);
 }
 
-// Covers: grid-editor-follow-ups R19
+// Covers: grid-editor-follow-ups R14, R19
 void TestTheGrownWidthIsWholeDevicePixels() {
   Sheet sheet;
   sheet.measure = [](std::string_view) { return 100.2; };
   const CellPos cell{.row = 0, .column = 0};
   // 108.2 units needed: 109 device pixels at scale 1, 216.4 -> 217 at 2.
+  // A frame at each scale first: the editor's box rounds to the scale of the
+  // view's last `Shown`.
   static_cast<void>(sheet.Shown(0, 1));
   Expect(sheet.Editor(cell, "x").box.width == 109);
   static_cast<void>(sheet.Shown(0, 2));

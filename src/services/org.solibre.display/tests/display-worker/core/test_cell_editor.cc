@@ -714,20 +714,23 @@ void TestALastColumnNumberThatPassesItsWidthStartsAtTheTextPlace(double scale) {
   Expect(rig.Node(kCell).caret.x <= device.Right() - pad);
 }
 
-// Covers: grid-editor-follow-ups R14, R16, R22: a cell the grid reveals
-// against the vertical bar's edge keeps its width however long its text, as
-// the limit edge is the cell's own right edge. (The unit-level case of a
-// cell partly under the bar is test_grid_view.cc's.)
-void TestACellAtTheVerticalBarKeepsItsWidth(double scale) {
+// Covers: grid-editor-follow-ups R14, R16, R22: a cell left partly under the
+// vertical bar keeps its width, however long its text, and is clipped at the
+// cell area's right edge.
+void TestACellPartlyUnderTheVerticalBarKeepsItsWidthAndIsClipped(double scale) {
   Rig rig(scale);
   const std::string text(40, 'x');
   rig.Ask(app::SelectCell{.window = 1, .node = kGrid, .row = 0, .column = 2});
   rig.SetCellEditorText(text);
   rig.Open(kCell, 0, 2);
+  // Opened, the grid has revealed C against the area's edge, 288 units across;
+  // scrolling back 40 units (a wheel step of 120 is a unit) leaves C past it.
+  rig.Scroll(0, -4800);
   const auto &field = rig.Node(kCell);
   Expect(field.box.width == 100);
+  Expect(field.box.x + field.box.width > 288 && field.box.x < 288);
   Expect(!field.visible.Empty());
-  Expect(field.visible.Right() <= field.device.Right());
+  Expect(field.visible.Right() == static_cast<int>(288 * scale));
 }
 
 // Covers: grid-editor-follow-ups R25: `5` typed in a number's cell is drawn at
@@ -937,8 +940,8 @@ int main() {
   TestANumbersTextMovesToTheTextPlaceWhenItGrowsTheEditor(2);
   TestALastColumnNumberThatPassesItsWidthStartsAtTheTextPlace(1);
   TestALastColumnNumberThatPassesItsWidthStartsAtTheTextPlace(2);
-  TestACellAtTheVerticalBarKeepsItsWidth(1);
-  TestACellAtTheVerticalBarKeepsItsWidth(2);
+  TestACellPartlyUnderTheVerticalBarKeepsItsWidthAndIsClipped(1);
+  TestACellPartlyUnderTheVerticalBarKeepsItsWidthAndIsClipped(2);
   TestATypedNumberStaysAtTheSamePixelThroughCommit(1);
   TestATypedNumberStaysAtTheSamePixelThroughCommit(2);
   TestTheCellEditorIsHiddenWhileNoEditIsOpen();
