@@ -17,7 +17,9 @@ for the user, and changes this document first.
   or crashed, as on Apple's systems. A button still reacts when pressed,
   a list still scrolls, and a dead app's window stays on screen until it's
   closed. A busy or hung app's fields, text areas and grids take no typing
-  until it handles the keys, which wait for it in order, as on macOS.
+  until it handles the keys, which wait for it in order, as on macOS. Its
+  sliders and pointer areas wait the same way: nothing they show changes
+  until it handles the presses, drags, releases and keys kept for it.
 
 ## Layers
 
@@ -28,7 +30,7 @@ From the hardware up:
 | Linux | kernel | DRM/KMS for display output, evdev for input |
 | Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
 | Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, theme resolving and service-side behaviors; draws its windows into shared buffers, the text the toolkit edited and placed the caret in included |
-| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel window, About and pop-up), the stock widgets (among them the sidebar list, split view, page stack and stack sidebar, checkbox, radio group and select, and a tooltip on any widget), the pop-up menu, dialogs, the hooks that use the undo library's stack (ready-made Undo and Redo, fields joining it) and every UI part more than one app could use (ADR 0021), edits the text of fields, text areas and grids and lays it out, with the worker's code, to place the caret, and turns them into scene descriptions and protocol messages |
+| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel window, About and pop-up), the stock widgets (among them the sidebar list, split view, page stack and stack sidebar, checkbox, radio group and select, the slider and the pointer area, and a tooltip on any widget), the pop-up menu, dialogs, the hooks that use the undo library's stack (ready-made Undo and Redo, fields joining it) and every UI part more than one app could use (ADR 0021), edits the text of fields, text areas and grids and lays it out, with the worker's code, to place the caret, and turns them into scene descriptions and protocol messages |
 | Memory library | `org.solibre.memory`, public, one header with no shared library | The memory port, which says when it can't give memory, and the containers over it that report the same; the toolkit, the apps and the libraries below them allocate through it (ADR 0036) |
 | Undo library | `org.solibre.undo`, public, a shared library with no UI | The undo stack: steps that reverse a change and register their redo, grouped by turn, with names, a limit and a clean mark; the toolkit ends its turns and shows its names in the Edit menu, and any app may use it alone |
 | App framework | `org.solibre.app-framework`, public, a shared library | The document layer (open documents, the `File` and `Edit` menus, saving, closing) and the Save and Open windows, over the toolkit, the undo library and the two file libraries; Text Editor and Spreadsheet link it and none of the file libraries |
@@ -103,6 +105,13 @@ Actions still need the app. What a click does, such as saving a file, is
 the app's job, so a hung app's button lights up but does nothing. What a
 flip does, such as changing the variant, waits for the app too.
 
+**Sliders and pointer areas are the toolkit's, in the app; the worker
+draws and forwards.** The toolkit decides a slider's value from the presses,
+drags, releases and keys the worker sends it, and the worker draws the
+slider as the app last sent it, holding no value. Of a pointer area the
+worker only forwards the events, for the app to act on. Neither changes
+until the app handles them (ADR 0039).
+
 **Text editing is the toolkit's, in the app; the worker draws.** Caret,
 selection, typing and undo steps in text fields, multi-line text areas and
 grids are edited by the toolkit, which lays the text out with the worker's
@@ -116,17 +125,17 @@ letters. Text is edited with Super and Alt as on a Mac, Ctrl being left to
 apps. Input methods stay deferred.
 
 - **Bindings:** a small, bounded declarative binding language runs in the
-  worker for state that follows other state, such as a label showing a
-  slider's value as a percentage. It's limited so it never becomes a
-  general programming language.
+  worker for state that follows other state it holds, such as a shadow that
+  shows once a list is scrolled from its top. It's limited so it never
+  becomes a general programming language.
 - **Full control:** editors that need it, such as code editors, use a raw
   surface, every text model now being the app's.
 - **Not responding:** when an app doesn't answer within a timeout, the
   service marks its window as not responding, in its title bar, and the
   window can still be closed. The timeout is 5 seconds, counted from a ping
   that follows a message to the app, and the marked window stays live: hover,
-  scrolling and animation go on, since the worker does them; typing waits
-  for the app.
+  scrolling and animation go on, since the worker does them; typing,
+  sliders and pointer areas wait for the app.
 
 ## Isolation, uids and crash survival
 
@@ -243,8 +252,8 @@ no protocol change.
   onto the generator.
 - **Versioned interfaces:** each interface has an explicit version, and
   the two sides agree on versions when they connect. The `app` interface
-  is at version 12 and the `worker` interface at version 12 (Now:
-  file-tracking Text and Menu protocols; steadier-speed-checks R19, R21).
+  is at version 13 and the `worker` interface at version 13 (Now:
+  canvas-slider Interfaces; steadier-speed-checks R19, R21).
 - **Transport:** a Unix socket for messages. Bulk data, such as images,
   raw surfaces and long text, goes in `memfd` shared memory, whose file
   descriptors are passed with `SCM_RIGHTS`.
