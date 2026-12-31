@@ -4124,6 +4124,28 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     _slider-speed: $(call stamped,speed-slider-speed).key
 	$(SPEED_ENV) $(SPEED_OBJ)/slider-speed
 
+    # ── image-pieces-speed (canvas-slider Q2) ─────────────────────────────────
+    # The worker's core alone, as text-area-speed builds it, timing scrolled
+    # frames of an image of pieces; the audit runs it through
+    # `make _image-pieces-speed`. Nothing here is in the gate.
+    IMAGE_PIECES_SPEED_SOURCES = $(SPEED_COMMON_SOURCES) \
+        $(DISPLAY_SRC_DIR)/tests/speed/image_pieces_speed.cc
+    IMAGE_PIECES_SPEED_UNITS = \
+        $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(IMAGE_PIECES_SPEED_SOURCES))
+
+    $(call stamped,speed-image-pieces-speed).key: $(IMAGE_PIECES_SPEED_UNITS) \
+        $(call missing,$(SPEED_OBJ)/image-pieces-speed)
+	$(call program_link,$@,$(SPEED_OBJ)/image-pieces-speed) $(TEST_CXX) \
+		$(SPEED_FLAGS) $(IMAGE_PIECES_SPEED_UNITS) $(NATIVE_UNICODE_LIBS) \
+		$(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
+
+    .PHONY: _image-pieces-speed-build
+    _image-pieces-speed-build: $(call stamped,speed-image-pieces-speed).key
+
+    .PHONY: _image-pieces-speed
+    _image-pieces-speed: $(call stamped,speed-image-pieces-speed).key
+	$(SPEED_ENV) $(SPEED_OBJ)/image-pieces-speed
+
     # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
     # Built unmodified against our libudev, libevdev and mtdev, by the Meson
     # template. Its library folder, and its data and settings folders, lie
