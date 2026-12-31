@@ -1295,10 +1295,11 @@ Image GridEditCase(double scale) {
       return std::nullopt;
     }
     GridPlace place;
-    place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0);
+    place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0,
+                             solibre::display::OpenCellEditor{
+                                 .cell = drawn.Selected(), .text = text});
     place.cell_editor = kCellEditorNode;
     place.open = solibre::display::GridField::kCellEditor;
-    place.edit = view.CellEditorBox(drawn.Selected(), 0);
     return place;
   };
   const solibre::display::FieldsOf fields =

@@ -204,7 +204,8 @@ GridBarShown GridView::BarY(const GridBox &area, std::int64_t now) const {
 
 GridShown GridView::Shown(const GridCells &cells, const GridDrawn &source,
                           const TextMeasure &measure, double scale,
-                          std::int64_t now) {
+                          std::int64_t now,
+                          const std::optional<OpenCellEditor> &editor) {
   if (scale != scale_) {
     fits_.clear();
     scale_ = scale;
@@ -218,6 +219,11 @@ GridShown GridView::Shown(const GridCells &cells, const GridDrawn &source,
   shown.selection = scene::CellBox(source.Selected());
   shown.selection.x -= scroll_x;
   shown.selection.y -= scroll_y;
+  if (editor.has_value()) {
+    shown.cell_editor =
+        CellEditorBox(editor->cell, cells, editor->text, measure, now);
+    shown.selection = shown.cell_editor->box;
+  }
   if (shown.area.width <= 0 || shown.area.height <= 0) {
     return shown;
   }
@@ -291,12 +297,27 @@ void GridDrawn::Resize(std::uint32_t rows, std::uint32_t columns) {
   commits_.clear();
 }
 
-CellEditorPlace GridView::CellEditorBox(CellPos cell, std::int64_t now) const {
+CellEditorPlace GridView::CellEditorBox(CellPos cell, const GridCells &cells,
+                                        std::string_view text,
+                                        const TextMeasure &measure,
+                                        std::int64_t now) const {
   CellEditorPlace place;
   place.box = scene::CellBox(cell);
   place.box.x -= x_.Offset(now);
   place.box.y -= y_.Offset(now);
   const GridBox area = CellArea();
+  // The editor grows right to its text's width, up to the limit edge, and is
+  // never narrower than its cell, which wins where the edge lies left of the
+  // cell's right edge (R14).
+  const double last_column_edge =
+      kGridRowHeaderWidth + ContentWidth(columns_) - x_.Offset(now);
+  const double limit = std::min(area.x + area.width, last_column_edge);
+  const double needed = measure(text) + 2 * kGridCellPadding;
+  place.box.width =
+      std::max(place.box.width, std::min(needed, limit - place.box.x));
+  const auto held = cells.At(cell);
+  place.at_end = held.has_value() && held->kind != CellKind::kStart &&
+                 FitsTheCell(measure, text);
   const double left = std::max(place.box.x, area.x);
   const double top = std::max(place.box.y, area.y);
   const double right =

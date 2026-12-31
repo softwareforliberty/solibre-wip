@@ -1429,14 +1429,22 @@ std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
     return styling.text->MaxContent(spec).width / scale;
   };
   GridPlace place;
-  place.shown =
-      state.view.Shown(*props->cells, state.drawn, measure, scale, now);
   place.cell_editor = CellEditorOf(id);
   place.linked_field = LinkedFieldOf(id);
   place.open = state.open;
-  if (place.open == GridField::kCellEditor) {
-    place.edit = state.view.CellEditorBox(state.drawn.Selected(), now);
+  // The editor's whole text, as its field lays it out.
+  std::optional<OpenCellEditor> editor;
+  if (place.open == GridField::kCellEditor && place.cell_editor.has_value()) {
+    const Node *field = tree_->Find(*place.cell_editor);
+    if (const auto *text =
+            field == nullptr ? nullptr : std::get_if<FieldProps>(&field->props);
+        text != nullptr) {
+      editor =
+          OpenCellEditor{.cell = state.drawn.Selected(), .text = text->text};
+    }
   }
+  place.shown =
+      state.view.Shown(*props->cells, state.drawn, measure, scale, now, editor);
   return place;
 }
 

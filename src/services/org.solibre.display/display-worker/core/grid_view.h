@@ -1,8 +1,9 @@
 // What a grid shows, with no app (spreadsheet R13, R14, R15, R17, R21, R24):
 // its two scrollers, the cell area, the cells in view with the text each
 // draws (pending and commit texts over the cells' own, numbers fitted to the
-// cell), the headers, the selection and both scroll bars, and the edit
-// field's box moved by the scroll and clipped to the cell area. Pure.
+// cell), the headers, the selection and both scroll bars, and the open cell
+// editor's box, grown to its text up to the limit edge, moved by the scroll
+// and clipped to the cell area (grid-editor-follow-ups R14 to R16). Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_VIEW_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_VIEW_H_
 
@@ -56,23 +57,35 @@ struct GridBarShown {
   scene::GridBox thumb;
 };
 
+/// Where the cell editor is: its box in the grid's units as scrolled, the
+/// cell's left edge to its text's width at most (R14), the part of it the cell
+/// area shows, whether that part has any area, and whether its text ends at
+/// the end text place (R19).
+struct CellEditorPlace {
+  scene::GridBox box;
+  scene::GridBox shown;
+  bool visible = false;
+  bool at_end = false;
+};
+
 /// Everything a grid draws.
 struct GridShown {
   scene::GridBox area;
   std::vector<GridCellShown> cells;
   std::vector<GridHeaderShown> columns;
   std::vector<GridHeaderShown> rows;
+  /// The selected cell's box, or the open cell editor's grown box.
   scene::GridBox selection;
   GridBarShown bar_x;
   GridBarShown bar_y;
+  /// Where the cell editor is, while an edit is open in it.
+  std::optional<CellEditorPlace> cell_editor;
 };
 
-/// Where the cell editor is: the cell's box in the grid's units as scrolled,
-/// the part of it the cell area shows, and whether that part has any area.
-struct CellEditorPlace {
-  scene::GridBox box;
-  scene::GridBox shown;
-  bool visible = false;
+/// The cell editor an edit is open in: its cell and the whole text it holds.
+struct OpenCellEditor {
+  scene::CellPos cell;
+  std::string_view text;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -141,13 +154,21 @@ class GridView {
 
   /// What the grid draws at `now`. `measure` gives a text's width in
   /// `font.body` at `scale`; a number's fitted text is kept per its digits
-  /// until the scale changes or `ForgetFits` says the font did.
-  [[nodiscard]] GridShown Shown(const GridCells &cells, const GridDrawn &source,
-                                const TextMeasure &measure, double scale,
-                                std::int64_t now);
+  /// until the scale changes or `ForgetFits` says the font did. With an edit
+  /// open in the cell editor, `editor` names it, the grid's selection is its
+  /// box and `cell_editor` its place.
+  [[nodiscard]] GridShown Shown(
+      const GridCells &cells, const GridDrawn &source,
+      const TextMeasure &measure, double scale, std::int64_t now,
+      const std::optional<OpenCellEditor> &editor = std::nullopt);
 
-  /// The cell editor of `cell`.
+  /// The cell editor of `cell`, holding `text`: as wide as the text needs,
+  /// never less than the cell and no further than the limit edge, which is
+  /// the nearer of the cell area's right edge and the last column's (R14).
   [[nodiscard]] CellEditorPlace CellEditorBox(scene::CellPos cell,
+                                              const GridCells &cells,
+                                              std::string_view text,
+                                              const TextMeasure &measure,
                                               std::int64_t now) const;
 
   /// Forgets the fitted numbers, as when the font changes.

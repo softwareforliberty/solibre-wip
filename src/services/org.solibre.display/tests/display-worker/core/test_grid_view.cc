@@ -24,6 +24,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::CellEditorPlace;
 using solibre::display::GridCells;
 using solibre::display::GridDrawn;
 using solibre::display::GridGroup;
@@ -64,6 +65,12 @@ struct Sheet {
 
   GridShown Shown(std::int64_t now = 0, double scale = 1) {
     return view.Shown(cells, drawn, EightEach, scale, now);
+  }
+
+  // The cell editor of `cell` holding `text`.
+  [[nodiscard]] CellEditorPlace Editor(CellPos cell, std::string_view text = "",
+                                       std::int64_t now = 0) const {
+    return view.CellEditorBox(cell, cells, text, EightEach, now);
   }
 
   GridCells cells;
@@ -325,20 +332,20 @@ void TestTheCellEditorFollowsTheScrollAndIsClipped() {
   Sheet sheet;
   const CellPos cell{.row = 30, .column = 10};
   sheet.view.Reveal(cell, 0);
-  const auto place = sheet.view.CellEditorBox(cell, 0);
+  const auto place = sheet.Editor(cell);
   Expect(place.visible);
   Expect(place.box.width == 100 && place.box.height == 24);
   Expect(place.shown.x >= 48 && place.shown.y >= 24);
   Expect(place.shown.x + place.shown.width <= 48 + 740);
   Expect(place.shown.y + place.shown.height <= 24 + 484);
   sheet.view.Y().ScrollBy(10, 0);
-  Expect(sheet.view.CellEditorBox(cell, 0).box.y == place.box.y - 10);
+  Expect(sheet.Editor(cell).box.y == place.box.y - 10);
 }
 
 void TestAPartlyHiddenCellEditorShowsOnlyItsVisiblePart() {
   Sheet sheet;
   sheet.view.Y().ScrollBy(60, 0);
-  const auto place = sheet.view.CellEditorBox({.row = 2, .column = 0}, 0);
+  const auto place = sheet.Editor({.row = 2, .column = 0});
   Expect(place.visible);
   Expect(place.box.y == 24 + 48 - 60);
   Expect(place.shown.y == 24 && place.shown.height == 12);
@@ -348,11 +355,117 @@ void TestAPartlyHiddenCellEditorShowsOnlyItsVisiblePart() {
 void TestAWhollyHiddenCellEditorIsNotVisible() {
   Sheet sheet;
   sheet.view.Y().ScrollBy(5000, 0);
-  Expect(!sheet.view.CellEditorBox({.row = 0, .column = 0}, 0).visible);
-  Expect(!sheet.view.CellEditorBox({.row = 999, .column = 25}, 0).visible);
+  Expect(!sheet.Editor({.row = 0, .column = 0}).visible);
+  Expect(!sheet.Editor({.row = 999, .column = 25}).visible);
   Sheet across;
   across.view.X().ScrollBy(1000, 0);
-  Expect(!across.view.CellEditorBox({.row = 0, .column = 0}, 0).visible);
+  Expect(!across.Editor({.row = 0, .column = 0}).visible);
+}
+
+// Covers: grid-editor-follow-ups R14
+void TestTheCellEditorIsAsWideAsItsTextNeedsAtLeastTheCell() {
+  const Sheet sheet;
+  const CellPos cell{.row = 1, .column = 1};
+  // 8 units a character and 4 of padding each side.
+  Expect(sheet.Editor(cell, "").box.width == 100);
+  Expect(sheet.Editor(cell, "hi").box.width == 100);
+  // 11 characters need exactly 96 and 12 need 104.
+  Expect(sheet.Editor(cell, "12345678901").box.width == 100);
+  Expect(sheet.Editor(cell, "123456789012").box.width == 104);
+  // 18 characters need 152, and it grows right from the cell's left edge.
+  const auto grown = sheet.Editor(cell, "123456789012345678");
+  Expect(grown.box.width == 152 && grown.box.height == 24);
+  Expect(grown.box.x == 48 + 100 && grown.box.y == 24 + 24);
+  Expect(grown.visible && grown.shown.width == 152);
+  // Deleting narrows it back, down to the cell's width.
+  Expect(sheet.Editor(cell, "1234567890123").box.width == 112);
+  Expect(sheet.Editor(cell, "123").box.width == 100);
+}
+
+// Covers: grid-editor-follow-ups R14, R15
+void TestTheCellEditorStopsAtTheLimitEdge() {
+  // 3 columns end at 48 + 300; the cell area is 752 wide, so the last
+  // column's edge is nearer.
+  const Sheet small(3, 3);
+  const CellPos last{.row = 0, .column = 2};
+  const std::string long_text(60, 'x');
+  const auto at_edge = small.Editor(last, std::string(24, 'x'));
+  // 24 characters need 200: the cell's left edge 248 plus 200 is 448, past
+  // the column's edge 348, so the editor ends there.
+  Expect(at_edge.box.x == 248 && at_edge.box.width == 100);
+  const CellPos first{.row = 0, .column = 0};
+  // From A, 300 units reach the last column's edge exactly: 36 characters
+  // need 296, 37 need 304.
+  Expect(small.Editor(first, std::string(36, 'x')).box.width == 296);
+  Expect(small.Editor(first, std::string(37, 'x')).box.width == 300);
+  Expect(small.Editor(first, long_text).box.width == 300);
+  // With both bars the cell area ends at 48 + 740, nearer than column Z's.
+  const Sheet big;
+  const CellPos middle{.row = 0, .column = 5};
+  const double room = 48 + 740 - (48 + 500);
+  Expect(big.Editor(middle, long_text).box.width == room);
+  Expect(big.Editor(middle, long_text).shown.x + room == 48 + 740);
+}
+
+// Covers: grid-editor-follow-ups R14, R16
+void TestACellPartlyUnderTheVerticalBarKeepsItsWidth() {
+  const Sheet sheet;
+  // Column H (7) spans 748 to 848 and the area ends at 788.
+  const CellPos cell{.row = 0, .column = 7};
+  const auto place = sheet.Editor(cell, std::string(40, 'x'));
+  Expect(place.box.x == 48 + 700 && place.box.width == 100);
+  Expect(place.visible && place.shown.x + place.shown.width == 48 + 740);
+}
+
+// Covers: grid-editor-follow-ups R16
+void TestAGrownCellEditorMovesWithItsCellAndStaysInTheArea() {
+  Sheet sheet;
+  const CellPos cell{.row = 2, .column = 3};
+  const std::string text(18, 'x');
+  const auto before = sheet.Editor(cell, text);
+  sheet.view.X().ScrollBy(50, 0);
+  sheet.view.Y().ScrollBy(60, 0);
+  const auto after = sheet.Editor(cell, text);
+  Expect(after.box.x == before.box.x - 50 && after.box.width == 152);
+  Expect(after.box.y == before.box.y - 60);
+  Expect(after.shown.x >= 48 && after.shown.y >= 24);
+  Expect(after.shown.x + after.shown.width <= 48 + 740);
+  Expect(after.shown.y + after.shown.height <= 24 + 484);
+}
+
+// Covers: grid-editor-follow-ups R19, R25
+void TestTheCellEditorsTextEndsAtTheEndOnlyWhileItFitsARightAlignedCell() {
+  Sheet sheet;
+  sheet.Set(0, 0, "7", kNumber);
+  sheet.Set(1, 0, "7", app::CellKind::kEnd);
+  sheet.Set(2, 0, "7", kStart);
+  for (const std::uint32_t row : {0U, 1U}) {
+    const CellPos cell{.row = row, .column = 0};
+    Expect(sheet.Editor(cell, "12345678901").at_end);
+    Expect(!sheet.Editor(cell, "123456789012").at_end);
+  }
+  Expect(!sheet.Editor({.row = 2, .column = 0}, "12").at_end);
+  // An empty cell has no kind: start-aligned.
+  Expect(!sheet.Editor({.row = 3, .column = 0}, "12").at_end);
+}
+
+// Covers: grid-editor-follow-ups R14, R18, R21
+void TestShownPlacesTheOpenCellEditorAndOutlinesIt() {
+  Sheet sheet;
+  const CellPos cell{.row = 1, .column = 1};
+  sheet.drawn.Select(cell);
+  const std::string text(18, 'x');
+  const GridShown closed = sheet.Shown();
+  Expect(!closed.cell_editor.has_value());
+  Expect(closed.selection.width == 100);
+  const GridShown open = sheet.view.Shown(
+      sheet.cells, sheet.drawn, EightEach, 1, 0,
+      solibre::display::OpenCellEditor{.cell = cell, .text = text});
+  const CellEditorPlace place = open.cell_editor.value_or(CellEditorPlace{});
+  Expect(open.cell_editor.has_value());
+  Expect(place.box.width == 152);
+  Expect(open.selection.x == place.box.x);
+  Expect(open.selection.width == 152 && open.selection.height == 24);
 }
 
 void TestEachBarShowsOnlyForContentLargerThanTheArea() {
@@ -436,6 +549,12 @@ int main() {
   TestTheCellEditorFollowsTheScrollAndIsClipped();
   TestAPartlyHiddenCellEditorShowsOnlyItsVisiblePart();
   TestAWhollyHiddenCellEditorIsNotVisible();
+  TestTheCellEditorIsAsWideAsItsTextNeedsAtLeastTheCell();
+  TestTheCellEditorStopsAtTheLimitEdge();
+  TestACellPartlyUnderTheVerticalBarKeepsItsWidth();
+  TestAGrownCellEditorMovesWithItsCellAndStaysInTheArea();
+  TestTheCellEditorsTextEndsAtTheEndOnlyWhileItFitsARightAlignedCell();
+  TestShownPlacesTheOpenCellEditorAndOutlinesIt();
   TestEachBarShowsOnlyForContentLargerThanTheArea();
   TestANumberIsFittedOncePerDigitsAndScale();
   TestTheFittedNumbersAreBounded();

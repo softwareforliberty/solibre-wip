@@ -687,7 +687,8 @@ class Resolver {
       Hide(frame.nodes.at(at));
       return;
     }
-    if (!place.edit.visible) {
+    if (!place.shown.cell_editor.has_value() ||
+        !place.shown.cell_editor->visible) {
       // Scrolled wholly out of view it stays open and focused, and shows
       // nothing, so it takes no press (R21).
       ResolvedNode &field = frame.nodes.at(at);
@@ -698,8 +699,9 @@ class Resolver {
     }
     const scene::GridBox &area = place.shown.area;
     // The box the grid draws the cell in, so the two texts meet (R6).
-    const PixelRect cell = CellDeviceBox(
-        place.edit.box, {.x = grid.box.x, .y = grid.box.y}, scale_);
+    const PixelRect cell =
+        CellDeviceBox(place.shown.cell_editor->box,
+                      {.x = grid.box.x, .y = grid.box.y}, scale_);
     box_override_ = RectF{.x = cell.x / scale_,
                           .y = cell.y / scale_,
                           .width = cell.width / scale_,
