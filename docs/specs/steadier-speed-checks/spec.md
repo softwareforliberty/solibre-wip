@@ -244,7 +244,12 @@ caret at the end, "HelXlo|", and the same code passed earlier that day.
 - **R16:** After R13 to R15, `step_demo_frozen` passes 20 runs in a row at
   scale 2, recorded in `measurements.md`, and the audit's smoke test
   passes. If any run shows the caret-at-end outcome, the run stops and
-  reports. R22's worker fix is part of the code these runs test.
+  reports. R22's worker fix is part of the code these runs test. The record
+  is written at most once a second and now also changes on counted input, so
+  a smoke wait for a worker's restart (`step_worker_killed`,
+  `helper_killed`) waits for the window to be `ok` under a pid other than
+  the killed one (`smoke::await_restarted`), never for `ok` and then one
+  pid check, which a stale read passes or fails at once.
 - **R22:** The worker draws the caret and selection the app put in the
   field's props (ADR 0039, file-tracking R39): whenever the field's text was
   set since the last frame, whether or not they differ from those the last
@@ -480,4 +485,5 @@ None.
 | 2026-12-31 | R12 | The cause is the worker's end-of-text caret before the app's `set-field-text` arrives, not a click before the stop; R13's settle still covers it. | steadier-speed-checks batch 9, R12 diagnosis (30 runs, 4 caret-at-end): the demo handled the same messages in both outcomes and no click before its stop. |
 | 2026-12-31 | R16 | 20 runs in a row, not 10, and a caret-at-end run stops the work. | User 2026-12-31 (Q6): the fix's cause is likely, not confirmed. |
 | 2026-12-31 | R12, R13 | The cause is `ShownField`'s caret, set while typing, not a race at the stop; the settle stays before each stop but doesn't clear the end caret. | spike/steadier-caret diagnosis: worker log of 8 boots (5 end carets) and a unit test red 5/5, green after the fix; the settle at b62d4949 left 2 end carets in 6 valid runs. |
+| 2026-12-31 | R16 | A smoke wait for a worker's restart waits for `ok` under a new pid (`smoke::await_restarted`), not `ok` then one pid check. | Whole smoke failed 2/2 at `device helper killed`: the record carries the input count, so the click writes it and the 1 s write interval holds back the kill's write (diagnosis-2). |
 | 2026-12-31 | R22 | New: the worker takes the app's caret and selection whenever the text was set since the last frame and on a field's first drawing. | The same diagnosis; ADR 0039 makes the caret the app's. |

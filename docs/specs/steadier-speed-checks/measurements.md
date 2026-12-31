@@ -155,8 +155,17 @@ traced run shows the step's own check `[[ "$(smoke::wfield Two 1)" !=
 pid is the old one. The audit of a461e987 passed this step in 5 s
 (`.vibes/status-bar-timer-cancel/audit-final.log:316`). Not caused by R22's
 caret change, which that step doesn't reach; whether the branch's earlier
-core or record changes make the record update later was not found. Left to
-the main agent.
+core or record changes make the record update later was not found.
+
+Cause (diagnosis-2): the record now carries the `<input>` count, so the click
+in `helper_killed` writes it, and the record's 1 s write interval holds back
+the write for the worker's death. Fixed in the smoke flow: `helper_killed` and
+`step_worker_killed` wait with `smoke::await_restarted` (`ok` under a pid other
+than the killed one). After the fix, `SMOKE_UNTIL='uefi:process helper
+killed'` passed (122 s; `device helper killed` and `process helper killed`
+both PASS), and the whole smoke test passed once (306 s; all boots, `worker
+killed` 3 s, `device helper killed` 7 s). No known flake (`demo animates`,
+worker-killed tick) showed, so no reruns.
 
 By hand, `smoke::settle` against a stopped demo (the STOP sent before the
 settle in a temporary edit, reverted): the step fails after 5 s with

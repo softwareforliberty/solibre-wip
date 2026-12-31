@@ -255,6 +255,28 @@ smoke::await_state() {
 }
 
 #######################################
+# Succeed when the record shows the window `ok` under a worker other than the
+# one named, waiting up to the seconds. The core writes the record at most
+# once a second, so a read just after a kill may still show the killed worker
+# as `ok`.
+# Arguments:
+#   The title, the killed worker's pid and the seconds.
+#######################################
+smoke::await_restarted() {
+  local deadline=$((SECONDS + $3)) pid
+  while :; do
+    smoke::windows || return 1
+    pid="$(smoke::wfield "$1" 1)"
+    if [[ "$(smoke::wfield "$1" 8)" == ok && -n "${pid}" && "${pid}" != 0 &&
+    "${pid}" != "$2" ]]; then
+      return 0
+    fi
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+#######################################
 # Wait until the record shows a window's column with the value, polling the
 # record.
 # Globals:
@@ -556,8 +578,7 @@ step_worker_killed() {
   [[ -n "${killed}" && -n "${logged}" ]] \
     && ((logged >= killed - 1 && logged - killed <= KILL_LOG_TICKS)) || return 1
   smoke::screen_matches killed-click 5 || return 1
-  smoke::await_state One ok "${WORKER_BACK_SECONDS}" || return 1
-  [[ "$(smoke::wfield One 1)" != "${pid}" ]] || return 1
+  smoke::await_restarted One "${pid}" "${WORKER_BACK_SECONDS}" || return 1
   smoke::screen_matches worker-restored 5 || return 1
   step_line "${PIDOF}; echo core \$(pidof_ display-core)" || return 1
   [[ "$(sed -En 's/^core ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")" == "${core}" ]]
@@ -782,8 +803,8 @@ smoke::helper_killed() {
     --only "$(smoke::frame_region Two)" || return 1
   two_worker="$(smoke::wfield Two 1)"
   step_line "kill -9 ${two_worker}" || return 1
-  smoke::await_state Two ok "${WORKER_BACK_SECONDS}" || return 1
-  [[ "$(smoke::wfield Two 1)" != "${two_worker}" ]] || return 1
+  smoke::await_restarted Two "${two_worker}" "${WORKER_BACK_SECONDS}" \
+    || return 1
   smoke::screen_matches "${reference}" 5 \
     --only "$(smoke::frame_region Two)" || return 1
   smoke::no_lost_line || return 1
