@@ -6,9 +6,11 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
@@ -110,8 +112,23 @@ Result SetGrow(NodeState &node, int grow) {
   });
 }
 
-Result SetGrowShare(NodeState &node, std::uint16_t grow) {
-  return node.Edit([&](Properties &record) { record.item.grow = grow; });
+Result SetGrowShares(std::span<const GrowShare> shares) {
+  const auto set = [](NodeState &node, std::uint16_t grow) {
+    return node.Edit([grow](Properties &record) { record.item.grow = grow; });
+  };
+  std::vector<std::uint16_t> held;
+  for (const auto &[node, grow] : shares) {
+    held.push_back(node->Props().item.grow);
+    if (const auto taken = set(*node, grow); !taken) {
+      // Putting one back takes no room, as its node is already due.
+      for (std::size_t index = 0; index + 1 < held.size(); ++index) {
+        [[maybe_unused]] const auto back =
+            set(*shares[index].node, held[index]);
+      }
+      return taken;
+    }
+  }
+  return {};
 }
 
 Result SetShrink(NodeState &node, int shrink) {

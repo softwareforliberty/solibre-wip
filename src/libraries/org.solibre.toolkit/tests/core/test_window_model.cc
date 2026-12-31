@@ -6,6 +6,7 @@
 // sends, and every rule a change can break refused before it changes anything.
 #include "core/window_model.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -23,6 +24,7 @@
 #include "core/node_state.h"
 #include "core/ports.h"
 #include "protocol/app.h"
+#include "scene/limits.h"
 #include "scene/rules.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/types.h"
@@ -191,6 +193,22 @@ void TestABoxThatTakesPressesIsSetSo() {
   const auto set = OnlySent<app::SetBox>(window);
   Expect(set.pointer_buttons == 5);
   Expect(set.keep_drags == app::KeepDrags::kEvery);
+}
+
+// Covers: canvas-slider R12: the shares that draw a value are set all or none,
+// so a full transaction leaves the old value drawn whole.
+void TestSharesThatDoNotAllFitTheTransactionChangeNothing() {
+  Window window;
+  const Node one = Add(window.model.Root(), Kind::kBox);
+  const Node two = Add(window.model.Root(), Kind::kBox);
+  (void)window.Send();
+  window.pending.Add(solibre::display::scene::kMaxChanges - 1);
+
+  const std::array<edit::GrowShare, 2> shares{
+      {{.node = one.get(), .grow = 1}, {.node = two.get(), .grow = 2}}};
+  Expect(Refused(edit::SetGrowShares(shares), Error::kTooManyChanges));
+  Expect(one->Props().item.grow == 0);
+  Expect(two->Props().item.grow == 0);
 }
 
 // Covers: canvas-slider R17
@@ -2276,6 +2294,7 @@ int main() {
   TestAParentIsAnnouncedBeforeItsChildren();
   TestOnlyAChangedNodeIsSetAgain();
   TestABoxThatTakesPressesIsSetSo();
+  TestSharesThatDoNotAllFitTheTransactionChangeNothing();
   TestABoxMadeAControlIsSetSo();
   TestAScrollViewsAxesAndCenterKeepingAreSetSo();
   TestAReplayCarriesTheBoxesAndScrollViewsSettings();

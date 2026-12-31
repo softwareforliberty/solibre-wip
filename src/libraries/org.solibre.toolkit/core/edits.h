@@ -9,6 +9,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -35,9 +36,15 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result SetMaxSize(NodeState &node, const Length &width,
                                 const Length &height);
 [[nodiscard]] Result SetGrow(NodeState &node, int grow);
-/// Sets the grow factor a widget divides its own room by, up to the wire's
-/// 65,535; the app's `SetGrow` keeps to 1,000 (canvas-slider R15).
-[[nodiscard]] Result SetGrowShare(NodeState &node, std::uint16_t grow);
+/// A node, not null, and the grow factor it is to have.
+struct GrowShare {
+  NodeState *node;
+  std::uint16_t grow;
+};
+/// Sets the grow factors a widget divides its own room by, each up to the
+/// wire's 65,535; the app's `SetGrow` keeps to 1,000 (canvas-slider R15).
+/// All of them, or none when one is refused (R12).
+[[nodiscard]] Result SetGrowShares(std::span<const GrowShare> shares);
 [[nodiscard]] Result SetShrink(NodeState &node, int shrink);
 [[nodiscard]] Result SetAlignSelf(NodeState &node, AlignSelf align);
 [[nodiscard]] Result SetOpacity(NodeState &node, int opacity);

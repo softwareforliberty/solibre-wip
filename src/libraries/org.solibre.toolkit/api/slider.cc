@@ -1,5 +1,6 @@
 #include <solibre/toolkit/slider.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <expected>
@@ -135,16 +136,12 @@ std::expected<void, Error> Slider::Show(const detail::SliderModel &model) {
   const auto filled =
       static_cast<std::uint16_t>(std::lround(model.Share() * kWhole));
   const auto unfilled = static_cast<std::uint16_t>(kWhole - filled);
-  for (const auto &[part, grow] :
-       {std::pair{filled_.get(), filled}, std::pair{space_below_.get(), filled},
-        std::pair{unfilled_.get(), unfilled},
-        std::pair{space_above_.get(), unfilled}}) {
-    if (const auto set = detail::edit::SetGrowShare(part->Node().State(), grow);
-        !set) {
-      return set;
-    }
-  }
-  return {};
+  const auto share = [](detail::SliderPart &part, std::uint16_t grow) {
+    return detail::edit::GrowShare{.node = &part.Node().State(), .grow = grow};
+  };
+  return detail::edit::SetGrowShares(
+      std::array{share(*filled_, filled), share(*space_below_, filled),
+                 share(*unfilled_, unfilled), share(*space_above_, unfilled)});
 }
 
 Slider::~Slider() { LeaveParent(); }

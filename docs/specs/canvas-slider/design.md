@@ -216,7 +216,7 @@ list of controls; its logic is no example for new state.
   **Depends on:** scene rules, protocol.
 - **Interface:** a box's presses, focus and ring are its look's properties,
   given when it is made; `edit::SetScrollsBoth`, `SetKeepsCenter` and
-  `SetGrowShare`. `PushSurface` sends pixels
+  `SetGrowShares`, which sets all of a slider's shares or none (R12). `PushSurface` sends pixels
   only to a worker that hasn't these ones: a new node, a replay, or new pixels
   (R26).
 - **Entry points:** as today.

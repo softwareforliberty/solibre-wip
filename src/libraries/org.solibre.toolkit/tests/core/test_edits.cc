@@ -5,6 +5,7 @@
 // cannot join, and the content that fills its parent.
 #include "core/edits.h"
 
+#include <array>
 #include <memory>
 
 #include "../../../../../tests/support/check.h"
@@ -24,11 +25,12 @@ using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::edit::DividerShape;
 using solibre::toolkit::detail::edit::FillParent;
+using solibre::toolkit::detail::edit::GrowShare;
 using solibre::toolkit::detail::edit::ReplaceChild;
 using solibre::toolkit::detail::edit::SetAreaText;
 using solibre::toolkit::detail::edit::SetDivider;
 using solibre::toolkit::detail::edit::SetFocusStop;
-using solibre::toolkit::detail::edit::SetGrowShare;
+using solibre::toolkit::detail::edit::SetGrowShares;
 using solibre::toolkit::detail::edit::SetReportSize;
 using solibre::toolkit::testing::FakeTextMemory;
 
@@ -156,7 +158,8 @@ void TestABoxReportsItsSizeOnlyWhenAskedTo() {
 // Covers: canvas-slider R15
 void TestAWidgetsShareOfItsRoomGoesPastTheAppsLimit() {
   NodeState box(Kind::kBox, Properties{}, nullptr);
-  Expect(SetGrowShare(box, 65535).has_value());
+  const std::array<GrowShare, 1> share{{{.node = &box, .grow = 65535}}};
+  Expect(SetGrowShares(share).has_value());
   Expect(box.Props().item.grow == 65535);
 }
 
