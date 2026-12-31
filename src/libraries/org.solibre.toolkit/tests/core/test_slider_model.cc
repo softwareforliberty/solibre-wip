@@ -169,22 +169,41 @@ constexpr double kLength = 116;
 
 void TestAPressOffTheKnobMovesTheKnobThere() {
   SliderModel slider = Percent(40);
-  Expect(slider.Press(83, kLength));
+  Expect(slider.Press(83, kLength, 0));
   Expect(slider.Value() == 75);
 }
 
 void TestAPressOnTheKnobKeepsThePointPressedUnderThePointer() {
   SliderModel slider = Percent(40);
   // The knob's center is at 48: this is 5 units right of it.
-  Expect(!slider.Press(53, kLength));
+  Expect(!slider.Press(53, kLength, 0));
   Expect(slider.Value() == 40);
   Expect(slider.Drag(73, kLength));
   Expect(slider.Value() == 60);
 }
 
+// The knob is round and 16 units across, so a press level with it but above
+// or below it, or past its rim at a corner, moves it.
+void TestAPressBesideTheKnobMovesTheKnobThere() {
+  for (const SliderAxis axis :
+       {SliderAxis::kHorizontal, SliderAxis::kVertical}) {
+    const bool vertical = axis == SliderAxis::kVertical;
+    // The knob's center is at 48 from the minimum's end.
+    const double beside = vertical ? kLength - 53 : 53;
+    for (const double off_center : {-10.0, 10.0, 7.0}) {
+      SliderModel slider = *SliderModel::Make(0, 100, 40, axis);
+      Expect(slider.Press(beside, kLength, off_center));
+      Expect(slider.Value() == 45);
+    }
+    SliderModel within = *SliderModel::Make(0, 100, 40, axis);
+    Expect(!within.Press(beside, kLength, 6));
+    Expect(within.Value() == 40);
+  }
+}
+
 void TestTheValueStaysAtAnEndWhileThePointerIsPastIt() {
   SliderModel slider = Percent(40);
-  Expect(!slider.Press(48, kLength));
+  Expect(!slider.Press(48, kLength, 0));
   Expect(slider.Drag(-500, kLength));
   Expect(slider.Value() == 0);
   Expect(slider.Drag(500, kLength));
@@ -194,7 +213,7 @@ void TestTheValueStaysAtAnEndWhileThePointerIsPastIt() {
 void TestAVerticalSlidersMinimumIsAtItsBottom() {
   SliderModel slider = *SliderModel::Make(0, 100, 40, SliderAxis::kVertical);
   // The knob's center is 68 units from the top: this is off the knob.
-  Expect(slider.Press(33, kLength));
+  Expect(slider.Press(33, kLength, 0));
   Expect(slider.Value() == 75);
   Expect(slider.Drag(500, kLength));
   Expect(slider.Value() == 0);
@@ -202,7 +221,7 @@ void TestAVerticalSlidersMinimumIsAtItsBottom() {
 
 void TestAPressOnAVerticalKnobKeepsThePointPressed() {
   SliderModel slider = *SliderModel::Make(0, 100, 40, SliderAxis::kVertical);
-  Expect(!slider.Press(70, kLength));
+  Expect(!slider.Press(70, kLength, 0));
   Expect(slider.Drag(50, kLength));
   Expect(slider.Value() == 60);
 }
@@ -211,7 +230,7 @@ void TestASliderNoLongerThanItsKnobIsNotMovedByThePointer() {
   for (const double length : {16.0, 10.0}) {
     for (const double place : {-20.0, 3.0, 8.0, 40.0}) {
       SliderModel slider = Percent(40);
-      Expect(!slider.Press(place, length));
+      Expect(!slider.Press(place, length, 0));
       Expect(!slider.Drag(place + 30, length));
       Expect(slider.Value() == 40);
     }
@@ -220,7 +239,7 @@ void TestASliderNoLongerThanItsKnobIsNotMovedByThePointer() {
 
 void TestAReleasesPlaceCountsAsALastDragAndEndsThePress() {
   SliderModel slider = Percent(40);
-  Expect(!slider.Press(48, kLength));
+  Expect(!slider.Press(48, kLength, 0));
   Expect(slider.Release(68, kLength));
   Expect(slider.Value() == 60);
   Expect(!slider.Drag(90, kLength));
@@ -238,7 +257,7 @@ void TestADragOrReleaseWithNoPressDoesNothing() {
 // 57.10000000000001 back.
 void TestAReturnToThePressedPlaceGivesExactlyTheOldValue() {
   SliderModel slider = Percent(57.1);
-  Expect(!slider.Press(65.6, kLength));
+  Expect(!slider.Press(65.6, kLength, 0));
   Expect(slider.Drag(80, kLength));
   Expect(slider.Drag(65.6, kLength));
   Expect(slider.Value() == 57.1);
@@ -248,7 +267,7 @@ void TestAReturnToThePressedPlaceGivesExactlyTheOldValue() {
 
 void TestACancelEndsThePressAndKeepsTheValue() {
   SliderModel slider = Percent(40);
-  Expect(!slider.Press(48, kLength));
+  Expect(!slider.Press(48, kLength, 0));
   Expect(slider.Drag(68, kLength));
   slider.Cancel();
   Expect(!slider.Drag(90, kLength));
@@ -259,7 +278,7 @@ void TestACancelEndsThePressAndKeepsTheValue() {
 // A slider at 40 with its knob pressed, so the value at place 48 is kept.
 SliderModel Pressed() {
   SliderModel slider = Percent(40);
-  Expect(!slider.Press(48, kLength));
+  Expect(!slider.Press(48, kLength, 0));
   return slider;
 }
 
@@ -364,6 +383,7 @@ int main() {
   TestARangeWiderThanADoubleStillHasAShare();
   TestAPressOffTheKnobMovesTheKnobThere();
   TestAPressOnTheKnobKeepsThePointPressedUnderThePointer();
+  TestAPressBesideTheKnobMovesTheKnobThere();
   TestTheValueStaysAtAnEndWhileThePointerIsPastIt();
   TestAVerticalSlidersMinimumIsAtItsBottom();
   TestAPressOnAVerticalKnobKeepsThePointPressed();

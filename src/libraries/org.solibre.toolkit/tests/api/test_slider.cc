@@ -405,6 +405,24 @@ void TestAVerticalSliderGoesByTheHeightFromTheTop() {
   Expect(slider.Value() == 100);
 }
 
+// Covers: canvas-slider R14
+// The knob of a slider at its minimum is centered 8 units along and 12
+// across: a press level with it but 10 units off that line is beside it.
+void TestAPressBesideTheKnobMovesItThere() {
+  for (const Orientation orientation :
+       {Orientation::kHorizontal, Orientation::kVertical}) {
+    const bool vertical = orientation == Orientation::kVertical;
+    Harness harness;
+    Slider &slider = MakeSlider(harness, 0, orientation);
+
+    Expect(harness.Run({Messages(
+               vertical ? Event(app::BoxPointerKind::kPress, 2, 148, 24, 160)
+                        : Event(app::BoxPointerKind::kPress, 12, 2))}) == 1);
+
+    Expect(slider.Value() > 0);
+  }
+}
+
 // Covers: canvas-slider R13
 void TestAValueTheHandlerSetsIsTheOneSent() {
   Harness harness;
@@ -534,6 +552,7 @@ int main() {
   TestADragAndTheReleaseMoveTheValue();
   TestACancelKeepsTheValueAndEndsTheDrag();
   TestAVerticalSliderGoesByTheHeightFromTheTop();
+  TestAPressBesideTheKnobMovesItThere();
   TestAValueTheHandlerSetsIsTheOneSent();
   TestTheAppsOwnCallsRunNoHandler();
   TestAHandlerMayDestroyTheSlider();

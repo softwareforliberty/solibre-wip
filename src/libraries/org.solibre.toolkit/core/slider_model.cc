@@ -95,10 +95,12 @@ double SliderModel::FromMinimum(double place, double length) const {
   return axis_ == SliderAxis::kVertical ? length - place : place;
 }
 
-bool SliderModel::Press(double place, double length) {
+bool SliderModel::Press(double place, double length, double off_center) {
   const double along = FromMinimum(place, length);
   const double center = (kKnobLength / 2) + (Share() * (length - kKnobLength));
-  const bool on_knob = std::abs(along - center) <= kKnobLength / 2;
+  // The knob is round, so the press is on it within its radius.
+  const bool on_knob =
+      std::hypot(along - center, off_center) <= kKnobLength / 2;
   grab_ = on_knob ? along - center : 0;
   const bool changed = !on_knob && MoveKnobTo(along, length);
   anchor_ = Anchor{.place = place, .value = value_};

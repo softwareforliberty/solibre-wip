@@ -85,10 +85,12 @@ Slider::Slider(const detail::SliderModel &model, Orientation orientation)
 void Slider::Point(const detail::PointerInput &input, bool down) {
   const double place = down ? input.y : input.x;
   const double length = down ? input.height : input.width;
+  const double off_center =
+      down ? input.x - (input.width / 2) : input.y - (input.height / 2);
   bool changed = false;
   switch (input.kind) {
     case detail::BoxPointerKind::kPress:
-      changed = model_->Press(place, length);
+      changed = model_->Press(place, length, off_center);
       break;
     case detail::BoxPointerKind::kDrag:
       changed = model_->Drag(place, length);

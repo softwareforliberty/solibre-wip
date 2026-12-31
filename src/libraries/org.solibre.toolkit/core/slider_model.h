@@ -50,8 +50,9 @@ class SliderModel {
   [[nodiscard]] double Share() const;
 
   /// A left press at `place` units from the left edge of a slider `length`
-  /// units long (R14). Says whether the value changed.
-  [[nodiscard]] bool Press(double place, double length);
+  /// units long, `off_center` units across it from its middle line, where
+  /// the knob's center is (R14). Says whether the value changed.
+  [[nodiscard]] bool Press(double place, double length, double off_center);
   /// The pointer's move to `place` with the press held.
   [[nodiscard]] bool Drag(double place, double length);
   /// The press's end at `place`, which counts as a last drag.
