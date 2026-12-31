@@ -1,5 +1,5 @@
 // Covers: scene-workers R25, R26, R27, R65; toolkit-demo R70, R20, R22, R24,
-// R28, R29, R33, R40, R42, R72; canvas-slider R25
+// R28, R29, R33, R40, R42, R72; canvas-slider R25, R30
 //
 // The worker's drawing against reference images: the test client's window as
 // its worker draws it, light and dark and at scale 1.5, boxes whose values
@@ -1157,6 +1157,69 @@ void TestTheScrollBarCaseMatchesItsReference() {
   Expect(MatchesReference("scroll-bar", image));
 }
 
+// The view of the two-way case, node 1, scrolled to (96, 72) with both its
+// bars shown.
+std::optional<solibre::display::ScrollShown> BothBarsShown(std::uint32_t node) {
+  if (node != 1) {
+    return std::nullopt;
+  }
+  solibre::display::ScrollShown shown;
+  shown.x.offset = 96;
+  shown.x.bar = 1;
+  shown.y.offset = 72;
+  shown.y.bar = 1;
+  return shown;
+}
+
+// A two-way view of 208 by 168 whose content of 400 by 320 is scrolled to
+// (96, 72), both its bars shown: four boxes of their own fills, two by two,
+// so both offsets show.
+Image ScrollBothCase(int scale, Variant variant) {
+  SceneTrees trees(scale);
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "scroll both",
+                                      .width = 240,
+                                      .height = 200,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
+  Expect(trees.Apply(Added(1, app::NodeKind::kScroll)).has_value());
+  auto view = Placed<app::SetScroll>(1, 16, 16, 208, 168);
+  view.container.fill = "card.fill";
+  view.container.border = "line";
+  view.container.border_width = 1;
+  view.axes = app::ScrollAxes::kBoth;
+  Expect(trees.Apply(view).has_value());
+  Expect(trees.Apply(Added(2, app::NodeKind::kBox, 1)).has_value());
+  Expect(trees.Apply(Placed<app::SetBox>(2, 0, 0, 400, 320)).has_value());
+  const std::array<std::string_view, 4> fills = {"panel", "accent", "line",
+                                                 "ink-soft"};
+  for (std::uint32_t i = 0; i < fills.size(); ++i) {
+    Expect(trees.Apply(Added(3 + i, app::NodeKind::kBox, 2)).has_value());
+    auto box = Placed<app::SetBox>(3 + i, static_cast<int>(i % 2) * 200,
+                                   static_cast<int>(i / 2) * 160, 200, 160);
+    box.container.fill = fills.at(i);
+    Expect(trees.Apply(box).has_value());
+  }
+  (void)trees.Commit();
+  Drawing drawing(variant, scale);
+  const solibre::display::ScrollsOf scrolls = BothBarsShown;
+  return drawing.Whole(trees.Committed(1)->tree, {.scrolls = &scrolls});
+}
+
+// Covers: canvas-slider R30: a two-way view with both bars shown, at scales
+// one and two, light and dark.
+void TestTheScrollBothCaseMatchesItsReferences() {
+  Expect(MatchesReference("scroll-both", ScrollBothCase(1, Variant::kLight)));
+  Expect(
+      MatchesReference("scroll-both-dark", ScrollBothCase(1, Variant::kDark)));
+  Expect(MatchesReference("scroll-both-2", ScrollBothCase(2, Variant::kLight)));
+  Expect(MatchesReference("scroll-both-dark-2",
+                          ScrollBothCase(2, Variant::kDark)));
+}
+
 // A frame drawn from the damage of a commit is an offline match for a full
 // redraw of the same tree (R27): draws the first state whole, then each
 // change over it from its damage alone.
@@ -1871,6 +1934,7 @@ int main() {
   TestTheLinkedLabelsCaseMatchesItsReferences();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
+  TestTheScrollBothCaseMatchesItsReferences();
   TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestTheGridEditCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestAnUnfocusedGridMatchesItsDarkReference();
