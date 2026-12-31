@@ -200,6 +200,21 @@ options with the chosen one checked; picking one chooses it. The
 toolkit's `Select`.
 _Avoid:_ dropdown, combo box, pop-up button
 
+**Slider:**
+A control in a window that picks a number from a range by a knob dragged
+along a track, horizontal or vertical; the toolkit holds its value in the
+app and decides each change, and the scene worker draws it. The toolkit's
+`Slider`.
+_Avoid:_ scale, track bar, range input, scrubber
+
+**Pointer area:**
+A part of a window whose presses, drags and releases of the pointer the
+scene worker forwards to the app, each with its place in the area; it holds
+one widget, such as an image the user draws on. The toolkit's
+`PointerArea`.
+_Avoid:_ canvas (an app builds one from a pointer area and images), mouse
+area, touch area, region (the protocol's node)
+
 **Sidebar list:**
 The column along a window's leading side listing places or pages as rows
 of an icon and a title, one selected, scrolling when it overflows; a
