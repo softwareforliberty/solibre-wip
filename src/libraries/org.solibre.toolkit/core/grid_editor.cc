@@ -190,6 +190,23 @@ void GridEditor::ChangePending(GridEffects &out, const PendingEdit &pending) {
   pending_serial_ = serial_;
 }
 
+void GridEditor::StartEdit(GridEffects &out, bool in_linked_field) {
+  // A press in the linked field keeps the pending edit already typed.
+  if (!in_linked_field || !pending_.has_value()) {
+    pending_ = PendingEdit{};
+  }
+  pending_->in_linked_field = in_linked_field;
+  GridEvent &event = Emit(out, GridEventKind::kStartEdit);
+  event.in_linked_field = in_linked_field;
+  start_serial_ = serial_;
+}
+
+void GridEditor::DropPending(GridEffects &out) {
+  pending_.reset();
+  static_cast<void>(Emit(out, GridEventKind::kDropped));
+  drop_serial_ = serial_;
+}
+
 void GridEditor::KeyWhileIdle(GridEffects &out, GridKey key,
                               std::string_view text) {
   switch (key) {
@@ -204,9 +221,7 @@ void GridEditor::KeyWhileIdle(GridEffects &out, GridKey key,
       }
       break;
     case GridKey::kF2:
-      pending_ = PendingEdit{};
-      static_cast<void>(Emit(out, GridEventKind::kStartEdit));
-      start_serial_ = serial_;
+      StartEdit(out, /*in_linked_field=*/false);
       break;
     case GridKey::kBackSpace:
     case GridKey::kDelete:
@@ -243,9 +258,7 @@ void GridEditor::KeyWhilePending(GridEffects &out, PendingEdit &pending,
       }
       break;
     case GridKey::kEscape:
-      pending_.reset();
-      static_cast<void>(Emit(out, GridEventKind::kDropped));
-      drop_serial_ = serial_;
+      DropPending(out);
       break;
     default:
       if (IsMove(key)) {
@@ -286,9 +299,7 @@ GridEffects GridEditor::Press(const scene::GridHit &hit, int count,
   }
   out.focus = GridFocus::kGrid;
   if (!pending_.has_value() && count == 2) {
-    pending_ = PendingEdit{};
-    static_cast<void>(Emit(out, GridEventKind::kStartEdit));
-    start_serial_ = serial_;
+    StartEdit(out, /*in_linked_field=*/false);
   }
   return out;
 }
@@ -307,13 +318,7 @@ GridEffects GridEditor::LinkedFieldPressed() {
   if (open_.has_value()) {
     return out;
   }
-  if (!pending_.has_value()) {
-    pending_ = PendingEdit{};
-  }
-  pending_->in_linked_field = true;
-  GridEvent &event = Emit(out, GridEventKind::kStartEdit);
-  event.in_linked_field = true;
-  start_serial_ = serial_;
+  StartEdit(out, /*in_linked_field=*/true);
   out.focus = GridFocus::kGrid;
   return out;
 }
@@ -355,9 +360,7 @@ GridEffects GridEditor::Select(CellPos cell, std::uint32_t seen) {
     return out;
   }
   if (pending_.has_value()) {
-    pending_.reset();
-    static_cast<void>(Emit(out, GridEventKind::kDropped));
-    drop_serial_ = serial_;
+    DropPending(out);
   }
   selected_ = cell;
   out.reveal = true;

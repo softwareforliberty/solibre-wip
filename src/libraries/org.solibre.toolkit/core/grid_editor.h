@@ -162,6 +162,8 @@ class GridEditor {
                        std::string_view text);
   void KeyWhileIdle(GridEffects &out, GridKey key, std::string_view text);
   void ChangePending(GridEffects &out, const PendingEdit &pending);
+  void StartEdit(GridEffects &out, bool in_linked_field);
+  void DropPending(GridEffects &out);
 
   std::uint32_t rows_;
   std::uint32_t columns_;
