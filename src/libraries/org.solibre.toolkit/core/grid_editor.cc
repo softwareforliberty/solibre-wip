@@ -24,8 +24,11 @@ constexpr std::size_t kMaxPendingBytes = scene::kMaxGridEditBytes;
 
 using toolkit::detail::CutAt;
 
-// Drops the last character of the non-empty `text`: it cuts one byte short.
+// Drops the last character of `text`: it cuts one byte short.
 void PopCharacter(std::string &text) {
+  if (text.empty()) {
+    return;
+  }
   text.resize(CutAt(text, text.size() - 1).size());
 }
 

@@ -1410,6 +1410,29 @@ void WindowScene::OnGrid(const GridAnswer &answer, std::int64_t now,
   stale_ = true;
 }
 
+namespace {
+
+// The open cell editor of the grid placed as `place`, whose cell is `cell`,
+// with the whole text its field holds, as the field lays it out.
+std::optional<OpenCellEditor> OpenCellEditorOf(const Tree &tree,
+                                               const GridPlace &place,
+                                               scene::CellPos cell) {
+  if (place.open != GridField::kCellEditor || !place.cell_editor.has_value()) {
+    return std::nullopt;
+  }
+  const Node *field = tree.Find(*place.cell_editor);
+  if (field == nullptr) {
+    return std::nullopt;
+  }
+  const auto *text = std::get_if<FieldProps>(&field->props);
+  if (text == nullptr) {
+    return std::nullopt;
+  }
+  return OpenCellEditor{.cell = cell, .text = text->text};
+}
+
+}  // namespace
+
 std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
                                                   const Styling &styling) {
   const auto found = grids_.find(id);
@@ -1432,19 +1455,9 @@ std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
   place.cell_editor = CellEditorOf(id);
   place.linked_field = LinkedFieldOf(id);
   place.open = state.open;
-  // The editor's whole text, as its field lays it out.
-  std::optional<OpenCellEditor> editor;
-  if (place.open == GridField::kCellEditor && place.cell_editor.has_value()) {
-    const Node *field = tree_->Find(*place.cell_editor);
-    if (const auto *text =
-            field == nullptr ? nullptr : std::get_if<FieldProps>(&field->props);
-        text != nullptr) {
-      editor =
-          OpenCellEditor{.cell = state.drawn.Selected(), .text = text->text};
-    }
-  }
   place.shown =
-      state.view.Shown(*props->cells, state.drawn, measure, scale, now, editor);
+      state.view.Shown(*props->cells, state.drawn, measure, scale, now,
+                       OpenCellEditorOf(*tree_, place, state.drawn.Selected()));
   return place;
 }
 

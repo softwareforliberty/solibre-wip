@@ -58,7 +58,7 @@ using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::KeyOn;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
-using solibre::toolkit::testing::PressOnTheFirstCell;
+using solibre::toolkit::testing::PressOnTheLinkedField;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
@@ -425,7 +425,7 @@ void TestAPressOnTheLinkedFieldDuringAPendingEditStartsItThere() {
 
   const auto places =
       StartPlaces(sheet, {Messages(KeyOnTheGrid('5', "5")),
-                          Messages(PressOnTheFirstCell(kLinkedField, 0))});
+                          Messages(PressOnTheLinkedField(kLinkedField, 0))});
 
   Expect(!places.empty() && places.back() == EditPlace::kLinkedField);
 }
@@ -569,19 +569,19 @@ void TestTheCellEditorJoinsNoUndoStack() {
   Expect(editor != nullptr && !editor->Props().joins_undo);
 }
 
-// A turn that adds up to `per_turn` labels to `column`, kept in `labels`,
-// until one is refused with `refusal`.
-void AddLabels(Column &column,
-               std::vector<std::reference_wrapper<Label>> &labels,
-               Error &refusal, int per_turn) {
-  for (int i = 0; i < per_turn && refusal == Error::kOutOfRange; ++i) {
+// Adds up to `per_turn` labels to `column`, kept in `labels`, until one is
+// refused, and returns that refusal.
+[[nodiscard]] std::optional<Error> AddLabels(
+    Column &column, std::vector<std::reference_wrapper<Label>> &labels,
+    int per_turn) {
+  for (int i = 0; i < per_turn; ++i) {
     auto added = column.Add(std::make_unique<Label>("x"));
     if (!added) {
-      refusal = added.error();
-      return;
+      return added.error();
     }
     labels.emplace_back(added->get());
   }
+  return std::nullopt;
 }
 
 // A turn that adds a grid to `column`, which the full window refuses with
@@ -605,8 +605,11 @@ void TestAGridIsRefusedWithTooManyNodesWhenItsCellEditorHasNoRoom() {
   Error refusal = Error::kOutOfRange;
   Error grid_refusal = Error::kOutOfRange;
   constexpr int kPerTurn = 800;
-  std::vector<std::function<void()>> turns(
-      6, [&] { AddLabels(column, labels, refusal, kPerTurn); });
+  std::vector<std::function<void()>> turns(6, [&] {
+    if (refusal == Error::kOutOfRange) {
+      refusal = AddLabels(column, labels, kPerTurn).value_or(refusal);
+    }
+  });
   // Frees one node of room, which a grid and its cell editor need two of.
   turns.emplace_back([&] {
     const auto removed = column.Remove(labels.back().get());
@@ -698,16 +701,17 @@ void TestAPendingLinkedFieldPressOpensInTheCellEditorOnceItLeftTheWindow() {
   // A start handler, as an app has, which leaves the edit to the test.
   sheet.grid.OnStartEdit([](Cell, EditPlace) {});
 
-  InTurns(
-      sheet.harness,
-      {[] {}, [] {},
-       [&] {
-         Expect(sheet.column.Remove(sheet.linked).has_value());
-         opened = sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "").has_value();
-       },
-       [] {}},
-      {Messages(KeyOnTheGrid('5', "5")),
-       Messages(PressOnTheFirstCell(kLinkedField, 0)), Messages(), Messages()});
+  InTurns(sheet.harness,
+          {[] {}, [] {},
+           [&] {
+             Expect(sheet.column.Remove(sheet.linked).has_value());
+             opened =
+                 sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "").has_value();
+           },
+           [] {}},
+          {Messages(KeyOnTheGrid('5', "5")),
+           Messages(PressOnTheLinkedField(kLinkedField, 0)), Messages(),
+           Messages()});
 
   Expect(opened);
   const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());

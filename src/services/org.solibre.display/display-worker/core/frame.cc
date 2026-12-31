@@ -1032,7 +1032,6 @@ class Resolver {
     LayField(props, placeholder, shows_text, edited, out);
   }
 
-  // A field's text laid out, where it is drawn and what its editing adds.
   // Where a field's text of `width` device pixels starts: `x`, the text
   // place, unless it is a cell editor's text that ends at the end text place,
   // as a right-aligned cell's does while it fits (R19).
@@ -1043,6 +1042,7 @@ class Resolver {
     return x;
   }
 
+  // A field's text laid out, where it is drawn and what its editing adds.
   void LayField(const FieldProps &props, bool placeholder, bool shows_text,
                 bool edited, ResolvedNode &out) const {
     const Theme &theme = *inputs_->theme;

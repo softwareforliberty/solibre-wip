@@ -237,6 +237,13 @@ class Rig {
     return origins;
   }
 
+  // The x of the first glyph origin of the cell editor's text.
+  [[nodiscard]] double FirstCellEditorTextX() const {
+    const auto origins = CellEditorTextOrigins();
+    Expect(!origins.empty());
+    return origins.empty() ? 0.0 : origins.front().x;
+  }
+
   // The app's drawing of `text` as the first cell's commit, after the pending
   // text it drew is gone.
   void DrawCommitOfFirstCell(const std::string &text) {
@@ -459,25 +466,52 @@ void TestTheCellEditorFollowsTheGridsRoundingWhileScrolled(double scale) {
 // commit text that fit end at the end text place, at the device pixel the
 // grid draws the cell's own text.
 void TestAFittingPendingAndCommitTextEndWhereTheCellsTextDoes(double scale) {
-  Rig rig(scale);
-  rig.SetCell(0, 0, "5", app::CellKind::kNumber);
-  const auto cell = rig.CellTextOrigins();
-  Expect(!cell.empty());
-  rig.Ask(app::GridDrawPending{.window = 1,
-                               .node = kGrid,
-                               .present = true,
-                               .by_typing = true,
-                               .in_linked_field = false,
-                               .text = "5"});
-  Expect(SameOrigins(rig.CellTextOrigins(), cell));
-  rig.DrawCommitOfFirstCell("5");
-  Expect(SameOrigins(rig.CellTextOrigins(), cell));
+  for (const auto kind : {app::CellKind::kNumber, app::CellKind::kEnd}) {
+    Rig rig(scale);
+    rig.SetCell(0, 0, "5", kind);
+    const auto cell = rig.CellTextOrigins();
+    Expect(!cell.empty());
+    rig.Ask(app::GridDrawPending{.window = 1,
+                                 .node = kGrid,
+                                 .present = true,
+                                 .by_typing = true,
+                                 .in_linked_field = false,
+                                 .text = "5"});
+    Expect(SameOrigins(rig.CellTextOrigins(), cell));
+    rig.DrawCommitOfFirstCell("5");
+    Expect(SameOrigins(rig.CellTextOrigins(), cell));
+  }
+}
+
+// Covers: grid-editor-follow-ups R25: a pending text and a commit text that
+// need more than the cell's width start at the cell's text place.
+void TestANotFittingPendingAndCommitTextStartAtTheTextPlace(double scale) {
+  // 15 characters of 10 units need 158 units, past the cell's 100.
+  const std::string text(15, '5');
+  // A1's left, which the header column ends at, and the padding.
+  const double place = (48 + kGridCellPadding) * scale;
+  for (const auto kind : {app::CellKind::kNumber, app::CellKind::kEnd}) {
+    Rig rig(scale);
+    rig.SetCell(0, 0, "5", kind);
+    rig.Ask(app::GridDrawPending{.window = 1,
+                                 .node = kGrid,
+                                 .present = true,
+                                 .by_typing = true,
+                                 .in_linked_field = false,
+                                 .text = text});
+    const auto pending = rig.CellTextOrigins();
+    Expect(!pending.empty() && pending.front().x == place);
+    rig.DrawCommitOfFirstCell(text);
+    const auto commit = rig.CellTextOrigins();
+    Expect(!commit.empty() && commit.front().x == place);
+  }
 }
 
 // 15 characters of 10 units and 4 of padding each side need 158 units: past
 // the cell's 100, within the 240 the cell area leaves from A1.
 const std::string kGrowing(15, 'x');
-// Past the limit edge: 24 characters need 248.
+// Past the limit edge: 40 characters need 408, past the 240 the cell area
+// leaves from A1.
 const std::string kPastTheEdge(40, 'x');
 
 // Covers: grid-editor-follow-ups R14, R15: the field is resolved on the grown
@@ -573,7 +607,8 @@ void TestTheOutlineGoesAroundTheGrownBox(double scale) {
   Rig rig(scale);
   rig.OpenWith(kGrowing);
   rig.Ask(app::FocusField{.window = 1, .node = kCell});
-  const auto &box = rig.Node(kCell).device;
+  // A copy: each frame swaps the scene's shown nodes.
+  const auto box = rig.Node(kCell).device;
   const auto list = rig.Drawn();
   std::size_t first = 0;
   const auto active = OutlineOf(list, ColourRole::kGridSelection, &first);
@@ -646,13 +681,12 @@ void TestANumbersTextMovesToTheTextPlaceWhenItGrowsTheEditor(double scale) {
   const std::string passing(10, '1');
   SetEditorText(rig, passing, passing.size());
   Expect(rig.Node(kCell).box.width == 108);
-  Expect(rig.CellEditorTextOrigins().front().x ==
+  Expect(rig.FirstCellEditorTextX() ==
          static_cast<double>(rig.Node(kCell).device.x + pad));
   // 9 characters need 98: within the cell, so at its end again.
   SetEditorText(rig, std::string(9, '1'), 9);
   Expect(rig.Node(kCell).box.width == 100);
-  const auto end = rig.CellEditorTextOrigins();
-  Expect(end.front().x + 9 * 10 * scale ==
+  Expect(rig.FirstCellEditorTextX() + 9 * 10 * scale ==
          static_cast<double>(rig.Node(kCell).device.Right() - pad));
   SetEditorText(rig, "12", 2);
   Expect(SameOrigins(rig.CellEditorTextOrigins(), before));
@@ -668,17 +702,32 @@ void TestALastColumnNumberThatPassesItsWidthStartsAtTheTextPlace(double scale) {
   const std::string text(12, '1');
   rig.SetCellEditorText(text);
   rig.Open(kCell, 0, 29);
-  const auto &field = rig.Node(kCell);
-  Expect(!field.visible.Empty() && field.box.width == 100);
+  // A copy: each frame swaps the scene's shown nodes.
+  const auto device = rig.Node(kCell).device;
+  Expect(!rig.Node(kCell).visible.Empty() && rig.Node(kCell).box.width == 100);
   const int pad = static_cast<int>(kGridCellPadding * scale);
   rig.Ask(app::FocusField{.window = 1, .node = kCell});
   SetEditorText(rig, text, 0);
-  Expect(rig.CellEditorTextOrigins().front().x ==
-         static_cast<double>(field.device.x + pad));
+  Expect(rig.FirstCellEditorTextX() == static_cast<double>(device.x + pad));
   SetEditorText(rig, text, text.size());
-  Expect(rig.CellEditorTextOrigins().front().x <
-         static_cast<double>(field.device.x + pad));
-  Expect(rig.Node(kCell).caret.x <= field.device.Right() - pad);
+  Expect(rig.FirstCellEditorTextX() < static_cast<double>(device.x + pad));
+  Expect(rig.Node(kCell).caret.x <= device.Right() - pad);
+}
+
+// Covers: grid-editor-follow-ups R14, R16, R22: a cell the grid reveals
+// against the vertical bar's edge keeps its width however long its text, as
+// the limit edge is the cell's own right edge. (The unit-level case of a
+// cell partly under the bar is test_grid_view.cc's.)
+void TestACellAtTheVerticalBarKeepsItsWidth(double scale) {
+  Rig rig(scale);
+  const std::string text(40, 'x');
+  rig.Ask(app::SelectCell{.window = 1, .node = kGrid, .row = 0, .column = 2});
+  rig.SetCellEditorText(text);
+  rig.Open(kCell, 0, 2);
+  const auto &field = rig.Node(kCell);
+  Expect(field.box.width == 100);
+  Expect(!field.visible.Empty());
+  Expect(field.visible.Right() <= field.device.Right());
 }
 
 // Covers: grid-editor-follow-ups R25: `5` typed in a number's cell is drawn at
@@ -871,6 +920,8 @@ int main() {
   TestTheCellEditorFollowsTheGridsRoundingWhileScrolled(2);
   TestAFittingPendingAndCommitTextEndWhereTheCellsTextDoes(1);
   TestAFittingPendingAndCommitTextEndWhereTheCellsTextDoes(2);
+  TestANotFittingPendingAndCommitTextStartAtTheTextPlace(1);
+  TestANotFittingPendingAndCommitTextStartAtTheTextPlace(2);
   TestTheCellEditorIsResolvedOnItsGrownBox(1);
   TestTheCellEditorIsResolvedOnItsGrownBox(2);
   TestPastTheLimitEdgeTheTextScrollsToTheCaret(1);
@@ -886,6 +937,8 @@ int main() {
   TestANumbersTextMovesToTheTextPlaceWhenItGrowsTheEditor(2);
   TestALastColumnNumberThatPassesItsWidthStartsAtTheTextPlace(1);
   TestALastColumnNumberThatPassesItsWidthStartsAtTheTextPlace(2);
+  TestACellAtTheVerticalBarKeepsItsWidth(1);
+  TestACellAtTheVerticalBarKeepsItsWidth(2);
   TestATypedNumberStaysAtTheSamePixelThroughCommit(1);
   TestATypedNumberStaysAtTheSamePixelThroughCommit(2);
   TestTheCellEditorIsHiddenWhileNoEditIsOpen();

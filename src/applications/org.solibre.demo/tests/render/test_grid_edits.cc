@@ -101,10 +101,11 @@ class DemoSheet {
     return OnlySet();
   }
 
-  // The test fails unless an edit of the cell editor opened holding `text`.
-  void ExpectAnEditHolding(const std::string &text, std::size_t opens_count) {
+  // The test fails unless one edit of the cell editor opened holding `text`.
+  void ExpectAnEditHolding(const std::string &text) {
     const auto opens = Opens();
-    Expect(opens.size() == opens_count && opens.at(0).field == kCellEditor);
+    Expect(opens.size() == 1);
+    Expect(!opens.empty() && opens.front().field == kCellEditor);
     Expect(EditorText() == text);
   }
 
@@ -134,7 +135,7 @@ void TestF2OpensAnEditHoldingTheShownText() {
 
   sheet.Run({Messages(KeyOn(kGrid, kF2, ""))});
 
-  sheet.ExpectAnEditHolding("7", 1);
+  sheet.ExpectAnEditHolding("7");
 }
 
 // Covers: grid-cell-editor R12: a press of count 2, two within 500 ms, opens an
@@ -145,7 +146,7 @@ void TestAPressOfCount2OpensAnEditHoldingTheShownText() {
   sheet.Run({Messages(PressOnTheFirstCell(kGrid, 0),
                       PressOnTheFirstCell(kGrid, 100))});
 
-  sheet.ExpectAnEditHolding("7", 1);
+  sheet.ExpectAnEditHolding("7");
 }
 
 // Covers: grid-cell-editor R12: typing on a cell opens an edit holding the
@@ -155,7 +156,7 @@ void TestTypingOpensAnEditHoldingTheTypedText() {
 
   sheet.Run({Messages(KeyOn(kGrid, kLetter, "x"))});
 
-  sheet.ExpectAnEditHolding("x", 1);
+  sheet.ExpectAnEditHolding("x");
 }
 
 // Covers: grid-cell-editor R12: a commit sets the cell to the committed text,

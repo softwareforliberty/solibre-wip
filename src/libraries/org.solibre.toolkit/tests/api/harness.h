@@ -186,6 +186,13 @@ class Harness {
                           .time = time};
 }
 
+/// The worker's report of a press of count 1 on the linked field `field`,
+/// which it makes as a grid pointer on that node, at `time` milliseconds.
+[[nodiscard]] inline app::GridPointer PressOnTheLinkedField(
+    std::uint32_t field, std::uint64_t time) {
+  return PressOnTheFirstCell(field, time);
+}
+
 /// Whether `result` is a failure, and with `error`.
 [[nodiscard]] inline bool Is(const auto &result, Error error) {
   return !result.has_value() && result.error() == error;

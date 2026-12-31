@@ -122,8 +122,8 @@ void EditFlow::OnPending(Address cell, std::string_view /*text*/,
   if (asked_ || open_) {
     return;
   }
-  Ask(cell, EditIn::kCell, {},
-      sink);  // typing began it: it holds the pending text
+  // Typing began it: it holds the pending text.
+  Ask(cell, EditIn::kCell, {}, sink);
 }
 
 void EditFlow::OnDropped(Address cell, EditSink &sink) {

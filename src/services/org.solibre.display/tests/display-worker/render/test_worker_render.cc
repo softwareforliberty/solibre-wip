@@ -60,6 +60,7 @@ using solibre::display::Diff;
 using solibre::display::DrawList;
 using solibre::display::Fonts;
 using solibre::display::FrameInputs;
+using solibre::display::OpenCellEditor;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
 using solibre::display::Region;
@@ -1295,9 +1296,9 @@ Image GridEditCase(double scale) {
       return std::nullopt;
     }
     GridPlace place;
-    place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0,
-                             solibre::display::OpenCellEditor{
-                                 .cell = drawn.Selected(), .text = text});
+    place.shown =
+        view.Shown(cells, drawn, measure, drawing.Scale(), 0,
+                   OpenCellEditor{.cell = drawn.Selected(), .text = text});
     place.cell_editor = kCellEditorNode;
     place.open = solibre::display::GridField::kCellEditor;
     return place;
