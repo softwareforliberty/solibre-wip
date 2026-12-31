@@ -99,6 +99,10 @@ struct ResolvedNode {
   PointF child_base;
   PixelRect child_clip;
   std::uint8_t child_opacity = kFullOpacity;
+  /// Whether a box is a control, which takes the focus, and the buttons whose
+  /// presses it reports (left 1, right 2, middle 4).
+  bool focusable = false;
+  std::uint8_t pointer_buttons = 0;
   /// A text, or a field's text or placeholder, laid out, and where its top-left
   /// is in device pixels (fractional, as the layout gives it).
   std::shared_ptr<const TextLayout> text;
@@ -194,8 +198,6 @@ struct ResolvedNode {
   std::int64_t overlay_root = -1;
   /// Whether a button, field or switch is enabled (any other node is).
   bool enabled = true;
-  /// Whether a box is a control, which takes the focus.
-  bool focusable = false;
   /// Whether a field may take its window's first focus (files-app R42).
   bool first_focus = true;
   /// Whether the node has the accessibility role `link` (R72, R74).
