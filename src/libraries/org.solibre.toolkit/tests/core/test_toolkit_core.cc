@@ -1230,7 +1230,9 @@ struct PressedBox {
   // Owned apart, so that a test can destroy the window.
   std::unique_ptr<Win> owned = std::make_unique<Win>(loop.core);
   Win &window = *owned;
-  FakeNodeEvents events;
+  // Owned apart too, as a destroyed box takes its events with it.
+  std::unique_ptr<FakeNodeEvents> heard = std::make_unique<FakeNodeEvents>();
+  FakeNodeEvents &events = *heard;
   std::unique_ptr<NodeState> box = MakeNode(Kind::kBox, &events);
 
   PressedBox() {
@@ -1319,15 +1321,20 @@ void TestAPressInAWindowThatClosesEnds() {
 // window.
 void TestACancelsHandlerMayDestroyTheBoxAndItsWindow() {
   PressedBox pressed;
-  pressed.events.during_pointer = [&pressed] {
-    pressed.loop.core.Unregister(pressed.window.model.Id());
-    pressed.owned.reset();
-    pressed.box.reset();
+  std::vector<app::BoxPointerKind> kinds;
+  pressed.events.during_pointer = [&pressed, &kinds] {
+    // Read into locals, as the last line destroys this very function.
+    PressedBox &owner = pressed;
+    kinds.push_back(owner.events.pointers.back().kind);
+    owner.loop.core.Unregister(owner.window.model.Id());
+    owner.owned.reset();
+    owner.box.reset();
+    owner.heard.reset();
   };
   pressed.In([&pressed] {
     Expect(edit::SetEnabled(*pressed.box, false).has_value());
   });
-  Expect(pressed.Cancelled());
+  Expect(kinds == std::vector{app::BoxPointerKind::kCancel});
   Expect(pressed.loop.core.WindowCount() == 0);
 }
 

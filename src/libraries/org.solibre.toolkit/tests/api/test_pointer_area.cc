@@ -23,6 +23,7 @@
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/modifiers.h"
 #include "solibre/toolkit/pointer_area.h"
+#include "solibre/toolkit/window.h"
 // jscpd:ignore-end
 
 // The numbers are ids, places and sizes of one test each.
@@ -43,6 +44,7 @@ using solibre::toolkit::PointerArea;
 using solibre::toolkit::PointerButton;
 using solibre::toolkit::PointerEvent;
 using solibre::toolkit::PointerPhase;
+using solibre::toolkit::Window;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
@@ -169,7 +171,9 @@ void TestAnAreaUnderAButtonIsRefused() {
 
 // An area in a column, node 2, which records the phases it hears.
 struct Pressed {
-  Pressed() : column(ContentOf<Column>(harness)) {
+  Pressed()
+      : window(harness.MakeWindow()),
+        column(window.SetContent(std::make_unique<Column>())->get()) {
     auto added = column.Add(std::make_unique<PointerArea>());
     Expect(added.has_value());
     area = &added->get();
@@ -186,6 +190,7 @@ struct Pressed {
   }
 
   Harness harness;
+  Window &window;
   Column &column;
   PointerArea *area = nullptr;
   std::vector<PointerPhase> heard;
@@ -231,6 +236,39 @@ void TestAnAreaThatIsDestroyedInAPressHearsNothingMore() {
   Expect(pressed.heard == std::vector<PointerPhase>{PointerPhase::kPress});
 }
 
+// Covers: canvas-slider R9: a cancel's handler may destroy its own area.
+void TestACancelsHandlerMayDestroyItsArea() {
+  Pressed pressed;
+  pressed.area->OnPointer([&pressed](const PointerEvent &event) {
+    pressed.heard.push_back(event.phase);
+    if (event.phase == PointerPhase::kCancel) {
+      Expect(pressed.column.Remove(*pressed.area).has_value());
+    }
+  });
+
+  pressed.PressThen(
+      [&] { Expect(pressed.area->SetEnabled(false).has_value()); });
+
+  Expect(pressed.heard == kPressAndCancel);
+}
+
+// Covers: canvas-slider R9: a cancel's handler may close the window.
+void TestACancelsHandlerMayCloseTheWindow() {
+  Pressed pressed;
+  pressed.area->OnPointer([&pressed](const PointerEvent &event) {
+    pressed.heard.push_back(event.phase);
+    if (event.phase == PointerPhase::kCancel) {
+      pressed.window.Close();
+    }
+  });
+
+  pressed.PressThen(
+      [&] { Expect(pressed.area->SetEnabled(false).has_value()); });
+
+  Expect(pressed.heard == kPressAndCancel);
+  Expect(pressed.harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
 }  // namespace
 
 int main() {
@@ -238,6 +276,8 @@ int main() {
   TestAnAreaTakenOutOfItsWindowInAPressIsCancelled();
   TestAnAreaTakenOutAndAddedAgainInATurnIsCancelledOnce();
   TestAnAreaThatIsDestroyedInAPressHearsNothingMore();
+  TestACancelsHandlerMayDestroyItsArea();
+  TestACancelsHandlerMayCloseTheWindow();
   TestAnAreaIsABoxThatTakesEveryButtonAndDrawsNothing();
   TestTheContentIsTheAreasOneChild();
   TestEachEventReachesTheHandlerWithItsFields();
