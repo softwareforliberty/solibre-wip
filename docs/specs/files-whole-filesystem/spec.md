@@ -92,7 +92,8 @@ Target window are as files-app says.
 - **R4:** Files' sidebar starts with the `Computer` place, the folder `/`,
   above Home, with the `folder` icon as every place has, and selected
   while `/` is shown, as a shown place is. A Files window showing `/` is
-  titled `Computer`. The Save and Open windows' sidebars have no Computer
+  titled `Computer`, and Properties of `/` (files-app R28) `Computer
+  Properties`. The Save and Open windows' sidebars have no Computer
   place.
 - **R5:** Outside the home folder and the Trash, the path bar's buttons are
   `Computer`, then one for each folder down to the shown one:
@@ -297,3 +298,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-31 | R4 | Properties of `/` is titled `Computer Properties`. | Design review 1, architecture-reviewer 1: `/` had no Properties title. |

@@ -1,5 +1,7 @@
 # 17. The Trash is a folder of the user's library, with a record file for each entry
 
+Status: amended by 0047 (Files reaches the whole filesystem; the Trash stays one folder, filled by moves)
+
 Files moves what the user throws away into `/users/{user}/library/trash/items/`
 and writes beside it one KDL v2 file, `records/<entry name>.kdl`, holding the
 entry's origin. The library is the user's own data that the user never
