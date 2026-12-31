@@ -1,4 +1,4 @@
-// Covers: files-app R7, R8, R9, R10, R13
+// Covers: files-app R7, R8, R9, R10, R13; files-whole-filesystem R15, R16
 //
 // Move to Trash, Put Back and Empty Trash: the folders and the record the Trash
 // is made of, a name that is taken there, each refusal and failure, and the
@@ -207,6 +207,61 @@ void TestPutBackMovesTheEntryToItsRecordsPathAndDeletesTheRecord() {
   Expect(outcome.select == "a.txt");
 }
 
+// A document outside the home folder, which the test then trashes.
+const std::string kDataDocument = "/data/x";
+
+void AddDocumentInData(World &world) {
+  world.files.AddFolders("/data");
+  world.files.Add(kDataDocument, Kind::kDocument);
+}
+
+// Covers: files-whole-filesystem R16
+void TestAnEntryOutsideTheHomeFolderIsTrashedAndPutBack() {
+  World world;
+  AddDocumentInData(world);
+  const std::string &path = kDataDocument;
+
+  const Outcome trashed = world.operations.MoveToTrash(path);
+
+  Expect(!trashed.failure);
+  Expect(!world.files.Has(path));
+  Expect(world.files.Has(kItems + "/x"));
+  Expect(world.records.origins.at("x") == path);
+  Expect(trashed.changed == Strings{"/data", kItems});
+
+  const Outcome put_back = world.operations.PutBack("x");
+
+  Expect(!put_back.failure);
+  Expect(world.files.Has(path));
+  Expect(world.records.origins.empty());
+}
+
+// Covers: files-whole-filesystem R16
+void TestMoveToTrashOutsideTheHomeFolderIsUndone() {
+  World world;
+  AddDocumentInData(world);
+  static_cast<void>(world.operations.MoveToTrash(kDataDocument));
+
+  const Outcome outcome = world.undo.Undo();
+
+  Expect(!outcome.failure);
+  Expect(world.files.Has(kDataDocument));
+  Expect(!world.undo.CanUndo());
+}
+
+// Covers: files-whole-filesystem R15
+void TestAMoveToTrashAcrossFilesystemsFailsAndLeavesNoRecord() {
+  World world;
+  AddDocumentInData(world);
+  world.files.failing["Move"] = EXDEV;
+
+  const Outcome outcome = world.operations.MoveToTrash(kDataDocument);
+
+  Expect(outcome.failure == Refused(Reason::kMoveToTrash, "x", EXDEV));
+  Expect(world.files.Has(kDataDocument));
+  Expect(world.records.origins.empty());
+}
+
 void TestPutBackRefusesWhenItsFolderIsGone() {
   World world;
   world.files.Add(World::InHome("folder"), Kind::kFolder);
@@ -239,7 +294,7 @@ void TestPutBackRefusesAnEntryWithNoUsableRecord() {
   world.files.AddFolders(kItems);
   world.files.Add(kItems + "/a", Kind::kDocument);
   world.files.Add(kItems + "/b", Kind::kDocument);
-  world.records.origins["b"] = "/etc/passwd";
+  world.records.origins["b"] = kItems + "/x";
 
   Expect(world.operations.PutBack("a").failure ==
          Refused(Reason::kPutBack, "a", ENOENT));
@@ -262,7 +317,7 @@ void TestPutBackThatFailsKeepsTheRecord() {
 void TestCanPutBackNeedsAValidRecord() {
   World world;
   world.records.origins["good"] = World::InHome("good");
-  world.records.origins["bad"] = "/etc/passwd";
+  world.records.origins["bad"] = kItems + "/x";
   world.records.unreadable.insert("unreadable");
 
   Expect(world.operations.CanPutBack("good"));
@@ -412,6 +467,9 @@ int main() {
   TestAnEntryThatIsGoneCannotBeTrashed();
   TestAProtectedEntryOrOneInTheTrashIsNotMoved();
   TestPutBackMovesTheEntryToItsRecordsPathAndDeletesTheRecord();
+  TestAnEntryOutsideTheHomeFolderIsTrashedAndPutBack();
+  TestMoveToTrashOutsideTheHomeFolderIsUndone();
+  TestAMoveToTrashAcrossFilesystemsFailsAndLeavesNoRecord();
   TestPutBackRefusesWhenItsFolderIsGone();
   TestPutBackRefusesWhenItsNameIsTaken();
   TestPutBackRefusesAnEntryWithNoUsableRecord();

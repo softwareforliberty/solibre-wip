@@ -49,15 +49,20 @@ void TestAnOriginInTheHomeFolderIsValid() {
   Expect(ValidOrigin(kPlaces, "/users/user/documents/a/b c.txt"));
 }
 
-void TestAnOriginMustBeAbsoluteAndBelowTheHomeFolder() {
+void TestAnOriginMustBeAnAbsolutePlainPath() {
   Expect(!ValidOrigin(kPlaces, ""));
   Expect(!ValidOrigin(kPlaces, "notes.txt"));
   Expect(!ValidOrigin(kPlaces, "users/user/notes.txt"));
-  Expect(!ValidOrigin(kPlaces, "/users/user"));
+  Expect(!ValidOrigin(kPlaces, "/"));
   Expect(!ValidOrigin(kPlaces, "/users/user/"));
-  Expect(!ValidOrigin(kPlaces, "/users/other/notes.txt"));
-  Expect(!ValidOrigin(kPlaces, "/users/user2/notes.txt"));
-  Expect(!ValidOrigin(kPlaces, "/etc/passwd"));
+}
+
+// Covers: files-whole-filesystem R16
+void TestAnOriginOutsideTheHomeFolderIsValid() {
+  Expect(ValidOrigin(kPlaces, "/data/x"));
+  Expect(ValidOrigin(kPlaces, "/users/user"));
+  Expect(ValidOrigin(kPlaces, "/users/other/notes.txt"));
+  Expect(ValidOrigin(kPlaces, "/etc/passwd"));
 }
 
 void TestAnOriginInTheTrashFolderIsNotValid() {
@@ -107,7 +112,8 @@ int main() {
   TestTheLibraryAndEveryFolderOfTheTrashsPathAreProtected();
   TestOtherEntriesAreNotProtected();
   TestAnOriginInTheHomeFolderIsValid();
-  TestAnOriginMustBeAbsoluteAndBelowTheHomeFolder();
+  TestAnOriginMustBeAnAbsolutePlainPath();
+  TestAnOriginOutsideTheHomeFolderIsValid();
   TestAnOriginInTheTrashFolderIsNotValid();
   TestAnOriginWithAnEmptyDotOrDotDotSegmentIsNotValid();
   TestAnOriginIsAtMost1024Bytes();

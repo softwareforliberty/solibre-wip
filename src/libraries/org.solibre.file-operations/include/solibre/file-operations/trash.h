@@ -20,8 +20,8 @@ inline constexpr std::size_t kMostOriginBytes = 1024;
 [[nodiscard]] bool IsProtected(const Places &places, const std::string &path);
 
 /// Whether a Trash record's `origin` is one Put Back may move an entry to: an
-/// absolute path of at most 1,024 bytes, below the home folder and outside the
-/// Trash folder, with no empty, `.` or `..` segment.
+/// absolute path of at most 1,024 bytes, anywhere outside the Trash folder,
+/// with no empty, `.` or `..` segment (files-whole-filesystem R16).
 [[nodiscard]] bool ValidOrigin(const Places &places, const std::string &origin);
 
 /// Whether `path` is an entry directly in the Trash's items folder, which Put
