@@ -1,4 +1,4 @@
-// Covers: display-core R26, R27, R28, R41, R25; desktop R41
+// Covers: display-core R26, R27, R28, R41, R25; desktop R41; canvas-slider R25
 //
 // The CPU renderer: fills with anti-aliased edges, integer source-over
 // blending, the region and clip it draws inside, the commands it skips, and
@@ -1618,6 +1618,52 @@ void TestAnImageCutByItsClipAndTheRegionKeepsItsPlaceInTheBox() {
   CHECK(parts.pixels == whole.pixels);
 }
 
+// Whether every pixel of `image` inside `drawn` shows the source pixel its
+// place in `dest` takes of a `Gradient` 7 by 5, and every other is untouched.
+bool ShowsItsSourcePixels(const Image &image, const PixelRect &dest,
+                          const PixelRect &drawn) {
+  for (int y = 0; y < image.height; ++y) {
+    for (int x = 0; x < image.width; ++x) {
+      const bool inside = x >= drawn.x && x < drawn.Right() && y >= drawn.y &&
+                          y < drawn.Bottom();
+      const std::uint32_t wanted =
+          inside
+              ? Rgb(static_cast<std::uint32_t>((x - dest.x) * 7 / dest.width),
+                    static_cast<std::uint32_t>((y - dest.y) * 5 / dest.height),
+                    7)
+              : kCanary;
+      if (image.At(x, y) != wanted) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// Covers: canvas-slider R25: the pixels of a scaled piece that its clip cuts
+// anywhere within a source pixel, grown unevenly and by eight, and shrunk.
+void TestAScaledImageCutAnywhereInASourcePixelKeepsItsPixels() {
+  constexpr int kSide = 64;
+  const std::vector<std::uint32_t> pixels = Gradient(7, 5, 7);
+  const std::array<PixelRect, 3> boxes = {
+      {{.x = -3, .y = -2, .width = 56, .height = 40},
+       {.x = -3, .y = -2, .width = 19, .height = 13},
+       {.x = -3, .y = -2, .width = 5, .height = 4}}};
+  for (const PixelRect &dest : boxes) {
+    for (int offset = 0; offset <= 8; ++offset) {
+      const PixelRect clip{
+          .x = offset, .y = offset, .width = kSide, .height = kSide};
+      const Image image =
+          Draw(OneImage(pixels, 7, 5, 7, dest, clip), kSide, kSide, kCanary);
+      const PixelRect drawn{.x = offset,
+                            .y = offset,
+                            .width = std::max(0, dest.Right() - offset),
+                            .height = std::max(0, dest.Bottom() - offset)};
+      CHECK(ShowsItsSourcePixels(image, dest, drawn));
+    }
+  }
+}
+
 void TestAnImagePartlyOffTheTargetIsCut() {
   const std::vector<std::uint32_t> pixels = Gradient(4, 4, 4);
   const Image image = Draw(
@@ -1731,6 +1777,7 @@ int main() {
   TestALargeImageIsScaledDownToItsBoxByNearestNeighbour();
   TestAnUnevenScaleMapsEachPixelByTheFloorOfItsPlace();
   TestAnImageCutByItsClipAndTheRegionKeepsItsPlaceInTheBox();
+  TestAScaledImageCutAnywhereInASourcePixelKeepsItsPixels();
   TestAnImagePartlyOffTheTargetIsCut();
   TestAnImageThatIsNotWhatItSaysItIsDrawsNothing();
   TestAViewThatEndsExactlyAtItsLastRowIsDrawn();

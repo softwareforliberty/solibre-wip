@@ -1,5 +1,5 @@
 // Covers: scene-workers R25, R26, R27, R65; toolkit-demo R70, R20, R22, R24,
-// R28, R29, R33, R40, R42, R72
+// R28, R29, R33, R40, R42, R72; canvas-slider R25
 //
 // The worker's drawing against reference images: the test client's window as
 // its worker draws it, light and dark and at scale 1.5, boxes whose values
@@ -364,6 +364,69 @@ void TestTheAlphaSurfaceCaseMatchesItsReference() {
   Drawing drawing(Variant::kLight, 1);
   Expect(MatchesReference("alpha-surface",
                           drawing.Whole(trees.Committed(1)->tree)));
+}
+
+// Four pieces of 16 by 16 pixels in two rows of two, each shown `zoom` times
+// its size, every pixel saying which piece and place it is.
+void ApplyPieces(SceneTrees &trees, int zoom) {
+  constexpr int kPixels = 16;
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "pieces",
+                                      .width = 256,
+                                      .height = 256,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
+  for (std::uint32_t piece = 0; piece < 4; ++piece) {
+    std::vector<std::uint32_t> pixels;
+    for (std::uint32_t y = 0; y < kPixels; ++y) {
+      for (std::uint32_t x = 0; x < kPixels; ++x) {
+        pixels.push_back((piece << 16U) | (y << 8U) | x);
+      }
+    }
+    const int side = kPixels * zoom;
+    Expect(trees.Apply(Added(piece + 1, app::NodeKind::kSurface)).has_value());
+    auto surface = Placed<app::SetSurface>(
+        piece + 1, static_cast<std::int32_t>(piece % 2) * side,
+        static_cast<std::int32_t>(piece / 2) * side, side, side);
+    surface.pixels.bytes = pixels.size() * sizeof(std::uint32_t);
+    surface.pixel_width = kPixels;
+    surface.pixel_height = kPixels;
+    surface.stride = kPixels * 4;
+    Expect(trees
+               .Apply(std::move(surface),
+                      std::make_shared<const std::vector<std::uint32_t>>(
+                          std::move(pixels)))
+               .has_value());
+  }
+  (void)trees.Commit();
+}
+
+// Covers: canvas-slider R25: pieces at 100, 200, 400 and 800% and scales 1
+// and 2, each device pixel showing its source pixel.
+void TestScaledPiecesShowEachSourcePixelExactly() {
+  for (const int scale : {1, 2}) {
+    for (const int zoom : {1, 2, 4, 8}) {
+      SceneTrees trees(scale);
+      ApplyPieces(trees, zoom);
+      Drawing drawing(Variant::kLight, scale);
+      const Image image = drawing.Whole(trees.Committed(1)->tree);
+      const int grown = zoom * scale;
+      const int side = 16 * grown;
+      for (int y = 0; y < 2 * side; ++y) {
+        for (int x = 0; x < 2 * side; ++x) {
+          const auto piece =
+              static_cast<std::uint32_t>((2 * (y / side)) + (x / side));
+          const auto source_x = static_cast<std::uint32_t>((x % side) / grown);
+          const auto source_y = static_cast<std::uint32_t>((y % side) / grown);
+          Expect(image.At(x, y) ==
+                 ((piece << 16U) | (source_y << 8U) | source_x));
+        }
+      }
+    }
+  }
 }
 
 // A text of one line in `colour` under `parent`, the child `parent + 100`.
@@ -1797,6 +1860,7 @@ int main() {
   TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf();
   TestTheTokensCaseMatchesItsReference();
   TestTheAlphaSurfaceCaseMatchesItsReference();
+  TestScaledPiecesShowEachSourcePixelExactly();
   TestTheControlsCaseMatchesItsReferences();
   TestTheChoicesCaseMatchesItsReferences();
   TestTheSplitViewCaseMatchesItsReference();
