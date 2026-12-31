@@ -905,6 +905,102 @@ void ScrollBothBy(Rig &rig, ScrollSourceKind source, int dx, int dy,
       {.window = 1, .source = source, .dx = dx, .dy = dy, .stop = stop}, now);
 }
 
+// A scroll of `dx` and `dy` with Shift held.
+void ShiftScroll(Rig &rig, int dx, int dy,
+                 ScrollSourceKind source = ScrollSourceKind::kWheel) {
+  rig.Scene().OnScroll({.window = 1,
+                        .source = source,
+                        .dx = dx,
+                        .dy = dy,
+                        .stop = false,
+                        .modifiers = 2},
+                       kNow);
+}
+
+// The pointer over a two-way view whose content is a view of `axes`, 300
+// units wide, over a box of 600 by 200.
+void HoverAViewInATwoWayView(Rig &rig, app::ScrollAxes axes) {
+  Expect(rig.Trees().Apply(Added(1, app::NodeKind::kScroll, 0)).has_value());
+  AddTwoWay(rig, 2, 1, 600, 200, axes);
+  auto inner = Placed<app::SetScroll>(2, 0, 0, 300, 60);
+  inner.axes = axes;
+  Expect(rig.Trees().Apply(inner).has_value());
+  auto outer = Placed<app::SetScroll>(1, 0, 0, 100, 60);
+  outer.axes = app::ScrollAxes::kBoth;
+  Expect(rig.Trees().Apply(outer).has_value());
+  CommitAndHover(rig);
+}
+
+// Covers: canvas-slider R22: with Shift held a wheel that turns only down
+// goes across, down to the right and up to the left.
+void TestShiftTurnsAWheelOnATwoWayViewAcross() {
+  Rig rig;
+  HoverATwoWayView(rig, 300, 300);
+  ShiftScroll(rig, 0, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+  ShiftScroll(rig, 0, -120);
+  (void)rig.Frame(kNow + 400 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, 0));
+}
+
+// Covers: canvas-slider R22: it goes to the innermost two-way view that can
+// move that way.
+void TestShiftWheelGoesToTheInnermostTwoWayView() {
+  Rig rig;
+  HoverAViewInATwoWayView(rig, app::ScrollAxes::kBoth);
+  ShiftScroll(rig, 0, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, 0));
+  Expect(Near(Resolved(rig, 3).box.x, -48));
+  Expect(Near(Resolved(rig, 3).box.y, 0));
+}
+
+// Covers: canvas-slider R22: with a two-way view under the pointer nothing
+// scrolls down, neither an inner view that could nor anything where none can
+// move across.
+void TestShiftWheelNeverScrollsDownUnderATwoWayView() {
+  Rig rig;
+  HoverAViewInATwoWayView(rig, app::ScrollAxes::kVertical);
+  ShiftScroll(rig, 0, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  Expect(Near(Resolved(rig, 3).box.y, 0));
+  ShiftScroll(rig, 0, 12000);
+  (void)rig.Frame(kNow + 400 * kMs);
+  ShiftScroll(rig, 0, 120);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -200));
+  Expect(Near(Resolved(rig, 3).box.y, 0));
+}
+
+// Covers: canvas-slider R22: with no two-way view or grid under the pointer it
+// scrolls as without Shift.
+void TestShiftWheelWithNoTwoWayViewScrollsDown() {
+  Rig rig;
+  AddTwoWay(rig, 1, 0, 300, 300, app::ScrollAxes::kVertical);
+  CommitAndHover(rig);
+  ShiftScroll(rig, 0, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.y, -48));
+}
+
+// Covers: canvas-slider R22: Shift changes nothing for a finger, nor for a
+// wheel that already goes across.
+void TestShiftLeavesAFingerAndAWheelAcrossAsTheyAre() {
+  Rig rig;
+  HoverATwoWayView(rig, 600, 600);
+  ShiftScroll(rig, 0, 5120, ScrollSourceKind::kFinger);
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 2).box.x, 0) && Resolved(rig, 2).box.y < 0);
+  const double down = Resolved(rig, 2).box.y;
+  ShiftScroll(rig, 120, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  Expect(Near(Resolved(rig, 2).box.y, down - 48));
+}
+
 // Covers: canvas-slider R21: a wheel that turns across moves a two-way view's
 // content across, eased, and leaves it where it is down.
 void TestAWheelAcrossMovesATwoWayViewsContentAcross() {
@@ -3171,6 +3267,11 @@ int main() {
   TestAFingerMovesAndGlidesBothAxesOfATwoWayView();
   TestAViewThatCannotMoveAcrossPassesTheWheelOutside();
   TestAViewSetBackToVerticalReturnsToOffsetZeroAcross();
+  TestShiftTurnsAWheelOnATwoWayViewAcross();
+  TestShiftWheelGoesToTheInnermostTwoWayView();
+  TestShiftWheelNeverScrollsDownUnderATwoWayView();
+  TestShiftWheelWithNoTwoWayViewScrollsDown();
+  TestShiftLeavesAFingerAndAWheelAcrossAsTheyAre();
   TestThePointerOnOneBarOfATwoWayViewShowsOnlyThatBar();
   TestTheThumbAcrossHasItsOwnHoverColour();
   TestDraggingTheThumbAlongTheBottomScrollsAcross();

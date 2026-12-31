@@ -106,7 +106,6 @@ constexpr std::uint8_t kAltRightBit = 128;
 
 // The held modifiers as the app's `key` and `region` carry them (R3, R4).
 constexpr std::uint8_t kSuperProtocolBit = 1;
-constexpr std::uint8_t kShiftProtocolBit = 2;
 constexpr std::uint8_t kAltProtocolBit = 4;
 constexpr std::uint8_t kControlProtocolBit = 8;
 

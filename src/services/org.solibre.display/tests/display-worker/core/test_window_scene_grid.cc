@@ -193,7 +193,8 @@ class Rig {
     Settle(kNow);
   }
 
-  void Scroll(std::int32_t dx, std::int32_t dy, std::int64_t now = kNow) {
+  void Scroll(std::int32_t dx, std::int32_t dy, std::int64_t now = kNow,
+              std::uint8_t modifiers = 0) {
     scene_->OnPointer(worker::Pointer{.window = 1,
                                       .kind = worker::PointerKind::kMotion,
                                       .button = worker::Button::kLeft,
@@ -205,7 +206,8 @@ class Rig {
                                     .source = worker::ScrollSource::kWheel,
                                     .dx = dx,
                                     .dy = dy,
-                                    .stop = false},
+                                    .stop = false,
+                                    .modifiers = modifiers},
                      now);
     Settle(now);
   }
@@ -377,6 +379,21 @@ void TestScrollingAcrossAndDownBringsCellsIntoView() {
   Expect(rig.TextParts() >= 1);
 }
 
+// Covers: canvas-slider R22: with Shift held, a wheel over a grid goes across
+// and not down.
+void TestAShiftWheelOverAGridScrollsItAcross() {
+  Rig rig;
+  rig.Ask(app::SelectCell{.window = 1, .node = kGrid, .row = 1, .column = 0});
+  rig.Ask(EditOfRow(1));
+  const double x = rig.Node(kCellEditor).box.x;
+  const double y = rig.Node(kCellEditor).box.y;
+  rig.Scroll(0, 1200, kNow, 2);
+  Glide(rig);
+  const auto &field = rig.Node(kCellEditor);
+  Expect(field.box.x < x - 9.9 && field.box.x > x - 10.1);
+  Expect(field.box.y == y);
+}
+
 // Covers: spreadsheet R33: cells set are shown, and a cell with text has a
 // drawn text part.
 void TestCellsSetAreDrawn() {
@@ -468,6 +485,7 @@ int main() {
   TestTheCellEditorStaysOpenScrolledOutOfView();
   TestTheCellEditorFollowsItsCellWhileTheGridScrolls();
   TestScrollingAcrossAndDownBringsCellsIntoView();
+  TestAShiftWheelOverAGridScrollsItAcross();
   TestCellsSetAreDrawn();
   TestTheAppsSelectRevealsTheCell();
   TestPressesAreToldToTheAppsEditor();

@@ -258,15 +258,31 @@ void WindowScene::OnScroll(const protocol::worker::Scroll &event,
   if (event.dx == 0 && event.dy == 0) {
     return;
   }
-  const std::optional<NodeId> target = ScrollTarget(event, now);
+  const protocol::worker::Scroll turned = ShiftedAcross(event);
+  const std::optional<NodeId> target = ScrollTarget(turned, now);
   if (!target) {
     return;
   }
   if (finger) {
     gesture_ = target;
   }
-  ScrollNode(*target, event, now);
+  ScrollNode(*target, turned, now);
   stale_ = true;
+}
+
+// With Shift held, a wheel that turns only down turns across instead, while a
+// node that scrolls both ways is under the pointer (R22).
+protocol::worker::Scroll WindowScene::ShiftedAcross(
+    protocol::worker::Scroll event) const {
+  const bool shifted = event.source == protocol::worker::ScrollSource::kWheel &&
+                       event.dx == 0 &&
+                       (event.modifiers & kShiftProtocolBit) != 0;
+  if (shifted && std::ranges::any_of(HeldScrollTargets(), [this](NodeId id) {
+        return ScrollersOf(*this, id).first != nullptr;
+      })) {
+    event.dx = std::exchange(event.dy, 0);
+  }
+  return event;
 }
 
 // The node the event scrolls: a finger's gesture stays with the scroll it began

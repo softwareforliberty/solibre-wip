@@ -94,6 +94,9 @@ struct GridInput {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// Shift's bit in the modifiers an event and the app's messages carry.
+inline constexpr std::uint8_t kShiftProtocolBit = 2;
+
 /// A field whose focused-control state changed (files-app R44).
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.

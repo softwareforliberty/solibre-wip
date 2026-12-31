@@ -315,6 +315,8 @@ class WindowScene {
   // NOLINTEND(misc-non-private-member-variables-in-classes)
 
   void NoteGrids(std::int64_t now);
+  [[nodiscard]] protocol::worker::Scroll ShiftedAcross(
+      protocol::worker::Scroll event) const;
   [[nodiscard]] std::optional<NodeId> ScrollTarget(
       const protocol::worker::Scroll &event, std::int64_t now) const;
   void ScrollNode(NodeId id, const protocol::worker::Scroll &event,
