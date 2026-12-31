@@ -397,6 +397,9 @@ class NodeState {
                                        const NodeFinder &find) const;
   /// The grid's own field, its cell editor, null for any other kind.
   [[nodiscard]] NodeState *CellEditor() const;
+  /// The grid this field is the linked field or the cell editor of, else
+  /// null.
+  [[nodiscard]] NodeState *OwningGrid() const;
   /// Whether `field` is the linked field or the cell editor of this grid.
   [[nodiscard]] bool OwnsField(const NodeState &field) const;
   /// The field that is a grid's linked field, or null; the field it names
@@ -474,6 +477,9 @@ class NodeState {
   // effects of it are taken.
   void AnnounceGridEdit(Cell cell, const NodeState &target,
                         const display::GridEffects &effects);
+  // Sets the text of `other`, the other field of an open grid edit, if there
+  // is one. A field that can't hold the text stays as it was (R8).
+  static void SetMirrored(NodeState *other, std::string_view text);
   // The control a text names, and the texts that name a control, in link
   // order.
   NodeState *label_for_ = nullptr;

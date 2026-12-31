@@ -531,11 +531,7 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, EditPlace place,
     return std::unexpected(Error::kOutOfRange);
   }
   AnnounceGridEdit(cell, *target, opened->effects);
-  if (other != nullptr) {
-    // A field that can't hold the text stays as it was (R8).
-    [[maybe_unused]] const auto mirrored =
-        other->Edit([&](Properties &record) { record.text = opened->text; });
-  }
+  SetMirrored(other, opened->text);
   return target->Edit(
       [&](Properties &record) { record.text = std::move(opened->text); });
 }
@@ -585,8 +581,16 @@ NodeState *NodeState::CellEditor() const {
                                                            : nullptr;
 }
 
+NodeState *NodeState::OwningGrid() const {
+  if (linked_of_ != nullptr) {
+    return linked_of_;
+  }
+  return parent_ != nullptr && parent_->kind_ == scene::Kind::kGrid ? parent_
+                                                                    : nullptr;
+}
+
 bool NodeState::OwnsField(const NodeState &field) const {
-  return session_ != nullptr && (&field == linked_ || &field == CellEditor());
+  return session_ != nullptr && field.OwningGrid() == this;
 }
 
 void NodeState::InputCellSet(Cell cell) {
@@ -695,12 +699,7 @@ void NodeState::UserEdited(const NodeFinder &find) {
   if (still == nullptr) {
     return;
   }
-  NodeState *grid = still->linked_of_;
-  if (grid == nullptr && still->parent_ != nullptr &&
-      still->parent_->kind_ == scene::Kind::kGrid) {
-    grid = still->parent_;
-  }
-  if (grid != nullptr) {
+  if (NodeState *grid = still->OwningGrid()) {
     grid->MirrorGridEdit(*still);
   }
 }
@@ -710,12 +709,16 @@ void NodeState::MirrorGridEdit(const NodeState &field) {
     return;
   }
   NodeState *other = &field == linked_ ? CellEditor() : linked_;
+  SetMirrored(other, field.props_.text);
+}
+
+void NodeState::SetMirrored(NodeState *other, std::string_view text) {
   if (other == nullptr) {
     return;
   }
   // A field that can't hold the text stays as it was (R8).
   [[maybe_unused]] const auto mirrored =
-      other->Edit([&](Properties &record) { record.text = field.props_.text; });
+      other->Edit([&](Properties &record) { record.text = std::string(text); });
 }
 
 bool NodeState::Amend(const std::string &text) {
