@@ -149,6 +149,10 @@ constexpr int kChoiceFillSlot = 5;
 constexpr int kChoiceBorderSlot = 6;
 constexpr int kChoiceMarkSlot = 7;
 
+// The thumb of a two-way view's bar across moves to its own color, the ninth
+// of a node's slots.
+constexpr int kThumbAcrossSlot = 8;
+
 bool Scrolls(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
          node.kind == NodeKind::kTextArea;
@@ -509,7 +513,7 @@ class Resolver {
 
   // The scroll bar's thumb colour: the role of its state, moving over
   // `motion.state` when it changes (R72, R43).
-  [[nodiscard]] Colour ThumbColour(NodeId id,
+  [[nodiscard]] Colour ThumbColour(NodeId id, ScrollAxis axis,
                                    const ScrollAxisShown &scroll) const {
     std::string_view role = "scroll.bar.thumb";
     if (scroll.thumb_pressed) {
@@ -522,60 +526,94 @@ class Resolver {
     if (inputs_->motion == nullptr) {
       return target;
     }
-    return inputs_->motion->ShownColour(id, kThumbSlot, target, inputs_->now,
-                                        state_ms_);
+    return inputs_->motion->ShownColour(
+        id, axis == ScrollAxis::kY ? kThumbSlot : kThumbAcrossSlot, target,
+        inputs_->now, state_ms_);
   }
 
-  // The parts of a scroll or list whose content is taller than it: the band
-  // that takes the pointer and its thumb, and either the scroll bar while it
-  // shows (R72), or the indicator while that shows (R40).
+  // One axis of a node whose content doesn't fit: the node's length and the
+  // content's that way, and the bar's track, which stops short of the other
+  // bar (R21).
+  struct ScrollRun {
+    ScrollAxis axis;
+    double length;
+    double content;
+    double track;
+  };
+
+  // The parts of a scroll or list whose content is larger than it, on each
+  // axis it is: the band that takes the pointer and its thumb, and either the
+  // scroll bar while it shows (R72), or the indicator while that shows (R40).
   void ResolveScrollParts(NodeId id, const ScrollShown &scroll,
                           ResolvedNode &out) const {
-    const std::optional<double> content =
+    const std::optional<double> height =
         scroll.content ? scroll.content : inputs_->layout->ContentHeight(id);
-    if (!content || *content <= out.box.height) {
-      return;
-    }
-    const Theme &theme = *inputs_->theme;
+    const std::optional<double> width = inputs_->layout->ContentWidth(id);
+    const bool down = height && *height > out.box.height;
+    const bool across = width && *width > out.box.width;
     const double bar = ResolveSpacing(
-        theme, scene::Quantity{.name = "scroll.bar.width", .number = 0});
+        *inputs_->theme,
+        scene::Quantity{.name = "scroll.bar.width", .number = 0});
+    if (down) {
+      ResolveRun(id,
+                 {.axis = ScrollAxis::kY,
+                  .length = out.box.height,
+                  .content = *height,
+                  .track = out.box.height - (across ? bar : 0)},
+                 bar, scroll.y, out);
+    }
+    if (across) {
+      ResolveRun(id,
+                 {.axis = ScrollAxis::kX,
+                  .length = out.box.width,
+                  .content = *width,
+                  .track = out.box.width - (down ? bar : 0)},
+                 bar, scroll.x, out);
+    }
+  }
+
+  void ResolveRun(NodeId id, const ScrollRun &run, double bar,
+                  const ScrollAxisShown &shown, ResolvedNode &out) const {
+    const bool down = run.axis == ScrollAxis::kY;
     const double thumb_width = std::max(0.0, bar - kBarThumbLess);
-    const ThumbBox thumb = Thumb(out.box.height, *content, scroll.y.offset);
-    const double right = out.box.x + out.box.width;
-    ScrollParts &parts = out.scroll_y;
-    parts.band = Intersect(DeviceOf({.x = right - bar,
-                                     .y = out.box.y,
-                                     .width = bar,
-                                     .height = out.box.height},
-                                    scale_),
-                           out.child_clip);
-    parts.thumb = Intersect(DeviceOf({.x = right - kBarThumbInset - thumb_width,
-                                      .y = out.box.y + thumb.top,
-                                      .width = thumb_width,
-                                      .height = thumb.length},
-                                     scale_),
-                            out.child_clip);
-    if (scroll.y.bar > 0) {
-      const std::uint8_t fade = FadeOf(scroll.y.bar);
+    const ThumbBox thumb =
+        ThumbIn(run.track, run.length, run.content, shown.offset);
+    // The device pixels of a rectangle along the axis, `start` from the
+    // node's start and `length` long, and `thick` wide, `in` from the edge
+    // the bar is on.
+    const auto strip = [&](double start, double length, double in,
+                           double thick) {
+      const RectF box =
+          down ? RectF{.x = out.box.x + out.box.width - in - thick,
+                       .y = out.box.y + start,
+                       .width = thick,
+                       .height = length}
+               : RectF{.x = out.box.x + start,
+                       .y = out.box.y + out.box.height - in - thick,
+                       .width = length,
+                       .height = thick};
+      return Intersect(DeviceOf(box, scale_), out.child_clip);
+    };
+    ScrollParts &parts = down ? out.scroll_y : out.scroll_x;
+    parts.band = strip(0, run.track, 0, bar);
+    parts.thumb = strip(thumb.top, thumb.length, kBarThumbInset, thumb_width);
+    const Theme &theme = *inputs_->theme;
+    if (shown.bar > 0) {
+      const std::uint8_t fade = FadeOf(shown.bar);
       parts.track_colour = WithOpacity(
           WithOpacity(
               ResolveColour(theme, inputs_->variant, "scroll.bar.track"), fade),
           out.opacity);
       parts.thumb_colour = WithOpacity(
-          WithOpacity(ThumbColour(id, scroll.y), fade), out.opacity);
+          WithOpacity(ThumbColour(id, run.axis, shown), fade), out.opacity);
       parts.thumb_radius = thumb_width / 2 * scale_;
-    } else if (scroll.y.indicator > 0) {
-      const double left = right - kIndicatorInset - kIndicatorWidth;
-      parts.indicator = Intersect(DeviceOf({.x = left,
-                                            .y = out.box.y + thumb.top,
-                                            .width = kIndicatorWidth,
-                                            .height = thumb.length},
-                                           scale_),
-                                  out.child_clip);
+    } else if (shown.indicator > 0) {
+      parts.indicator =
+          strip(thumb.top, thumb.length, kIndicatorInset, kIndicatorWidth);
       parts.indicator_colour = WithOpacity(
           WithOpacity(
               ResolveColour(theme, inputs_->variant, "scroll.indicator"),
-              FadeOf(scroll.y.indicator)),
+              FadeOf(shown.indicator)),
           out.opacity);
     }
   }

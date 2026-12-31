@@ -782,6 +782,19 @@ void TestPagingOnATimeWhenNothingPagesDoesNothing() {
   Expect(scroller.Offset(Ms(600)) == 0);
 }
 
+// Covers: canvas-slider R21: with another bar in the corner the track is
+// shorter than the node: a drag along it still reaches the content's end.
+void TestAThumbDraggedToTheEndOfAShortTrackReachesTheContentsEnd() {
+  Scroller scroller = Over(100, 400);
+  scroller.SetCorner(10);
+  // The thumb is at the top, 24 long, on a track of 90.
+  scroller.BeginDrag(5, 0);
+  scroller.DragTo(38, Ms(10));
+  Expect(Near(scroller.Offset(Ms(10)), 150));
+  scroller.DragTo(100, Ms(20));
+  Expect(Near(scroller.Offset(Ms(20)), 300));
+}
+
 // ----- The range changing.
 
 void TestShrinkingTheContentHoldsTheOffsetInTheNewRange() {
@@ -875,6 +888,7 @@ int main() {
   TestDraggingTheThumbKeepsThePressedPointUnderThePointer();
   TestTheThumbGoesNoFurtherThanItsRoomAndComesBackWhereThePointerIs();
   TestAThumbWithNoRoomLeavesTheOffsetAtZero();
+  TestAThumbDraggedToTheEndOfAShortTrackReachesTheContentsEnd();
   TestAPressOnTheThumbStopsAnEaseAndAGlideAndAMoveIsAtOnce();
   TestEndingTheDragEndsIt();
   TestTheBarShowsWhileThePointerIsOverItOrAPressHoldsAndFor800MsAfter();

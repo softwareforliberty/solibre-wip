@@ -295,6 +295,9 @@ class Interaction {
   /// scrollers.
   Effects BarOver(std::optional<NodeId> band, const ResolvedFrame &frame,
                   double x, double y);
+  /// Leaves the bar the pointer was over and enters `axis`'s bar of `band`.
+  void MoveBarOver(std::optional<NodeId> band, ScrollAxis axis, double x,
+                   double y, Effects &effects);
   Effects Refresh(const ResolvedFrame &frame, double x, double y);
   Effects PressBar(NodeId band, const ResolvedFrame &frame, double x, double y);
   Effects ReleaseBar(NodeId node, double x, double y);
@@ -411,6 +414,7 @@ class Interaction {
   /// The node whose scroll bar band the pointer is over, and whose thumb it is
   /// over (R72).
   std::optional<NodeId> bar_over_;
+  ScrollAxis bar_over_axis_ = ScrollAxis::kY;
   std::optional<NodeId> thumb_hover_;
   /// Which of that node's thumbs, while there is one.
   ScrollAxis thumb_axis_ = ScrollAxis::kY;

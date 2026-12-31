@@ -1245,6 +1245,25 @@ void TestAPressInAScrollBarsBandIsNotABoxes() {
          Sent{{9, BoxKind::kPress}});
 }
 
+// Covers: canvas-slider R21: each of a two-way view's bars is hovered alone,
+// so crossing from one to the other leaves the first and enters the second.
+void TestCrossingFromOneBarToTheOtherLeavesOneAndEntersTheOther() {
+  ResolvedFrame frame = BarFrame();
+  frame.nodes.at(1).scroll_x.band = {
+      .x = 10, .y = 78, .width = 88, .height = 12};
+  Interaction interaction(1);
+  const Effects down = Move(interaction, frame, 100, 35);
+  Expect(Kinds(down) == (Bars{BarKind::kOver}));
+  Expect(!down.bars.back().horizontal);
+  const Effects across = Move(interaction, frame, 40, 84);
+  Expect(Kinds(across) == (Bars{BarKind::kLeave, BarKind::kOver}));
+  Expect(across.bars.size() == 2 && !across.bars.front().horizontal &&
+         across.bars.back().horizontal);
+  const Effects left = Move(interaction, frame, 40, 40);
+  Expect(Kinds(left) == (Bars{BarKind::kLeave}));
+  Expect(left.bars.size() == 1 && left.bars.front().horizontal);
+}
+
 // Covers: toolkit-demo R73: no node under the band is hovered while the
 // pointer is in it, whether the bar shows or not, and the scroller is told when
 // the pointer comes and goes.
@@ -3194,6 +3213,7 @@ int main() {
   TestAClickWithNoModifierHeldCarriesNone();
   TestAKeyClickCarriesTheModifiersHeldAtTheKeysRelease();
   TestTheBandTakesTheHoverFromTheNodesUnderIt();
+  TestCrossingFromOneBarToTheOtherLeavesOneAndEntersTheOther();
   TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds();
   TestALeftPressOnTheThumbDragsItWhereverThePointerGoes();
   TestALeftPressInTheTrackAboveOrBelowTheThumbBeginsAPageAndFollowsThePointer();

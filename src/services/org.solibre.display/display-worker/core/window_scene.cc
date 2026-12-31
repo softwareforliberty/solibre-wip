@@ -139,6 +139,17 @@ void CallBar(Scroller &scroller, const BarCall &call, double y,
   }
 }
 
+// Reveals the span `length` long from `from` in the scroller's content, and
+// gives the offset then shown: 0 where the node has no scroller on this axis.
+double RevealOn(Scroller *scroller, double from, double length,
+                std::int64_t now) {
+  if (scroller == nullptr) {
+    return 0;
+  }
+  scroller->Reveal(from, from + length, now);
+  return scroller->Offset(now);
+}
+
 }  // namespace
 
 template <typename Self, typename Visit>
@@ -395,11 +406,14 @@ void WindowScene::ApplyBar(const BarCall &call, std::int64_t now) {
     ApplyGridBar(call, grid->second, *node, now);
     return;
   }
-  const auto found = scrollers_.find(call.node);
-  if (found == scrollers_.end() || node == nullptr) {
+  const auto [across, down] = ScrollersOf(*this, call.node);
+  Scroller *const bar = call.horizontal ? across : down;
+  if (bar == nullptr || node == nullptr) {
     return;
   }
-  CallBar(found->second, call, call.y / shown_.scale - node->box.y, now);
+  const double along = call.horizontal ? call.x / shown_.scale - node->box.x
+                                       : call.y / shown_.scale - node->box.y;
+  CallBar(*bar, call, along, now);
   stale_ = true;
 }
 
@@ -461,16 +475,17 @@ void WindowScene::Reveal(NodeId id, std::int64_t now) {
       }
       frame = node->parent;
     }
-    const auto found = scrollers_.find(frame);
+    const auto [across, down] = ScrollersOf(*this, frame);
     const std::optional<RectF> box = layout_.Box(frame);
-    if (found == scrollers_.end() || !box) {
+    if (down == nullptr || !box) {
       return;
     }
-    found->second.Reveal(rect->y, rect->y + rect->height, now);
+    const double shown_x = RevealOn(across, rect->x, rect->width, now);
+    const double shown_y = RevealOn(down, rect->y, rect->height, now);
     stale_ = true;
     // Where the rectangle is in the frame that holds this one.
-    rect = RectF{.x = box->x + rect->x,
-                 .y = box->y + rect->y - found->second.Offset(now),
+    rect = RectF{.x = box->x + rect->x - shown_x,
+                 .y = box->y + rect->y - shown_y,
                  .width = rect->width,
                  .height = rect->height};
     current = frame;
@@ -722,8 +737,11 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
           theme, scene::Quantity{.name = "motion.scroll", .number = 0}),
       .fade_ms = ResolveDuration(
           theme, scene::Quantity{.name = "motion.fade", .number = 0})};
-  VisitScrollers(*this,
-                 [&timing](Scroller &scroller) { scroller.SetTiming(timing); });
+  VisitScrollers(*this, [&timing](Scroller &scroller) {
+    scroller.SetTiming(timing);
+    // A two-way view's scroller has one set again below.
+    scroller.SetCorner(0);
+  });
   for (auto &[id, scroller] : scrollers_) {
     const std::optional<RectF> box = layout_.Box(id);
     if (!box) {
@@ -745,7 +763,9 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
       scroller.SetExtent(box->height, *content, now);
     }
   }
-  UpdateAcrossExtents(now);
+  UpdateAcrossExtents(
+      now, ResolveSpacing(theme, scene::Quantity{.name = "scroll.bar.width",
+                                                 .number = 0}));
   for (auto &[id, state] : grids_) {
     if (const std::optional<RectF> box = layout_.Box(id)) {
       state.view.SetBox(box->width, box->height, now);
@@ -753,12 +773,19 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
   }
 }
 
-void WindowScene::UpdateAcrossExtents(std::int64_t now) {
+void WindowScene::UpdateAcrossExtents(std::int64_t now, double bar) {
   for (auto &[id, scroller] : across_) {
     const std::optional<RectF> box = layout_.Box(id);
     const std::optional<double> content = layout_.ContentWidth(id);
-    if (box && content) {
-      scroller.SetExtent(box->width, *content, now);
+    if (!box || !content) {
+      continue;
+    }
+    scroller.SetExtent(box->width, *content, now);
+    // With both bars each track stops short of the other (R21).
+    const std::optional<double> height = layout_.ContentHeight(id);
+    scroller.SetCorner(height && *height > box->height ? bar : 0);
+    if (const auto down = scrollers_.find(id); down != scrollers_.end()) {
+      down->second.SetCorner(*content > box->width ? bar : 0);
     }
   }
 }
@@ -1154,12 +1181,15 @@ void WindowScene::ScrollToNode(NodeId scroll, NodeId target) {
 // scroll's own top-left, the unscrolled content's.
 void WindowScene::ApplyScrollToNodes(std::int64_t now) {
   for (const auto &[scroll, target] : std::exchange(scroll_to_nodes_, {})) {
-    const auto found = scrollers_.find(scroll);
+    const auto [across, down] = ScrollersOf(*this, scroll);
     const std::optional<RectF> box = layout_.Box(target);
-    if (found == scrollers_.end() || !box || !IsBelow(*tree_, target, scroll)) {
+    if (down == nullptr || !box || !IsBelow(*tree_, target, scroll)) {
       continue;
     }
-    found->second.ScrollBy(box->y - found->second.Offset(now), now);
+    down->ScrollBy(box->y - down->Offset(now), now);
+    if (across != nullptr) {
+      across->ScrollBy(box->x - across->Offset(now), now);
+    }
   }
 }
 

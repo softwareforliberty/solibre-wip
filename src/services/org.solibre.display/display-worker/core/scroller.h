@@ -47,6 +47,11 @@ struct ThumbBox {
 [[nodiscard]] ThumbBox Thumb(double node_height, double content_height,
                              double offset);
 
+/// `Thumb` on a track `track` units long, from the node's top: its length is
+/// that share of the track, and it goes to the track's end.
+[[nodiscard]] ThumbBox ThumbIn(double track, double node_height,
+                               double content_height, double offset);
+
 class Scroller {
  public:
   /// How long the indicator is held after the content stops, in
@@ -64,6 +69,11 @@ class Scroller {
   /// to the content's height less the node's, and a motion under way carries
   /// on within the new range.
   void SetExtent(double node_height, double content_height, std::int64_t now);
+
+  /// The track of the scroll bar stops `units` short of the node's end, where
+  /// a two-way view's other bar is (R21). The offset's range, a page and a
+  /// reveal still use the whole node.
+  void SetCorner(double units) { corner_ = units; }
 
   /// Scrolls the content by `units` at once, within the range (a text area's
   /// auto-scroll while a press is held outside it).
@@ -209,8 +219,16 @@ class Scroller {
   /// The offset the content is going to: an ease's target, or where it is.
   [[nodiscard]] double Target(std::int64_t now) const;
 
+  /// The bar's track: the node less the corner.
+  [[nodiscard]] double Track() const;
+  /// The thumb on that track, at `offset`.
+  [[nodiscard]] ThumbBox ThumbAt(double offset) const {
+    return ThumbIn(Track(), node_, content_, offset);
+  }
+
   double node_ = 0;
   double content_ = 0;
+  double corner_ = 0;
   double offset_ = 0;
   ScrollTiming timing_;
   std::optional<WheelEase> ease_;

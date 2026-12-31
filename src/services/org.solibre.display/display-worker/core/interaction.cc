@@ -149,6 +149,13 @@ bool InBand(const ResolvedNode &node, double x, double y) {
   return holds(node.scroll_y) || holds(node.scroll_x);
 }
 
+// Whose band the point is in: a two-way view has one along each edge. Down,
+// where there is no node.
+ScrollAxis BandAxis(const ResolvedNode *node, double x, double y) {
+  return node == nullptr || Holds(node->scroll_y.band, x, y) ? ScrollAxis::kY
+                                                             : ScrollAxis::kX;
+}
+
 // Which of the node's thumbs the point is on, if either.
 std::optional<ScrollAxis> ThumbAt(const ResolvedNode &node, double x,
                                   double y) {
@@ -276,18 +283,11 @@ std::optional<NodeId> Interaction::BandAt(const ResolvedFrame &frame, double x,
 Effects Interaction::BarOver(std::optional<NodeId> band,
                              const ResolvedFrame &frame, double x, double y) {
   Effects effects;
-  if (band != bar_over_) {
-    if (bar_over_) {
-      effects.bars.push_back(
-          {.kind = BarCall::Kind::kLeave, .node = *bar_over_, .y = y});
-    }
-    if (band) {
-      effects.bars.push_back(
-          {.kind = BarCall::Kind::kOver, .node = *band, .y = y});
-    }
-    bar_over_ = band;
-  }
   const ResolvedNode *node = band ? Find(frame, *band) : nullptr;
+  const ScrollAxis over = BandAxis(node, x, y);
+  if (band != bar_over_ || (band && over != bar_over_axis_)) {
+    MoveBarOver(band, over, x, y, effects);
+  }
   const std::optional<ScrollAxis> axis =
       node == nullptr ? std::nullopt : ThumbAt(*node, x, y);
   const std::optional<NodeId> thumb = axis ? band : std::nullopt;
@@ -295,6 +295,26 @@ Effects Interaction::BarOver(std::optional<NodeId> band,
   thumb_hover_ = thumb;
   thumb_axis_ = axis.value_or(ScrollAxis::kY);
   return effects;
+}
+
+void Interaction::MoveBarOver(std::optional<NodeId> band, ScrollAxis axis,
+                              double x, double y, Effects &effects) {
+  if (bar_over_) {
+    effects.bars.push_back({.kind = BarCall::Kind::kLeave,
+                            .node = *bar_over_,
+                            .y = y,
+                            .x = x,
+                            .horizontal = bar_over_axis_ == ScrollAxis::kX});
+  }
+  if (band) {
+    effects.bars.push_back({.kind = BarCall::Kind::kOver,
+                            .node = *band,
+                            .y = y,
+                            .x = x,
+                            .horizontal = axis == ScrollAxis::kX});
+  }
+  bar_over_ = band;
+  bar_over_axis_ = axis;
 }
 
 // What a motion does when no press holds the pointer: the band under it, or
@@ -315,7 +335,7 @@ Effects Interaction::PressBar(NodeId band, const ResolvedFrame &frame, double x,
                               double y) {
   Effects effects = BarOver(band, frame, x, y);
   const ResolvedNode *node = Find(frame, band);
-  bar_horizontal_ = node != nullptr && !Holds(node->scroll_y.band, x, y);
+  bar_horizontal_ = BandAxis(node, x, y) == ScrollAxis::kX;
   bar_drag_ =
       node != nullptr &&
       Holds((bar_horizontal_ ? node->scroll_x : node->scroll_y).thumb, x, y);

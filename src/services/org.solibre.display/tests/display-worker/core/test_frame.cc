@@ -1357,6 +1357,92 @@ solibre::display::ScrollsOf BarOne(double offset, double bar,
   };
 }
 
+// A two-way view, node 1, of 100 by 50 at (10, 10) over a box of `width` by
+// `height`.
+void AddTwoWayView(Scene &scene, int width, int height) {
+  scene.Add(1, 0, NodeKind::kScroll);
+  auto scroll = Placed<app::SetScroll>(1, 10, 10, 100, 50);
+  scroll.axes = app::ScrollAxes::kBoth;
+  Expect(scene.Trees().Apply(scroll).has_value());
+  scene.Box(2, 1, 0, 0, width, height);
+}
+
+// What the view's scroller shows on each axis: at the start, with its bar or
+// its indicator shown, and the thumb across hovered or not.
+solibre::display::ScrollsOf BothShown(double bar, double indicator,
+                                      bool hover_across = false) {
+  return [=](std::uint32_t node) {
+    const solibre::display::ScrollAxisShown shown{.indicator = indicator,
+                                                  .bar = bar};
+    solibre::display::ScrollShown both{.x = shown, .y = shown};
+    both.x.thumb_hover = hover_across;
+    return node == 1 ? std::optional(both) : std::nullopt;
+  };
+}
+
+// Covers: canvas-slider R21: a two-way view has a bar along its bottom too,
+// and each stops short of the corner where they would meet.
+void TestATwoWayViewsBarsStopShortOfTheCornerSquare() {
+  Scene scene;
+  AddTwoWayView(scene, 300, 400);
+  scene.Scrolls(BothShown(1, 0));
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &node = Node(frame, 1);
+  Expect(Is(node.scroll_y.band, {.x = 98, .y = 10, .width = 12, .height = 38}));
+  Expect(
+      Is(node.scroll_y.thumb, {.x = 100, .y = 10, .width = 8, .height = 24}));
+  Expect(Is(node.scroll_x.band, {.x = 10, .y = 48, .width = 88, .height = 12}));
+  Expect(Is(node.scroll_x.thumb, {.x = 10, .y = 50, .width = 29, .height = 8}));
+  Expect(node.scroll_x.thumb_radius == 4);
+  Expect(node.scroll_x.track_colour == node.scroll_y.track_colour);
+}
+
+// Covers: canvas-slider R21: an axis whose content fits has no bar, and the
+// other's runs the view's whole length.
+void TestAnAxisThatFitsHasNoBarAndLeavesNoCorner() {
+  Scene across;
+  AddTwoWayView(across, 300, 20);
+  across.Scrolls(BothShown(1, 0));
+  const ResolvedFrame wide = across.Resolved();
+  Expect(Node(wide, 1).scroll_y.band.Empty());
+  Expect(Is(Node(wide, 1).scroll_x.band,
+            {.x = 10, .y = 48, .width = 100, .height = 12}));
+  Scene down;
+  AddTwoWayView(down, 20, 400);
+  down.Scrolls(BothShown(1, 0));
+  const ResolvedFrame tall = down.Resolved();
+  Expect(Node(tall, 1).scroll_x.band.Empty());
+  Expect(Is(Node(tall, 1).scroll_y.band,
+            {.x = 98, .y = 10, .width = 12, .height = 50}));
+}
+
+// Covers: canvas-slider R21: the indicator across is along the bottom edge,
+// and both stop short of the corner as the bars do.
+void TestATwoWayViewsIndicatorsStopShortOfTheCornerSquare() {
+  Scene scene;
+  AddTwoWayView(scene, 300, 400);
+  scene.Scrolls(BothShown(0, 1));
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &node = Node(frame, 1);
+  Expect(Is(node.scroll_y.indicator,
+            {.x = 104, .y = 10, .width = 4, .height = 24}));
+  Expect(Is(node.scroll_x.indicator,
+            {.x = 10, .y = 54, .width = 29, .height = 4}));
+  Expect(node.scroll_x.indicator_colour == node.scroll_y.indicator_colour);
+}
+
+// Covers: canvas-slider R21: hovering one axis's thumb lights only that one.
+void TestOnlyTheHoveredAxissThumbHasTheHoverColour() {
+  Scene scene;
+  AddTwoWayView(scene, 300, 400);
+  scene.Scrolls(BothShown(1, 0, true));
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).scroll_x.thumb_colour ==
+         Light(ColourRole::kScrollBarThumbHover));
+  Expect(Node(frame, 1).scroll_y.thumb_colour ==
+         Light(ColourRole::kScrollBarThumb));
+}
+
 // Covers: toolkit-demo R72, R73: the band is the node's full height and the
 // bar's width at its right edge, and the thumb is 4 less than it and 2 in.
 void TestTheBandAndThumbAreTheBarsWidthAtTheRightEdgeWhetherTheBarShowsOrNot() {
@@ -2223,6 +2309,10 @@ int main() {
   TestARowTheAppBuildsTakesItsPlaceholderAway();
   TestAScrollsContentIsMovedUpByItsOffsetAndItsBoxStays();
   TestAViewsContentIsMovedByBothItsOffsets();
+  TestATwoWayViewsBarsStopShortOfTheCornerSquare();
+  TestAnAxisThatFitsHasNoBarAndLeavesNoCorner();
+  TestATwoWayViewsIndicatorsStopShortOfTheCornerSquare();
+  TestOnlyTheHoveredAxissThumbHasTheHoverColour();
   TestAScrollShowsItsContentFromTheTopWhenNoOffsetIsGiven();
   TestNestedScrollsAddTheirOffsets();
   TestAListsRowsAndPlaceholdersFollowItsOffset();

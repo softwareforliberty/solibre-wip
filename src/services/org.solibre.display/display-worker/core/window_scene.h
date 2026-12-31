@@ -252,8 +252,9 @@ class WindowScene {
   /// Gives each scroller the extent the layout just gave its node and the
   /// theme's durations.
   void UpdateScrollers(std::int64_t now, const Styling &styling);
-  /// The same for the scroller across of each two-way view.
-  void UpdateAcrossExtents(std::int64_t now);
+  /// The same for the scroller across of each two-way view, and both of its
+  /// tracks stop short of the other's `bar`.
+  void UpdateAcrossExtents(std::int64_t now, double bar);
 
   /// Whether any scroller moves or fades at `now`.
   [[nodiscard]] bool ScrollersAnimating(std::int64_t now) const;

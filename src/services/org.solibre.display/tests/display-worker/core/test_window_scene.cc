@@ -980,6 +980,105 @@ void TestAViewSetBackToVerticalReturnsToOffsetZeroAcross() {
   Expect(Near(Resolved(rig, 2).box.x, 0));
 }
 
+// Covers: canvas-slider R21: the pointer on one bar shows that one alone.
+void TestThePointerOnOneBarOfATwoWayViewShowsOnlyThatBar() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  HoverATwoWayView(rig, 300, 300);
+  Pointer(rig, Kind::kMotion, 50, 54);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Resolved(rig, 1).scroll_x.track_colour.alpha == 255);
+  Expect(Resolved(rig, 1).scroll_y.track_colour.alpha == 0);
+  Pointer(rig, Kind::kMotion, 94, 20, kNow + 2000 * kMs);
+  (void)rig.Frame(kNow + 2000 * kMs);
+  Expect(Resolved(rig, 1).scroll_y.track_colour.alpha == 255);
+  Expect(Resolved(rig, 1).scroll_x.track_colour.alpha == 255);
+  (void)rig.Frame(kNow + 3500 * kMs);
+  Expect(Resolved(rig, 1).scroll_x.track_colour.alpha == 0);
+}
+
+// Covers: canvas-slider R21: each thumb moves to its own hover color.
+void TestTheThumbAcrossHasItsOwnHoverColour() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  using Role = solibre::display::ColourRole;
+  Rig rig;
+  HoverATwoWayView(rig, 300, 300);
+  // Both bars are shown before the pointer comes to a thumb.
+  Pointer(rig, Kind::kMotion, 94, 40);
+  (void)rig.Frame(kNow + kMs);
+  Pointer(rig, Kind::kMotion, 10, 54, kNow + 2 * kMs);
+  (void)rig.Frame(kNow + 2 * kMs);
+  (void)rig.Frame(kNow + 300 * kMs);
+  Expect(Resolved(rig, 1).scroll_x.thumb_colour ==
+         solibre::display::testing::SampleColour(Role::kScrollBarThumbHover,
+                                                 Variant::kLight));
+  Expect(Resolved(rig, 1).scroll_y.thumb_colour ==
+         solibre::display::testing::SampleColour(Role::kScrollBarThumb,
+                                                 Variant::kLight));
+}
+
+// Covers: canvas-slider R21: the thumb along the bottom drags the content
+// across, to its end at the end of the track, which stops at the corner.
+void TestDraggingTheThumbAlongTheBottomScrollsAcross() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  HoverATwoWayView(rig, 300, 300);
+  Pointer(rig, Kind::kMotion, 10, 54);
+  Pointer(rig, Kind::kPress, 10, 54);
+  Pointer(rig, Kind::kMotion, 99, 30);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -200));
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+  Pointer(rig, Kind::kRelease, 99, 30);
+}
+
+// Covers: canvas-slider R21: the corner square where the bars would meet
+// belongs to neither.
+void TestAPressInTheCornerScrollsNothing() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  HoverATwoWayView(rig, 300, 300);
+  Pointer(rig, Kind::kMotion, 94, 54);
+  Pointer(rig, Kind::kPress, 94, 54);
+  (void)rig.Frame(kNow + 400 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, 0) && Near(Resolved(rig, 2).box.y, 0));
+  Pointer(rig, Kind::kRelease, 94, 54);
+}
+
+// Covers: canvas-slider R21: `ScrollTo` puts the widget's left edge at the
+// view's left and its top at the view's top, as far as the content allows.
+void TestAScrollToANodeInATwoWayViewBringsItsCornerToTheViews() {
+  Rig rig;
+  AddTwoWay(rig, 1, 0, 300, 300);
+  AddBoxNode(rig, 3, 2, 150, 120, 20, 20);
+  AddBoxNode(rig, 4, 2, 280, 280, 20, 20);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().ScrollToNode(1, 3);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Near(Resolved(rig, 3).box.x, 0) && Near(Resolved(rig, 3).box.y, 0));
+  rig.Scene().ScrollToNode(1, 4);
+  (void)rig.Frame(kNow + 2 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -200));
+  Expect(Near(Resolved(rig, 2).box.y, -240));
+}
+
+// Covers: canvas-slider R21: a focus move scrolls both axes the least that
+// shows the widget.
+void TestAFocusMoveScrollsATwoWayViewOnBothAxes() {
+  Rig rig;
+  AddTwoWay(rig, 1, 0, 300, 300);
+  AddFieldNode(rig, 3, 2, 200, 200);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true, kNow);
+  rig.Scene().RequestFocus(3);
+  (void)rig.Frame(kNow + kMs);
+  (void)rig.Frame(kNow + 500 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -130));
+  Expect(Near(Resolved(rig, 2).box.y, -160));
+}
+
 // Covers: toolkit-demo R38: a wheel notch over a list moves its rows 48 units,
 // eased, and wants a frame.
 void TestAWheelScrollOverAListMovesItsRowsEasedAndWantsAFrame() {
@@ -3072,6 +3171,12 @@ int main() {
   TestAFingerMovesAndGlidesBothAxesOfATwoWayView();
   TestAViewThatCannotMoveAcrossPassesTheWheelOutside();
   TestAViewSetBackToVerticalReturnsToOffsetZeroAcross();
+  TestThePointerOnOneBarOfATwoWayViewShowsOnlyThatBar();
+  TestTheThumbAcrossHasItsOwnHoverColour();
+  TestDraggingTheThumbAlongTheBottomScrollsAcross();
+  TestAPressInTheCornerScrollsNothing();
+  TestAScrollToANodeInATwoWayViewBringsItsCornerToTheViews();
+  TestAFocusMoveScrollsATwoWayViewOnBothAxes();
   TestABoxsPressesAndKeysChangeNothingUntilTheAppDoes();
   TestACommitThatTakesThePressedBoxAwayCancelsThePress();
   TestABoxMadeAgainUnderItsIdEndsTheOldPress();

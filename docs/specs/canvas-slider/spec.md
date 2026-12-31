@@ -208,7 +208,7 @@ glossary's.
   (toolkit-demo R38 to R41, R72 to R75), with a horizontal bar along its
   bottom edge. An axis whose content fits has no bar. When both axes have
   one, each bar stops short of the corner square where they would meet, which
-  belongs to neither. A touchpad scroll moves both axes at once. `ScrollTo`
+  belongs to neither, and each indicator stops short of it too. A touchpad scroll moves both axes at once. `ScrollTo`
   and a focus move scroll both axes; `ScrollTo` also puts the widget's left
   edge at the view's left, or as far as the content's end allows. Both axes
   scroll while the app hangs.
@@ -467,3 +467,4 @@ None.
 | 2026-12-31 | R33 | Names four further rows the design changes: `grow`, `set-surface`, `pointer` and `scroll` | R33 left them for the design to find |
 | 2026-12-31 | R33 | Names five more toolkit-demo statements: the Control and Focusable definitions, the `box` row, Tree rules and the Limits row on kept input | design-1 project-docs-reviewer 1, spec-3 spec-reviewer 1 |
 | 2026-12-31 | Q1, Q2 | Judged by the fastest of five runs after a warm-up, with the headroom, quiet wait and retry of `steadier-speed-checks`; the 16.7 ms targets stay | The user decided that speed tests must not flake |
+| 2026-12-31 | R21 | An indicator stops short of the corner square, as a bar does | The spec gave the corner for bars alone; the thumb must not jump when the bar takes over |

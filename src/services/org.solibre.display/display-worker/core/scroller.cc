@@ -49,21 +49,27 @@ double GlideDistance(double speed, double ms) {
 }  // namespace
 
 ThumbBox Thumb(double node_height, double content_height, double offset) {
-  if (node_height <= 0) {
+  return ThumbIn(node_height, node_height, content_height, offset);
+}
+
+ThumbBox ThumbIn(double track, double node_height, double content_height,
+                 double offset) {
+  if (track <= 0) {
     return {};
   }
   if (content_height <= node_height) {
-    return {.top = 0, .length = node_height};
+    return {.top = 0, .length = track};
   }
-  const double length =
-      std::min(node_height,
-               std::max(kMinThumb, node_height * node_height / content_height));
+  const double length = std::min(
+      track, std::max(kMinThumb, track * node_height / content_height));
   const double room = content_height - node_height;
-  return {.top = (node_height - length) * Clamped(offset, room) / room,
+  return {.top = (track - length) * Clamped(offset, room) / room,
           .length = length};
 }
 
 double Scroller::MaxOffset() const { return std::max(0.0, content_ - node_); }
+
+double Scroller::Track() const { return std::max(0.0, node_ - corner_); }
 
 double Scroller::Offset(std::int64_t now) const {
   double offset = offset_;
@@ -272,7 +278,7 @@ void Scroller::BeginDrag(double y, std::int64_t now) {
   Settle(now);
   dragging_ = true;
   bar_held_ = true;
-  grab_ = y - Thumb(node_, content_, offset_).top;
+  grab_ = y - ThumbAt(offset_).top;
 }
 
 void Scroller::DragTo(double y, std::int64_t now) {
@@ -281,8 +287,7 @@ void Scroller::DragTo(double y, std::int64_t now) {
   }
   // The thumb's room is never less than none, so a thumb as long as its node
   // holds the offset at the top.
-  const double room =
-      std::max(0.0, node_ - Thumb(node_, content_, offset_).length);
+  const double room = std::max(0.0, Track() - ThumbAt(offset_).length);
   const double top = Clamped(y - grab_, room);
   const double moved = room > 0 ? top / room * MaxOffset() : 0;
   if (moved != offset_) {
@@ -322,14 +327,14 @@ void Scroller::EaseBy(double units, std::int64_t now) {
 // Whether the pointer in the track is not yet covered by the thumb where the
 // content is going, and a page is something.
 bool Scroller::WantsPage(std::int64_t now) const {
-  const ThumbBox thumb = Thumb(node_, content_, Target(now));
+  const ThumbBox thumb = ThumbAt(Target(now));
   return node_ - kPageLess > 0 &&
          (page_y_ < thumb.top || page_y_ >= thumb.top + thumb.length);
 }
 
 void Scroller::PageOnce(std::int64_t now) {
   const double page = node_ - kPageLess;
-  const ThumbBox thumb = Thumb(node_, content_, Target(now));
+  const ThumbBox thumb = ThumbAt(Target(now));
   EaseBy(page_y_ < thumb.top ? -page : page, now);
 }
 
