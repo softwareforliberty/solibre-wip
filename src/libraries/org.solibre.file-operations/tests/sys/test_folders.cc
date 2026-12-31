@@ -1,4 +1,5 @@
-// Covers: desktop R54, R56; files-app R23, R27, R33; file-libraries R1
+// Covers: desktop R54, R56; files-app R23, R27, R33; file-libraries R1;
+// files-whole-filesystem R11, R14
 //
 // The entries of a real folder, read with no symlink followed: each kind, the
 // modified time and mode of each, the stop after 10,001 entries counted before
@@ -270,6 +271,33 @@ void TestCountOfAFolderThatCantBeReadGivesItsErrno(const ScratchTree &tree) {
          std::unexpected(ENOTDIR));
 }
 
+void TestAScratchFolderIsWritable(const ScratchTree &tree) {
+  SysFolders folders;
+
+  Expect(folders.Writable(tree.Root()));
+}
+
+void TestAMissingPathOrADocumentIsNotWritable(const ScratchTree &tree) {
+  tree.File("a.txt");
+  SysFolders folders;
+
+  Expect(!folders.Writable(tree.Root() + "/missing"));
+  Expect(!folders.Writable(tree.Root() + "/a.txt"));
+}
+
+void TestAFolderWithNoWritePermissionIsNotWritable(const ScratchTree &tree) {
+  if (::geteuid() == 0) {
+    return;  // Root writes anywhere, so there is nothing to tell.
+  }
+  tree.Dir("ro");
+  tree.SetMode("ro", fs::perms::owner_read | fs::perms::owner_exec |
+                         fs::perms::group_read | fs::perms::group_exec |
+                         fs::perms::others_read | fs::perms::others_exec);
+  SysFolders folders;
+
+  Expect(!folders.Writable(tree.Root() + "/ro"));
+}
+
 void TestTheStepsTimeNeverGoesBackAndTheTimeOfDayIsNow(
     const ScratchTree &tree) {
   static_cast<void>(tree);
@@ -382,6 +410,9 @@ int main(int argc, char **argv) {
                 TestCountStopsAtTheLimitPlusOne,
                 TestCountOfTheBiggestFolderStopsAfterTheCap,
                 TestCountOfAFolderThatCantBeReadGivesItsErrno,
+                TestAScratchFolderIsWritable,
+                TestAMissingPathOrADocumentIsNotWritable,
+                TestAFolderWithNoWritePermissionIsNotWritable,
                 TestTheStepsTimeNeverGoesBackAndTheTimeOfDayIsNow,
                 TestTheStepsTimeIsTheMonotonicClockInMilliseconds,
                 TestAFolderOpenedOnDescriptorZeroIsRead,

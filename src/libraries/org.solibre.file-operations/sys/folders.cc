@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <stdlib.h>  // NOLINT(modernize-deprecated-headers): realpath
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <solibre/paths.h>
 
@@ -173,7 +174,11 @@ std::expected<Resolved, int> SysFolders::Resolve(const std::string &path) {
                   .folder = S_ISDIR(info.st_mode)};
 }
 
-bool SysFolders::Writable(const std::string & /*path*/) { return false; }
+bool SysFolders::Writable(const std::string &path) {
+  // Making, renaming and removing an entry needs write and search permission
+  // on the folder; a path that isn't a folder or doesn't exist fails.
+  return ::faccessat(AT_FDCWD, path.c_str(), W_OK | X_OK, 0) == 0;
+}
 
 std::string HomeFolder() {
   std::string home = SOLIBRE_PATH_USERS_USER_FMT;
