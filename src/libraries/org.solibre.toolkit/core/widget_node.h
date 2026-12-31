@@ -118,6 +118,11 @@ class WidgetNode final : public NodeEvents {
   void OnBoxSized(std::function<void(std::int32_t, std::int32_t)> handler);
   /// Runs the size handler.
   void BoxSized(std::int32_t width, std::int32_t height) override;
+  /// Sets what hears the box's presses, drags, releases and cancels.
+  void OnPointer(std::function<void(const PointerInput &)> handler);
+  /// Gives the handler `pointer` in logical units.
+  void Pointer(const display::protocol::app::BoxPointer &pointer) override;
+  [[nodiscard]] std::weak_ptr<NodeEvents> Weak() override;
   /// Sets what runs when the field gains or loses its window's focused
   /// control, given which.
   void OnFocusChanged(std::function<void(bool)> handler);
@@ -174,6 +179,9 @@ class WidgetNode final : public NodeEvents {
 
  private:
   NodeState state_;
+  // After state_, so that it is empty by the time the node leaves its window.
+  std::shared_ptr<int> life_ = std::make_shared<int>();
+  std::function<void(const PointerInput &)> on_pointer_;
   NodeState *input_node_ = &state_;
   std::vector<NodeState *> inner_focus_nodes_;
   bool focus_ring_ = true;

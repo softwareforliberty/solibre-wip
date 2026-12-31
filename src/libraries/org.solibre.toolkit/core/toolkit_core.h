@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "active_stack.h"
+#include "box_presses.h"
 #include "desktop_events.h"
 #include "desktop_port.h"
 #include "dispatch.h"
@@ -199,6 +200,8 @@ class ToolkitCore {
   std::set<std::uint32_t> closing_;
   std::vector<std::string> opens_;
   ActiveStack stacks_;
+  // Each window's one press on a box, which dispatch_ feeds.
+  BoxPresses presses_;
   Dispatch dispatch_;
   DesktopEvents desktop_;
   DesktopPort requests_;

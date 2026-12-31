@@ -4,10 +4,12 @@
 #define SOLIBRE_TOOLKIT_CORE_EVENTS_H_
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
@@ -19,6 +21,20 @@
 
 namespace solibre::toolkit::detail {
 
+/// A press, drag, release or cancel as a box's handler hears it
+/// (canvas-slider R5): its place from the box's top left, and the box's size,
+/// in logical units.
+struct PointerInput {
+  display::protocol::app::BoxPointerKind kind{};
+  display::protocol::app::BoxButton button{};
+  double x = 0;
+  double y = 0;
+  double width = 0;
+  double height = 0;
+  Modifiers modifiers = Modifiers::None();
+  std::uint64_t time = 0;
+};
+
 /// What the worker tells a node.
 class NodeEvents {
  public:
@@ -28,6 +44,16 @@ class NodeEvents {
   NodeEvents(NodeEvents &&) = delete;
   NodeEvents &operator=(NodeEvents &&) = delete;
   virtual ~NodeEvents() = default;
+
+  /// A press, drag, release or cancel on a box that takes the button, with
+  /// its place and the box's size in 1/256 units (canvas-slider R5, R9).
+  /// Other nodes ignore it.
+  virtual void Pointer(const display::protocol::app::BoxPointer &pointer) {
+    static_cast<void>(pointer);
+  }
+  /// A reference that is empty once the events are destroyed, or empty from
+  /// the start for events that give none, which then hear of no press.
+  [[nodiscard]] virtual std::weak_ptr<NodeEvents> Weak() { return {}; }
 
   /// A press, a release or a click on the node, a region or a button. A
   /// click's count is the number of clicks in a row (desktop R73); a press

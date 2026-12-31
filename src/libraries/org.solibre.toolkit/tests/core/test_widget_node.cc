@@ -16,6 +16,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "core/edits.h"
+#include "core/events.h"
 #include "core/grid_editor.h"
 #include "core/node_state.h"
 #include "core/rows.h"
@@ -36,6 +37,7 @@ using solibre::toolkit::Modifiers;
 namespace edit = solibre::toolkit::detail::edit;
 using solibre::display::scene::Kind;
 using solibre::toolkit::detail::NodeState;
+using solibre::toolkit::detail::PointerInput;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::RowsChange;
 using solibre::toolkit::detail::WidgetNode;
@@ -305,6 +307,48 @@ void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
          "commit 1,2 z after;cancel 1,2;clear 1,2;");
 }
 
+// Covers: canvas-slider R5: a press is heard with its place and the box's
+// size in logical units, with its button, modifiers and time.
+void TestAPressIsHeardInLogicalUnits() {
+  WidgetNode node(Kind::kBox, Properties{});
+  std::vector<PointerInput> heard;
+  node.OnPointer(
+      [&heard](const PointerInput &input) { heard.push_back(input); });
+  node.Pointer(app::BoxPointer{.window = 1,
+                               .node = 2,
+                               .kind = app::BoxPointerKind::kPress,
+                               .button = app::BoxButton::kRight,
+                               .x = 384,
+                               .y = -128,
+                               .width = 2560,
+                               .height = 640,
+                               .modifiers = 1,
+                               .time = 9});
+
+  Expect(heard.size() == 1);
+  if (heard.size() == 1) {
+    const PointerInput &input = heard.front();
+    Expect(input.kind == app::BoxPointerKind::kPress);
+    Expect(input.button == app::BoxButton::kRight);
+    Expect(input.x == 1.5);
+    Expect(input.y == -0.5);
+    Expect(input.width == 10.0);
+    Expect(input.height == 2.5);
+    Expect(input.modifiers == Modifiers::FromBits(1));
+    Expect(input.time == 9);
+  }
+}
+
+// Covers: canvas-slider R9: a press holds its box by a reference that is empty
+// once the box's node is destroyed.
+void TestANodesWeakReferenceEndsWithTheNode() {
+  auto node = std::make_unique<WidgetNode>(Kind::kBox, Properties{});
+  const auto reference = node->Weak();
+  Expect(reference.lock().get() == node.get());
+  node.reset();
+  Expect(reference.expired());
+}
+
 }  // namespace
 
 int main() {
@@ -323,5 +367,7 @@ int main() {
   TestAnEditGivesTheHandlersAnswerOrNothing();
   TestSubmittingRunsTheSubmitHandlerIfThereIsOne();
   TestTheRowsTheWorkerWantsAreGivenToTheRowsHandlerIfThereIsOne();
+  TestAPressIsHeardInLogicalUnits();
+  TestANodesWeakReferenceEndsWithTheNode();
   return check_status();
 }

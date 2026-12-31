@@ -390,6 +390,22 @@ class FakeNodeEvents final : public detail::NodeEvents {
     }
   }
   void GridAnswer(bool refused) override { grid_answers.push_back(refused); }
+  void Pointer(const app::BoxPointer &pointer) override {
+    pointers.push_back(pointer);
+    if (during_pointer) {
+      during_pointer();
+    }
+  }
+  [[nodiscard]] std::weak_ptr<detail::NodeEvents> Weak() override {
+    return std::shared_ptr<detail::NodeEvents>(life, this);
+  }
+
+  /// The presses, drags, releases and cancels of a box, in order, and what
+  /// their handler does besides hearing them.
+  std::vector<app::BoxPointer> pointers;
+  std::function<void()> during_pointer;
+  /// Dropped to stand for events that were destroyed.
+  std::shared_ptr<int> life = std::make_shared<int>();
 
   /// The events of a grid in the order they came, and whether each answer to
   /// its cells was a refusal.

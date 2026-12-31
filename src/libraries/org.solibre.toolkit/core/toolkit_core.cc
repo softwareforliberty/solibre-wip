@@ -73,7 +73,7 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       app_(&app),
       timers_(platform.Time()),
       posts_(platform.Wakeup()),
-      dispatch_(windows_, closing_, stacks_),
+      dispatch_(windows_, closing_, stacks_, presses_),
       requests_(changes_),
       layouts_(platform.Fonts()),
       field_texts_(windows_, stacks_, layouts_, app) {

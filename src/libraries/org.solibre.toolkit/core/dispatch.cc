@@ -458,6 +458,10 @@ void Dispatch::On(const display::protocol::app::GridPointer &pointer) {
   }
 }
 
+void Dispatch::On(const display::protocol::app::BoxPointer &pointer) {
+  presses_->Handle(FindNode(pointer.window, pointer.node), pointer);
+}
+
 void Dispatch::On(const display::protocol::app::CellsSet &set) {
   NodeState *node = FindNode(set.window, set.node);
   if (node != nullptr && node->Grid() != nullptr &&

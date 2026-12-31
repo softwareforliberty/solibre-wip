@@ -19,6 +19,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../support.h"
 #include "core/active_stack.h"
+#include "core/box_presses.h"
 #include "core/grid_editor.h"
 #include "core/node_state.h"
 #include "core/text_events.h"
@@ -46,6 +47,7 @@ using solibre::toolkit::Modifiers;
 using solibre::toolkit::Size;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::detail::ActiveStack;
+using solibre::toolkit::detail::BoxPresses;
 using solibre::toolkit::detail::Dispatch;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::PendingChanges;
@@ -85,7 +87,8 @@ struct Fixture {
   std::set<std::uint32_t> closing;
   FakeTextMemory memory;
   ActiveStack stacks;
-  Dispatch dispatch{windows, closing, stacks};
+  BoxPresses presses;
+  Dispatch dispatch{windows, closing, stacks, presses};
   FakeNodeEvents events;
   std::unique_ptr<NodeState> node;
 
@@ -125,7 +128,8 @@ struct Bare {
   WindowModel model{1, TitledWindow(), nullptr, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   ActiveStack stacks;
-  Dispatch dispatch{windows, closing, stacks};
+  BoxPresses presses;
+  Dispatch dispatch{windows, closing, stacks, presses};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -540,6 +544,20 @@ void TestABoxSizeIsToldToItsNode() {
 
   Expect((fixture.events.sizes ==
           std::vector<std::pair<std::int32_t, std::int32_t>>{{700, 500}}));
+}
+
+// Covers: canvas-slider R5: a `box-pointer` is told to the box it names, and
+// one that names no box of the window's is dropped.
+void TestABoxsPressIsToldToItsNode() {
+  Fixture fixture(Kind::kBox);
+  app::BoxPointer press{.window = 1,
+                        .node = fixture.node->Id(),
+                        .kind = app::BoxPointerKind::kPress};
+  fixture.dispatch.Handle(press);
+  press.node = 77;
+  fixture.dispatch.Handle(press);
+
+  Expect(fixture.events.pointers.size() == 1);
 }
 
 // Covers: files-app R44: a `field-focus` is kept in the field's state and told
@@ -1070,6 +1088,7 @@ int main() {
   TestADragIsKeptWithItsSerialAndToldToTheDividersNode();
   TestADragForAnUnknownNodeOrANodeThatIsNoDividerIsIgnored();
   TestABoxSizeIsToldToItsNode();
+  TestABoxsPressIsToldToItsNode();
   TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges();
   TestAFieldFocusForAnUnknownNodeOrANodeThatIsNoFieldIsIgnored();
   TestAKeyOnTheFocusedGridGoesToItsInputAndIsTaken();

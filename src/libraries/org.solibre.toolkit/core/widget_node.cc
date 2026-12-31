@@ -11,10 +11,12 @@
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
 #include "edits.h"
+#include "events.h"
 #include "grid_editor.h"
 #include "node_state.h"
 #include "ports.h"
@@ -184,6 +186,31 @@ void WidgetNode::BoxSized(std::int32_t width, std::int32_t height) {
   }
   const auto handler = on_box_sized_;
   handler(width, height);
+}
+
+void WidgetNode::OnPointer(std::function<void(const PointerInput &)> handler) {
+  on_pointer_ = std::move(handler);
+}
+
+void WidgetNode::Pointer(const display::protocol::app::BoxPointer &pointer) {
+  if (!on_pointer_) {
+    return;
+  }
+  // The wire's places and sizes are in 1/256 units.
+  constexpr double kPerUnit = 256;
+  const auto handler = on_pointer_;
+  handler({.kind = pointer.kind,
+           .button = pointer.button,
+           .x = pointer.x / kPerUnit,
+           .y = pointer.y / kPerUnit,
+           .width = pointer.width / kPerUnit,
+           .height = pointer.height / kPerUnit,
+           .modifiers = Modifiers::FromBits(pointer.modifiers),
+           .time = pointer.time});
+}
+
+std::weak_ptr<NodeEvents> WidgetNode::Weak() {
+  return std::shared_ptr<NodeEvents>(life_, this);
 }
 
 void WidgetNode::OnFocusChanged(std::function<void(bool)> handler) {

@@ -10,6 +10,7 @@
 #include <set>
 
 #include "active_stack.h"
+#include "box_presses.h"
 #include "node_state.h"
 #include "protocol/app.h"
 #include "text_events.h"
@@ -24,10 +25,14 @@ class Dispatch {
  public:
   /// A dispatch over `windows` that puts into `closing` each window whose
   /// close the app allows, and ends the typing runs of the undo stacks of
-  /// `stacks` as the messages say. All three outlive it.
+  /// `stacks` as the messages say, and gives the boxes' presses to
+  /// `presses`. All four outlive it.
   Dispatch(const WindowMap &windows, std::set<std::uint32_t> &closing,
-           ActiveStack &stacks)
-      : windows_(&windows), closing_(&closing), stacks_(&stacks) {}
+           ActiveStack &stacks, BoxPresses &presses)
+      : windows_(&windows),
+        closing_(&closing),
+        stacks_(&stacks),
+        presses_(&presses) {}
 
   /// Gives `message` to the events it names; a message that names nothing the
   /// toolkit holds, or that is not one of these, changes nothing.
@@ -72,6 +77,7 @@ class Dispatch {
   void On(const display::protocol::app::AreaSet &set);
   void On(const display::protocol::app::AreaRefused &refused);
   void On(const display::protocol::app::GridPointer &pointer);
+  void On(const display::protocol::app::BoxPointer &pointer);
   void On(const display::protocol::app::CellsSet &set);
   void On(const display::protocol::app::CellsRefused &refused);
   void On(const display::protocol::app::TextPointer &pointer);
@@ -83,6 +89,7 @@ class Dispatch {
   const WindowMap *windows_;
   std::set<std::uint32_t> *closing_;
   ActiveStack *stacks_;
+  BoxPresses *presses_;
   TextEvents *text_ = nullptr;
   // The keys a field or area took and has not seen released: their repeats
   // and releases end no run.
