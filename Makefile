@@ -4102,6 +4102,28 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     _sheet-speed: $(call stamped,speed-sheet-speed).key
 	$(SPEED_ENV) $(SPEED_OBJ)/sheet-speed
 
+    # ── slider-speed (canvas-slider Q1) ───────────────────────────────────────
+    # The toolkit and the worker as text-app-speed builds them, timing a drag
+    # of a slider's knob; the audit runs it through `make _slider-speed`.
+    # Nothing here is in the gate.
+    SLIDER_SPEED_SOURCES = $(filter-out %/text_app_speed.cc, \
+        $(TEXT_APP_SPEED_SOURCES)) $(DISPLAY_SRC_DIR)/tests/speed/slider_speed.cc
+    SLIDER_SPEED_UNITS = \
+        $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SLIDER_SPEED_SOURCES))
+
+    $(call stamped,speed-slider-speed).key: $(SLIDER_SPEED_UNITS) \
+        $(call missing,$(SPEED_OBJ)/slider-speed)
+	$(call program_link,$@,$(SPEED_OBJ)/slider-speed) $(TEST_CXX) \
+		$(SPEED_FLAGS) $(SLIDER_SPEED_UNITS) $(NATIVE_UNICODE_LIBS) \
+		$(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
+
+    .PHONY: _slider-speed-build
+    _slider-speed-build: $(call stamped,speed-slider-speed).key
+
+    .PHONY: _slider-speed
+    _slider-speed: $(call stamped,speed-slider-speed).key
+	$(SPEED_ENV) $(SPEED_OBJ)/slider-speed
+
     # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
     # Built unmodified against our libudev, libevdev and mtdev, by the Meson
     # template. Its library folder, and its data and settings folders, lie

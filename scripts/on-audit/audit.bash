@@ -239,6 +239,12 @@ sheet_speed() {
   timed_run sheet-speed _sheet-speed
 }
 
+# Runs the slider drag measurement (canvas-slider Q1), as the sheet's.
+slider_speed() {
+  build_for_timing _slider-speed-build || return
+  timed_run slider-speed _slider-speed
+}
+
 # Runs one timed program's make goal after a quiet wait, at the front's
 # priority, its lines going to the results. A figure over its limit comes
 # from another run's load as often as from a slow change, so a failed run is
@@ -1141,6 +1147,7 @@ audit_checks() {
   check 'fuzz' fuzz
   check 'text area speed' text_area_speed
   check 'sheet speed' sheet_speed
+  check 'slider speed' slider_speed
   check 'disk manifest' disk_manifest
   check 'amd64 image' build_amd64_image
   check 'make targets' make_targets
