@@ -569,38 +569,85 @@ void TestChoosingASizeChangesTheSizeCaption() {
   Expect(LastTextOf(demo.harness.Platform(), caption) == "Size: Large");
 }
 
+// The box of the slider the label `name` names, which takes its name; 0 when
+// none does.
+std::uint32_t SliderNode(const FakePlatform &platform,
+                         const std::string &name) {
+  for (const auto &set : SentOf<app::SetBox>(platform)) {
+    if (set.item.label == name) {
+      return set.node;
+    }
+  }
+  return 0;
+}
+
+// The first node added to `parent`; 0 when none was.
+std::uint32_t FirstChild(const FakePlatform &platform, std::uint32_t parent) {
+  for (const auto &add : SentOf<app::NodeAdd>(platform)) {
+    if (add.parent == parent) {
+      return add.node;
+    }
+  }
+  return 0;
+}
+
+// A left press 101 units along a horizontal slider's box of 160, whose track
+// runs from 8 to 152: 64.6 of 100, clear of the knob.
+Batch PressAlong(std::uint32_t slider) {
+  return Messages(app::BoxPointer{.window = kWindow,
+                                  .node = slider,
+                                  .kind = app::BoxPointerKind::kPress,
+                                  .button = app::BoxButton::kLeft,
+                                  .x = 101 * 256,
+                                  .y = 12 * 256,
+                                  .width = 160 * 256,
+                                  .height = 24 * 256,
+                                  .modifiers = 0,
+                                  .time = 0});
+}
+
 // Covers: canvas-slider R27, R29: a press on the `Volume` slider changes the
 // caption beside it, to the value rounded to a whole number.
 void TestMovingTheVolumeSliderChangesItsCaption() {
   Shown probe(kControls);
   const FakePlatform &seen = probe.Platform();
-  std::uint32_t slider = 0;
-  for (const auto &set : SentOf<app::SetBox>(seen)) {
-    if (set.item.label == "Volume") {
-      slider = set.node;
-    }
-  }
+  const std::uint32_t slider = SliderNode(seen, "Volume");
   const std::uint32_t caption =
       solibre::demo::testing::TextNode(seen, "Volume: 40");
   Expect(slider != 0 && caption != 0);
 
   Demo demo;
   Expect(demo.window->ShowPage(kControls).has_value());
-  // 101 units along a box of 160, whose track runs from 8 to 152, clear of the
-  // knob: 64.6.
-  Expect(demo.harness.Run(
-             {Messages(app::BoxPointer{.window = kWindow,
-                                       .node = slider,
-                                       .kind = app::BoxPointerKind::kPress,
-                                       .button = app::BoxButton::kLeft,
-                                       .x = 101 * 256,
-                                       .y = 12 * 256,
-                                       .width = 160 * 256,
-                                       .height = 24 * 256,
-                                       .modifiers = 0,
-                                       .time = 0})}) == 1);
+  Expect(demo.harness.Run({PressAlong(slider)}) == 1);
 
   Expect(LastTextOf(demo.harness.Platform(), caption) == "Volume: 65");
+}
+
+// Covers: canvas-slider R27: the section has a slider with a step of 25, a
+// disabled one and a vertical one, 120 high.
+void TestTheSliderSectionHasASteppedADisabledAndAVerticalSlider() {
+  Shown probe(kControls);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t stepped = SliderNode(seen, "Step");
+  const std::uint32_t disabled = SliderNode(seen, "Disabled");
+  const std::uint32_t vertical = SliderNode(seen, "Vertical");
+  Expect(stepped != 0 && disabled != 0 && vertical != 0);
+  Expect(!LastFor<app::SetBox>(seen, disabled).item.enabled);
+  Expect(LastFor<app::SetBox>(seen, vertical).item.height == 120);
+  // Its track runs down it.
+  Expect(LastFor<app::SetBox>(seen, FirstChild(seen, vertical)).direction ==
+         app::Direction::kColumn);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  Expect(demo.harness.Run({PressAlong(stepped)}) == 1);
+
+  // The press goes to 75, so the track's filled part, the first of its two,
+  // takes three quarters of the 65,535 shares.
+  const FakePlatform &platform = demo.harness.Platform();
+  const std::uint32_t filled =
+      FirstChild(platform, FirstChild(platform, stepped));
+  Expect(LastFor<app::SetBox>(platform, filled).item.grow == 49151);
 }
 
 // Covers: toolkit-showcase R32, R42: the Pop-up button opens the menu, and the
@@ -1371,6 +1418,7 @@ int main() {
   TestAllFruitTicksTheFruitAndTheCaptionNamesThem();
   TestChoosingASizeChangesTheSizeCaption();
   TestMovingTheVolumeSliderChangesItsCaption();
+  TestTheSliderSectionHasASteppedADisabledAndAVerticalSlider();
   TestThePopUpsAnswerIsSaidInItsCaption();
   TestTheButtonSectionHasADeleteAndADisabledDelete();
   TestTheCheckboxLineHasADisabledOffAndADisabledOnCheckbox();
