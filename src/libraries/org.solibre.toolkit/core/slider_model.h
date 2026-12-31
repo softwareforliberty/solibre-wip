@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_TOOLKIT_CORE_SLIDER_MODEL_H_
 #define SOLIBRE_TOOLKIT_CORE_SLIDER_MODEL_H_
 
+#include <cstdint>
 #include <expected>
 #include <optional>
 
@@ -11,14 +12,21 @@
 
 namespace solibre::toolkit::detail {
 
+/// Which way a slider runs. The public `Orientation` is a widget header's,
+/// which the core doesn't include.
+enum class SliderAxis : std::uint8_t { kHorizontal, kVertical };
+
 class SliderModel {
  public:
+  /// The knob's length along the slider, in units (R19).
+  static constexpr double kKnobLength = 16;
+
   /// A slider at `value` of `minimum` to `maximum`, with no step. Gives
   /// `kOutOfRange` when a number isn't finite, the minimum isn't below the
   /// maximum, or the value is outside them.
-  [[nodiscard]] static std::expected<SliderModel, Error> Make(double minimum,
-                                                              double maximum,
-                                                              double value);
+  [[nodiscard]] static std::expected<SliderModel, Error> Make(
+      double minimum, double maximum, double value,
+      SliderAxis axis = SliderAxis::kHorizontal);
 
   /// Sets the range; the value moves to the nearest allowed one. Gives
   /// `kOutOfRange`, and changes nothing, when a number isn't finite, the
@@ -41,17 +49,46 @@ class SliderModel {
   /// maximum.
   [[nodiscard]] double Share() const;
 
+  /// A left press at `place` units from the left edge of a slider `length`
+  /// units long (R14). Says whether the value changed.
+  [[nodiscard]] bool Press(double place, double length);
+  /// The pointer's move to `place` with the press held.
+  [[nodiscard]] bool Drag(double place, double length);
+  /// The press's end at `place`, which counts as a last drag.
+  [[nodiscard]] bool Release(double place, double length);
+  /// Drops the press and leaves the value (R18).
+  void Cancel() { grab_.reset(); }
+
  private:
-  SliderModel(double minimum, double maximum, double value)
-      : minimum_(minimum), maximum_(maximum), value_(value) {}
+  // The place pressed and the value there: a drag back to it gives exactly
+  // that value, so rounding never counts as a change (R13).
+  struct Anchor {
+    double place;
+    double value;
+  };
+
+  SliderModel(double minimum, double maximum, double value, SliderAxis axis)
+      : minimum_(minimum), maximum_(maximum), value_(value), axis_(axis) {}
+
+  // `place`, from the left or top edge, as a distance from the minimum's end.
+  [[nodiscard]] double FromMinimum(double place, double length) const;
 
   // The allowed value nearest to `number`.
   [[nodiscard]] double Nearest(double number) const;
+  // Takes the value of a knob whose center is at `center`, and says whether
+  // it changed.
+  [[nodiscard]] bool MoveKnobTo(double center, double length);
+  // Takes `value`, and says whether it changed.
+  [[nodiscard]] bool Take(double value);
 
   double minimum_;
   double maximum_;
   double value_;
   std::optional<double> step_;
+  SliderAxis axis_;
+  // While a press holds, how far it is from the knob's center.
+  std::optional<double> grab_;
+  std::optional<Anchor> anchor_;
 };
 
 }  // namespace solibre::toolkit::detail

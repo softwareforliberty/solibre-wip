@@ -1,4 +1,4 @@
-// Covers: canvas-slider R12
+// Covers: canvas-slider R12, R13, R14, R15, R18
 //
 // The rules of a slider's value: its range and step, and what the app's calls
 // and the user's input make of the value.
@@ -17,6 +17,7 @@ namespace {
 
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
+using solibre::toolkit::detail::SliderAxis;
 using solibre::toolkit::detail::SliderModel;
 
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
@@ -160,6 +161,121 @@ void TestARangeWiderThanADoubleStillHasAShare() {
   Expect(SliderModel::Make(-kHuge, kHuge, 0)->Share() == 0.5);
 }
 
+// A slider this long has a track of 100 units under a knob of 16, so on one
+// of 0 to 100 the knob's center is at the value plus 8.
+constexpr double kLength = 116;
+
+void TestAPressOffTheKnobMovesTheKnobThere() {
+  SliderModel slider = Percent(40);
+  Expect(slider.Press(83, kLength));
+  Expect(slider.Value() == 75);
+}
+
+void TestAPressOnTheKnobKeepsThePointPressedUnderThePointer() {
+  SliderModel slider = Percent(40);
+  // The knob's center is at 48: this is 5 units right of it.
+  Expect(!slider.Press(53, kLength));
+  Expect(slider.Value() == 40);
+  Expect(slider.Drag(73, kLength));
+  Expect(slider.Value() == 60);
+}
+
+void TestTheValueStaysAtAnEndWhileThePointerIsPastIt() {
+  SliderModel slider = Percent(40);
+  Expect(!slider.Press(48, kLength));
+  Expect(slider.Drag(-500, kLength));
+  Expect(slider.Value() == 0);
+  Expect(slider.Drag(500, kLength));
+  Expect(slider.Value() == 100);
+}
+
+void TestAVerticalSlidersMinimumIsAtItsBottom() {
+  SliderModel slider = *SliderModel::Make(0, 100, 40, SliderAxis::kVertical);
+  // The knob's center is 68 units from the top: this is off the knob.
+  Expect(slider.Press(33, kLength));
+  Expect(slider.Value() == 75);
+  Expect(slider.Drag(500, kLength));
+  Expect(slider.Value() == 0);
+}
+
+void TestAPressOnAVerticalKnobKeepsThePointPressed() {
+  SliderModel slider = *SliderModel::Make(0, 100, 40, SliderAxis::kVertical);
+  Expect(!slider.Press(70, kLength));
+  Expect(slider.Drag(50, kLength));
+  Expect(slider.Value() == 60);
+}
+
+void TestASliderNoLongerThanItsKnobIsNotMovedByThePointer() {
+  for (const double length : {16.0, 10.0}) {
+    for (const double place : {-20.0, 3.0, 8.0, 40.0}) {
+      SliderModel slider = Percent(40);
+      Expect(!slider.Press(place, length));
+      Expect(!slider.Drag(place + 30, length));
+      Expect(slider.Value() == 40);
+    }
+  }
+}
+
+void TestAReleasesPlaceCountsAsALastDragAndEndsThePress() {
+  SliderModel slider = Percent(40);
+  Expect(!slider.Press(48, kLength));
+  Expect(slider.Release(68, kLength));
+  Expect(slider.Value() == 60);
+  Expect(!slider.Drag(90, kLength));
+  Expect(slider.Value() == 60);
+}
+
+void TestADragOrReleaseWithNoPressDoesNothing() {
+  SliderModel slider = Percent(40);
+  Expect(!slider.Drag(90, kLength));
+  Expect(!slider.Release(90, kLength));
+  Expect(slider.Value() == 40);
+}
+
+// Working a value out from a place can round it: here the knob's center gives
+// 57.10000000000001 back.
+void TestAReturnToThePressedPlaceGivesExactlyTheOldValue() {
+  SliderModel slider = Percent(57.1);
+  Expect(!slider.Press(65.6, kLength));
+  Expect(slider.Drag(80, kLength));
+  Expect(slider.Drag(65.6, kLength));
+  Expect(slider.Value() == 57.1);
+  Expect(!slider.Release(65.6, kLength));
+  Expect(slider.Value() == 57.1);
+}
+
+void TestACancelEndsThePressAndKeepsTheValue() {
+  SliderModel slider = Percent(40);
+  Expect(!slider.Press(48, kLength));
+  Expect(slider.Drag(68, kLength));
+  slider.Cancel();
+  Expect(!slider.Drag(90, kLength));
+  Expect(!slider.Release(90, kLength));
+  Expect(slider.Value() == 60);
+}
+
+// A slider at 40 with its knob pressed, so the value at place 48 is kept.
+SliderModel Pressed() {
+  SliderModel slider = Percent(40);
+  Expect(!slider.Press(48, kLength));
+  return slider;
+}
+
+void TestANewRuleInMidDragIsKeptAtThePlacePressed() {
+  SliderModel stepped = Pressed();
+  Expect(stepped.SetStep(25).has_value());
+  Expect(!stepped.Release(48, kLength));
+  Expect(stepped.Value() == 50);
+  SliderModel widened = Pressed();
+  Expect(widened.SetRange(0, 200).has_value());
+  Expect(widened.Release(48, kLength));
+  Expect(widened.Value() == 80);
+  SliderModel set = Pressed();
+  Expect(set.SetValue(90).has_value());
+  Expect(set.Release(48, kLength));
+  Expect(set.Value() == 40);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,bugprone-unchecked-optional-access)
 
@@ -181,5 +297,16 @@ int main() {
   TestARangeThatCannotHoldIsRefusedAndChangesNothing();
   TestTheShareIsTheValuesPlaceInTheRange();
   TestARangeWiderThanADoubleStillHasAShare();
+  TestAPressOffTheKnobMovesTheKnobThere();
+  TestAPressOnTheKnobKeepsThePointPressedUnderThePointer();
+  TestTheValueStaysAtAnEndWhileThePointerIsPastIt();
+  TestAVerticalSlidersMinimumIsAtItsBottom();
+  TestAPressOnAVerticalKnobKeepsThePointPressed();
+  TestASliderNoLongerThanItsKnobIsNotMovedByThePointer();
+  TestAReleasesPlaceCountsAsALastDragAndEndsThePress();
+  TestADragOrReleaseWithNoPressDoesNothing();
+  TestAReturnToThePressedPlaceGivesExactlyTheOldValue();
+  TestACancelEndsThePressAndKeepsTheValue();
+  TestANewRuleInMidDragIsKeptAtThePlacePressed();
   return check_status();
 }

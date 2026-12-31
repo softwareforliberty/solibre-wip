@@ -1,4 +1,5 @@
-// The range, step and value of `SliderModel` (canvas-slider R12).
+// The range, step and value of `SliderModel`, and what a press makes of them
+// (canvas-slider R12 to R15, R18).
 #include "slider_model.h"
 
 #include <algorithm>
@@ -26,11 +27,12 @@ bool IsWithin(double value, double minimum, double maximum) {
 
 std::expected<SliderModel, Error> SliderModel::Make(double minimum,
                                                     double maximum,
-                                                    double value) {
+                                                    double value,
+                                                    SliderAxis axis) {
   if (!IsRange(minimum, maximum) || !IsWithin(value, minimum, maximum)) {
     return std::unexpected(Error::kOutOfRange);
   }
-  return SliderModel(minimum, maximum, value);
+  return SliderModel(minimum, maximum, value, axis);
 }
 
 std::expected<void, Error> SliderModel::SetRange(double minimum,
@@ -41,6 +43,7 @@ std::expected<void, Error> SliderModel::SetRange(double minimum,
   minimum_ = minimum;
   maximum_ = maximum;
   value_ = Nearest(std::clamp(value_, minimum_, maximum_));
+  anchor_.reset();
   return {};
 }
 
@@ -51,7 +54,54 @@ std::expected<void, Error> SliderModel::SetStep(std::optional<double> step) {
   }
   step_ = step;
   value_ = Nearest(value_);
+  anchor_.reset();
   return {};
+}
+
+double SliderModel::FromMinimum(double place, double length) const {
+  return axis_ == SliderAxis::kVertical ? length - place : place;
+}
+
+bool SliderModel::Press(double place, double length) {
+  const double along = FromMinimum(place, length);
+  const double center = (kKnobLength / 2) + (Share() * (length - kKnobLength));
+  const bool on_knob = std::abs(along - center) <= kKnobLength / 2;
+  grab_ = on_knob ? along - center : 0;
+  const bool changed = !on_knob && MoveKnobTo(along, length);
+  anchor_ = Anchor{.place = place, .value = value_};
+  return changed;
+}
+
+bool SliderModel::Drag(double place, double length) {
+  if (!grab_) {
+    return false;
+  }
+  if (anchor_ && place == anchor_->place) {
+    return Take(anchor_->value);
+  }
+  return MoveKnobTo(FromMinimum(place, length) - *grab_, length);
+}
+
+bool SliderModel::Take(double value) {
+  const double before = value_;
+  value_ = value;
+  return value != before;
+}
+
+bool SliderModel::Release(double place, double length) {
+  const bool changed = Drag(place, length);
+  grab_.reset();
+  return changed;
+}
+
+bool SliderModel::MoveKnobTo(double center, double length) {
+  // A slider no longer than its knob has no track to move it along (R15).
+  if (length <= kKnobLength) {
+    return false;
+  }
+  const double share = std::clamp(
+      (center - (kKnobLength / 2)) / (length - kKnobLength), 0.0, 1.0);
+  return Take(Nearest(std::lerp(minimum_, maximum_, share)));
 }
 
 double SliderModel::Share() const {
@@ -75,6 +125,7 @@ std::expected<void, Error> SliderModel::SetValue(double value) {
     return std::unexpected(Error::kOutOfRange);
   }
   value_ = Nearest(value);
+  anchor_.reset();
   return {};
 }
 
