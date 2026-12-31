@@ -283,8 +283,8 @@ void GridDrawn::Resize(std::uint32_t rows, std::uint32_t columns) {
   commits_.clear();
 }
 
-EditFieldPlace GridView::EditFieldBox(CellPos cell, std::int64_t now) const {
-  EditFieldPlace place;
+CellEditorPlace GridView::CellEditorBox(CellPos cell, std::int64_t now) const {
+  CellEditorPlace place;
   place.box = scene::CellBox(cell);
   place.box.x -= x_.Offset(now);
   place.box.y -= y_.Offset(now);

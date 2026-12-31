@@ -330,7 +330,7 @@ struct GridPlace {
   std::optional<NodeId> cell_editor;
   std::optional<NodeId> linked_field;
   std::optional<GridField> open;
-  EditFieldPlace edit;
+  CellEditorPlace edit;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

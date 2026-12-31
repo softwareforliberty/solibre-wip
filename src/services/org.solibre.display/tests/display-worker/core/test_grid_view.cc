@@ -281,38 +281,38 @@ void TestATouchpadScrollsBothWaysAtOnce() {
   Expect(sheet.view.ScrollX(kSecond) == 0);
 }
 
-void TestTheEditFieldFollowsTheScrollAndIsClipped() {
+void TestTheCellEditorFollowsTheScrollAndIsClipped() {
   Sheet sheet;
   const CellPos cell{.row = 30, .column = 10};
   sheet.view.Reveal(cell, 0);
-  const auto place = sheet.view.EditFieldBox(cell, 0);
+  const auto place = sheet.view.CellEditorBox(cell, 0);
   Expect(place.visible);
   Expect(place.box.width == 100 && place.box.height == 24);
   Expect(place.shown.x >= 48 && place.shown.y >= 24);
   Expect(place.shown.x + place.shown.width <= 48 + 740);
   Expect(place.shown.y + place.shown.height <= 24 + 484);
   sheet.view.Y().ScrollBy(10, 0);
-  Expect(sheet.view.EditFieldBox(cell, 0).box.y == place.box.y - 10);
+  Expect(sheet.view.CellEditorBox(cell, 0).box.y == place.box.y - 10);
 }
 
-void TestAPartlyHiddenEditFieldShowsOnlyItsVisiblePart() {
+void TestAPartlyHiddenCellEditorShowsOnlyItsVisiblePart() {
   Sheet sheet;
   sheet.view.Y().ScrollBy(60, 0);
-  const auto place = sheet.view.EditFieldBox({.row = 2, .column = 0}, 0);
+  const auto place = sheet.view.CellEditorBox({.row = 2, .column = 0}, 0);
   Expect(place.visible);
   Expect(place.box.y == 24 + 48 - 60);
   Expect(place.shown.y == 24 && place.shown.height == 12);
   Expect(place.shown.x == place.box.x && place.shown.width == 100);
 }
 
-void TestAWhollyHiddenEditFieldIsNotVisible() {
+void TestAWhollyHiddenCellEditorIsNotVisible() {
   Sheet sheet;
   sheet.view.Y().ScrollBy(5000, 0);
-  Expect(!sheet.view.EditFieldBox({.row = 0, .column = 0}, 0).visible);
-  Expect(!sheet.view.EditFieldBox({.row = 999, .column = 25}, 0).visible);
+  Expect(!sheet.view.CellEditorBox({.row = 0, .column = 0}, 0).visible);
+  Expect(!sheet.view.CellEditorBox({.row = 999, .column = 25}, 0).visible);
   Sheet across;
   across.view.X().ScrollBy(1000, 0);
-  Expect(!across.view.EditFieldBox({.row = 0, .column = 0}, 0).visible);
+  Expect(!across.view.CellEditorBox({.row = 0, .column = 0}, 0).visible);
 }
 
 void TestEachBarShowsOnlyForContentLargerThanTheArea() {
@@ -391,9 +391,9 @@ int main() {
   TestARevealScrollsTheLeastItMust();
   TestTheWheelScrollsBothWays();
   TestATouchpadScrollsBothWaysAtOnce();
-  TestTheEditFieldFollowsTheScrollAndIsClipped();
-  TestAPartlyHiddenEditFieldShowsOnlyItsVisiblePart();
-  TestAWhollyHiddenEditFieldIsNotVisible();
+  TestTheCellEditorFollowsTheScrollAndIsClipped();
+  TestAPartlyHiddenCellEditorShowsOnlyItsVisiblePart();
+  TestAWhollyHiddenCellEditorIsNotVisible();
   TestEachBarShowsOnlyForContentLargerThanTheArea();
   TestANumberIsFittedOncePerDigitsAndScale();
   TestTheFittedNumbersAreBounded();

@@ -69,7 +69,7 @@ struct GridShown {
 
 /// Where the cell editor is: the cell's box in the grid's units as scrolled,
 /// the part of it the cell area shows, and whether that part has any area.
-struct EditFieldPlace {
+struct CellEditorPlace {
   scene::GridBox box;
   scene::GridBox shown;
   bool visible = false;
@@ -147,8 +147,8 @@ class GridView {
                                 std::int64_t now);
 
   /// The cell editor of `cell`.
-  [[nodiscard]] EditFieldPlace EditFieldBox(scene::CellPos cell,
-                                            std::int64_t now) const;
+  [[nodiscard]] CellEditorPlace CellEditorBox(scene::CellPos cell,
+                                              std::int64_t now) const;
 
   /// Forgets the fitted numbers, as when the font changes.
   void ForgetFits();

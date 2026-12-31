@@ -533,8 +533,7 @@ class Resolver {
   // A grid wholly clipped shows nothing, but its place is kept, so its cell
   // editor is hidden, or kept open, as it is for a grid in view (R3).
   void KeepClippedGrid(const Node &node, NodeId id) {
-    if (node.kind != NodeKind::kGrid || inputs_->grids == nullptr ||
-        !*inputs_->grids) {
+    if (node.kind != NodeKind::kGrid || !HasGrids()) {
       return;
     }
     if (std::optional<GridPlace> place = (*inputs_->grids)(id)) {
@@ -544,7 +543,7 @@ class Resolver {
 
   // A grid's parts, and its two scroll bars, always shown (R14, R13).
   void ResolveGrid(NodeId id, ResolvedNode &out) {
-    if (inputs_->grids == nullptr || !*inputs_->grids) {
+    if (!HasGrids()) {
       return;
     }
     std::optional<GridPlace> place = (*inputs_->grids)(id);
@@ -579,6 +578,18 @@ class Resolver {
     out.grid_outline = std::move(picture.outline);
     ResolveGridBars(place->shown, out);
     places_.emplace(id, *std::move(place));
+  }
+
+  // Whether the app gave a way to ask for a grid's place.
+  [[nodiscard]] bool HasGrids() const {
+    return inputs_->grids != nullptr && *inputs_->grids;
+  }
+
+  // A node that shows nothing and takes no press.
+  static void Hide(ResolvedNode &node) {
+    node.hidden = true;
+    node.visible = {};
+    node.ring = {};
   }
 
   // Whether the grid or its cell editor has the keyboard focus, which the
@@ -656,9 +667,7 @@ class Resolver {
       if (field.kind == NodeKind::kField && parent != i &&
           frame.nodes.at(parent).kind == NodeKind::kGrid &&
           !places_.contains(entries.at(parent).id)) {
-        field.hidden = true;
-        field.visible = {};
-        field.ring = {};
+        Hide(field);
       }
     }
   }
@@ -675,10 +684,7 @@ class Resolver {
     }
     const bool open = place.open == GridField::kCellEditor;
     if (!open) {
-      ResolvedNode &field = frame.nodes.at(at);
-      field.hidden = true;
-      field.visible = {};
-      field.ring = {};
+      Hide(frame.nodes.at(at));
       return;
     }
     if (!place.edit.visible) {

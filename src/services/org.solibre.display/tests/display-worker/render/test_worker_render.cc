@@ -1310,7 +1310,7 @@ Image GridEditCase(double scale) {
     place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0);
     place.cell_editor = kCellEditorNode;
     place.open = solibre::display::GridField::kCellEditor;
-    place.edit = view.EditFieldBox(drawn.Selected(), 0);
+    place.edit = view.CellEditorBox(drawn.Selected(), 0);
     return place;
   };
   const solibre::display::FieldsOf fields =

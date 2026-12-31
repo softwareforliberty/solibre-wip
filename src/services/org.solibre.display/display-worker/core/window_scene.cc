@@ -1435,7 +1435,7 @@ std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
   place.linked_field = LinkedFieldOf(id);
   place.open = state.open;
   if (place.open == GridField::kCellEditor) {
-    place.edit = state.view.EditFieldBox(state.drawn.Selected(), now);
+    place.edit = state.view.CellEditorBox(state.drawn.Selected(), now);
   }
   return place;
 }

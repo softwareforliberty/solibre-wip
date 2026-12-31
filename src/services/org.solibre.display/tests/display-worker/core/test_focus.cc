@@ -170,7 +170,7 @@ void TestAnEnabledGridTakesTheFocusAndTheFirstFocus() {
 // Covers: spreadsheet R21, Tree rules: the hidden edit field takes no
 // traversal focus and is no first field, though a focus on it stays while the
 // frame that shows it open is awaited.
-void TestAGridsHiddenEditFieldTakesNoTraversalFocus() {
+void TestAGridsHiddenCellEditorTakesNoTraversalFocus() {
   ResolvedFrame frame;
   frame.nodes = {Node(0, NodeKind::kBox), Node(1, NodeKind::kField),
                  Node(2, NodeKind::kGrid), Node(3, NodeKind::kField)};
@@ -200,6 +200,6 @@ int main() {
   TestTheFirstFieldPassesOverAFieldThatStaysOutOfFirstFocus();
   TestAControlIsStillFocusableWhileItIsThereAndEnabled();
   TestAnEnabledGridTakesTheFocusAndTheFirstFocus();
-  TestAGridsHiddenEditFieldTakesNoTraversalFocus();
+  TestAGridsHiddenCellEditorTakesNoTraversalFocus();
   return check_status();
 }
