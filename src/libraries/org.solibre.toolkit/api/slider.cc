@@ -10,10 +10,13 @@
 #include <utility>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/separator.h>
+#include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 
 #include "core/edits.h"
+#include "core/events.h"
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/slider_model.h"
@@ -74,6 +77,52 @@ Slider::Slider(const detail::SliderModel &model, Orientation orientation)
   join(*knob_line_, *knob_);
   join(*knob_line_, down ? *space_below_ : *space_above_);
   [[maybe_unused]] const auto shown = Show(*model_);
+  Node().OnPointer(
+      [this, down](const detail::PointerInput &input) { Point(input, down); });
+  Node().OnBoxKey([this](const Key &key) { return Press(key); });
+}
+
+void Slider::Point(const detail::PointerInput &input, bool down) {
+  const double place = down ? input.y : input.x;
+  const double length = down ? input.height : input.width;
+  bool changed = false;
+  switch (input.kind) {
+    case detail::BoxPointerKind::kPress:
+      changed = model_->Press(place, length);
+      break;
+    case detail::BoxPointerKind::kDrag:
+      changed = model_->Drag(place, length);
+      break;
+    case detail::BoxPointerKind::kRelease:
+      changed = model_->Release(place, length);
+      break;
+    case detail::BoxPointerKind::kCancel:
+      model_->Cancel();
+      break;
+  }
+  if (changed) {
+    Changed();
+  }
+}
+
+bool Slider::Press(const Key &key) {
+  if (!key.modifiers.IsNone()) {
+    return false;
+  }
+  const std::optional<bool> changed = model_->Key(key.keysym);
+  if (changed.value_or(false)) {
+    Changed();
+  }
+  return changed.has_value();
+}
+
+void Slider::Changed() {
+  // A refusal leaves the old value drawn, which the next change replaces.
+  [[maybe_unused]] const auto shown = Show(*model_);
+  const auto handler = on_changed_;
+  if (handler) {
+    handler(model_->Value());
+  }
 }
 
 std::expected<void, Error> Slider::Show(const detail::SliderModel &model) {
@@ -97,7 +146,10 @@ Slider::~Slider() { LeaveParent(); }
 
 std::expected<std::unique_ptr<Slider>, Error> Slider::Make(
     double minimum, double maximum, double value, Orientation orientation) {
-  const auto model = detail::SliderModel::Make(minimum, maximum, value);
+  const auto model = detail::SliderModel::Make(
+      minimum, maximum, value,
+      orientation == Orientation::kVertical ? detail::SliderAxis::kVertical
+                                            : detail::SliderAxis::kHorizontal);
   if (!model) {
     return std::unexpected(model.error());
   }

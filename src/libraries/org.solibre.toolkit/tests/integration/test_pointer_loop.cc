@@ -1,4 +1,4 @@
-// Covers: canvas-slider R1, R2, R5, R11, R15, R19
+// Covers: canvas-slider R1, R2, R3, R5, R11, R13, R15, R16, R18, R19
 //
 // A pointer area and a slider over the loopback: the worker forwards what is
 // done to them and draws only what the app sends. Only the innermost box under
@@ -14,6 +14,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
+#include "../app_rig.h"
 #include "../loopback_platform.h"
 #include "api/core_access.h"
 #include "core/layout.h"
@@ -57,7 +58,9 @@ using solibre::toolkit::Widget;
 using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::testing::At;
 using solibre::toolkit::testing::BoxOf;
+using solibre::toolkit::testing::FocusWindow;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::PressKey;
 using solibre::toolkit::testing::StageOptions;
 // jscpd:ignore-end
 
@@ -345,9 +348,158 @@ void TestASliderDrawsItsColorsAndItsDisabledOnes() {
   }
 }
 
+// A point `share` of the way along a horizontal slider's track, which starts
+// and ends half a knob inside it.
+RectF PlaceAt(Rig &rig, const Slider &slider, double share) {
+  const RectF box = rig.BoxOfWidget(slider);
+  return {.x = box.x + 8 + (share * (box.width - 16)) - 1,
+          .y = box.y + (box.height / 2) - 1,
+          .width = 2,
+          .height = 2};
+}
+
+// The worker's `kind` of the left button, `share` of the way along `slider`.
+void SendAlong(Rig &rig, worker_if::PointerKind kind, const Slider &slider,
+               double share) {
+  worker_if::Pointer pointer = At(kind, PlaceAt(rig, slider, share), kWindow);
+  if (kind == worker_if::PointerKind::kMotion) {
+    pointer.button = worker_if::Button::kNone;
+  }
+  Expect(rig.Worker().Core().OnCore(pointer).has_value());
+}
+
+// The frame's color `share` of the way along `slider`, once the worker has
+// drawn all it has to.
+std::uint32_t ColorAlong(Rig &rig, const Slider &slider, double share) {
+  while (rig.Worker().Settle()) {
+  }
+  return ColorAt(rig, PlaceAt(rig, slider, share));
+}
+
+// Whether the track 0.63 of the way along `slider` is still unfilled.
+bool UnfilledAhead(Rig &rig, const Slider &slider) {
+  return ColorAlong(rig, slider, 0.63) ==
+         ThemeColor(rig, ColourRole::kSliderTrack);
+}
+
+// The values a slider's handler hears.
+using Values = std::vector<double>;
+
+void HearValues(Slider &slider, Values &heard) {
+  slider.OnChanged(
+      [&heard](double value) { heard.push_back(std::round(value)); });
+}
+
+// Covers: canvas-slider R1, R13, R16
+void TestAPressAndDragOfASliderReachTheAppAndTheValueDrawnWaitsForIt() {
+  Rig rig;
+  Slider &slider = SliderIn(rig, 50);
+  Values heard;
+  HearValues(slider, heard);
+
+  rig.Loop().Then([&] {
+    SendAlong(rig, worker_if::PointerKind::kPress, slider, 0.7);
+    SendAlong(rig, worker_if::PointerKind::kMotion, slider, 0.9);
+    // Between the old value and the new ones, the track is still unfilled.
+    Expect(UnfilledAhead(rig, slider) && heard.empty());
+  });
+  rig.Loop().Then([&] {
+    Expect(heard == Values{70, 90});
+    Expect(!UnfilledAhead(rig, slider));
+    SendAlong(rig, worker_if::PointerKind::kRelease, slider, 0.9);
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: canvas-slider R1, R18
+void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
+  constexpr std::uint32_t kTabKey = 0xff09;
+  constexpr std::uint32_t kRightKey = 0xff53;
+  Rig rig;
+  Slider &slider = SliderIn(rig, 50);
+  Expect(slider.SetStep(25).has_value());
+  Values heard;
+  HearValues(slider, heard);
+
+  rig.Loop().Then([&] {
+    FocusWindow(rig, kWindow);
+    PressKey(rig, kWindow, kTabKey);
+  });
+  rig.Loop().Then([&] {
+    PressKey(rig, kWindow, kRightKey);
+    Expect(UnfilledAhead(rig, slider) && heard.empty());
+  });
+  rig.Loop().Then([&] {
+    Expect(heard == Values{75});
+    Expect(ColorAlong(rig, slider, 0.63) ==
+           ThemeColor(rig, ColourRole::kSliderFill));
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: canvas-slider R2, R3, R16
+void TestABusyAppHearsAPressTheNewestDragAndTheRelease() {
+  Rig rig;
+  Slider &slider = SliderIn(rig, 50);
+  Values heard;
+  HearValues(slider, heard);
+
+  rig.Loop().Then([&] {
+    rig.Worker().Output().SetAppRoom(0);
+    SendAlong(rig, worker_if::PointerKind::kPress, slider, 0.2);
+    SendAlong(rig, worker_if::PointerKind::kMotion, slider, 0.4);
+    SendAlong(rig, worker_if::PointerKind::kMotion, slider, 0.6);
+    SendAlong(rig, worker_if::PointerKind::kRelease, slider, 0.9);
+    Expect(UnfilledAhead(rig, slider));
+  });
+  rig.Loop().Then([&] {
+    Expect(heard.empty());
+    rig.Worker().Output().SetAppRoom(-1);
+    rig.Worker().Core().OnAppWritable();
+  });
+  rig.Loop().Then([&] {
+    Expect(heard == Values{20, 60, 90});
+    Expect(slider.Value() > 89 && slider.Value() < 91);
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: canvas-slider R13, R16
+void TestASliderDisabledMidDragKeepsItsValue() {
+  Rig rig;
+  Slider &slider = SliderIn(rig, 50);
+  Values heard;
+  slider.OnChanged([&heard, &slider](double value) {
+    heard.push_back(std::round(value));
+    Expect(slider.SetEnabled(false).has_value());
+  });
+
+  rig.Loop().Then(
+      [&] { SendAlong(rig, worker_if::PointerKind::kPress, slider, 0.3); });
+  rig.Loop().Then([&] {
+    Expect(heard == Values{30});
+    SendAlong(rig, worker_if::PointerKind::kMotion, slider, 0.8);
+    SendAlong(rig, worker_if::PointerKind::kRelease, slider, 0.8);
+  });
+  rig.Loop().Then([&] {
+    Expect(heard == Values{30});
+    Expect(ColorAlong(rig, slider, 0.63) ==
+           ThemeColor(rig, ColourRole::kSliderTrackDisabled));
+  });
+
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 
 int main() {
+  TestAPressAndDragOfASliderReachTheAppAndTheValueDrawnWaitsForIt();
+  TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt();
+  TestABusyAppHearsAPressTheNewestDragAndTheRelease();
+  TestASliderDisabledMidDragKeepsItsValue();
   TestTheFillEndsAtTheKnobsCenter();
   TestAVerticalSlidersFillEndsAtTheKnobsCenter();
   TestASliderShorterThanItsKnobCentersIt();

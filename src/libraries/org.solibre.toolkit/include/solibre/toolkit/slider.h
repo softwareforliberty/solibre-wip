@@ -18,6 +18,7 @@
 namespace solibre::toolkit {
 
 namespace detail {
+struct PointerInput;
 class SliderModel;
 class SliderPart;
 }  // namespace detail
@@ -76,6 +77,13 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   // Takes `model` as the slider's, once its value is sent.
   [[nodiscard]] std::expected<void, Error> Keep(
       const detail::SliderModel &model);
+  // What the worker says of a press on the slider, `down` for a vertical one.
+  void Point(const detail::PointerInput &input, bool down);
+  // A key pressed while the slider has the focus: whether it takes it.
+  [[nodiscard]] bool Press(const Key &key);
+  // Sends a value the user changed, then tells the app, which may destroy the
+  // slider.
+  void Changed();
 
   std::unique_ptr<detail::SliderModel> model_;
   std::function<void(double)> on_changed_;
