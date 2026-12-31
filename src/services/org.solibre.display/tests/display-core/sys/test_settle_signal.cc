@@ -39,6 +39,8 @@ void TestARaisedRequestMakesTheDescriptorReadable() {
   Expect(!ReadableWithin(signal.Fd(), 0));
   Expect(::raise(SIGUSR1) == 0);
   Expect(ReadableWithin(signal.Fd(), 1000));
+  // Leaves no request pending for the next case.
+  signal.Drain();
 }
 
 void TestDrainLeavesTheDescriptorUnreadable() {

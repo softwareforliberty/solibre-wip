@@ -27,7 +27,6 @@
 # `timed-out <n> <s>` (n the last sample's share) or, on the first sample it
 # cannot take, `unknown`; s is the whole seconds the wait took. The one
 # result line is alone on stdout; the log lines go to stderr.
-# PROC_STAT names the file to read (default /proc/stat), for the tests.
 #
 # Exit status: 0 for every result above, 2 for a usage error.
 #
@@ -48,7 +47,7 @@ readonly QUIET_SAMPLES_IN_A_ROW=2
 cpu_times() {
   local user nice system idle iowait irq softirq steal field
   read -r _ user nice system idle iowait irq softirq steal _ \
-    < <(grep -m1 '^cpu ' -- "${PROC_STAT:-/proc/stat}" 2>/dev/null) || return 0
+    < <(grep -m1 '^cpu ' -- /proc/stat 2>/dev/null) || return 0
   for field in "${user}" "${nice}" "${system}" "${idle}" "${iowait}" \
     "${irq}" "${softirq}" "${steal}"; do
     [[ "${field}" =~ ^[0-9]+$ ]] || return 0
@@ -91,7 +90,8 @@ sample() {
 #   The result line (see the header).
 #######################################
 wait_until_quiet() {
-  local limit="$1" busy quiet_in_a_row=0 started="${SECONDS}" elapsed
+  # Base 10, so a value with a leading zero, such as 08, is no bad octal.
+  local limit="$((10#$1))" busy quiet_in_a_row=0 started="${SECONDS}" elapsed
   while true; do
     busy="$(sample)"
     if [[ "${busy}" == unknown ]]; then

@@ -7,7 +7,7 @@ moby sources I read are their current master, not the installed tags.
 ## Answer
 
 Yes. Inside a container, /proc/stat is the kernel's own system-wide file.
-Its `cpu` line adds up every CPU of the engine's VM, busy time from other
+Its `cpu` line adds up every CPU of the engine, busy time from other
 containers' processes included, as /proc/loadavg does. That holds even when
 the container is pinned with `--cpuset-cpus`, as a limited instance is: the
 file still lists all of the engine's CPUs (`cpu0` to `cpu9`), while `nproc`
@@ -28,7 +28,7 @@ setup.
   and the file has 10 `cpuN` lines. [3]
 - The instance's own options add `--cpuset-cpus` and `--cpu-shares` when
   `build/instance-cpus` exists, and no LXCFS or /proc bind mount. [4]
-- The experiment ran while the engine was already busy (host load average
+- The experiment ran while the engine was already busy (the engine's load average
   about 9). An idle observer container pinned to CPU 1 ran only `sleep 2`
   between two reads. It measured the aggregate `cpu` line at 71% busy, with
   CPUs 3, 4, 6, 7 and 8 at 100%. All of that busy time belonged to other

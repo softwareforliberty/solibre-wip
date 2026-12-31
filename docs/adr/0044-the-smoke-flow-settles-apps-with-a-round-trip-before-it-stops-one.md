@@ -1,8 +1,11 @@
 # 44. The smoke flow settles apps with a round trip before it stops one
 
 The smoke flow sends an app SIGSTOP to check what a stopped app's windows
-do, and on 2026-12-30 `step_demo_frozen` failed because the stop could
-land before the demo had handled its page switch. A drawn frame doesn't
+do. It needs every message an app was sent handled before it stops the
+app (steadier-speed-checks R13, R14). The failure of `step_demo_frozen`
+on 2026-12-30 first suggested a stop landing before the demo had handled
+its page switch, but its cause was the worker's caret (R22); the settle
+stays before each stop at the user's choice of 2026-12-31. A drawn frame doesn't
 show the app is idle, and QMP's return doesn't show the guest has read
 the input (steadier-speed-checks research/qmp-input-ordering.md). So the
 flow waits on two things the display reports in its window record. First

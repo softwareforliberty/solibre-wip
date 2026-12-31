@@ -33,6 +33,14 @@ using solibre::display::WorkerId;
 using solibre::display::testing::Rig;
 using solibre::display::testing::TheWindow;
 
+// Whether the one line printed is the protocol error of a `settled` with no
+// settle outstanding.
+bool PrintedTheSettledError(const Rig &rig) {
+  return rig.output.printed.size() == 1 &&
+         rig.output.printed.front().contains(
+             "settled with no settle outstanding");
+}
+
 void TestAPressAndReleaseOnAWindowRaiseItsInputCountByTwo() {
   Rig rig;
   static_cast<void>(rig.ConnectWithWindow());
@@ -151,7 +159,7 @@ void TestASettleTheConnectionRefusesIsNotCountedAsSent() {
   rig.output.accepting = true;
   // The settle was dropped, so a `settled` answers none.
   rig.model.OnWorker(id, worker::Settled{}, 20);
-  CHECK(!rig.output.printed.empty());
+  CHECK(PrintedTheSettledError(rig));
 }
 
 const solibre::display::Window *WindowOf(const Rig &rig, std::uint32_t id) {
@@ -195,7 +203,7 @@ void TestASettledWithNoSettleOutstandingIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   rig.model.OnWorker(id, worker::Settled{}, 20);
-  CHECK(!rig.output.printed.empty());
+  CHECK(PrintedTheSettledError(rig));
   CHECK(WindowOf(rig, 1)->settled_count == 0);
 }
 

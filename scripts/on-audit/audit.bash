@@ -298,7 +298,10 @@ quiet_wait() {
       printf '%s: engine still %s%% busy after %s s; measuring anyway\n' \
         "${program}" "${busy}" "${elapsed}" >>"${RESULTS}"
       ;;
-    *) printf '%s: engine busy unknown; measuring\n' "${program}" >>"${RESULTS}" ;;
+    *)
+      printf '%s: engine busy unknown; measuring\n' \
+        "${program}" >>"${RESULTS}"
+      ;;
   esac
 }
 

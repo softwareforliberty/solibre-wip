@@ -21,7 +21,8 @@ row. The "time" column adds the instance step's start, about 1 s.
 The audit's `text_area_speed`, run from a script that sources the audit, with
 `kRopeBuildTargetMs` lowered by hand to 0.001 (not committed) so
 `text-area-speed` fails both its runs. The lines it appended to the results,
-in order:
+in order, abridged to the wait, retry and some figure lines (the runs lines
+before each repeated figure are left out):
 
 ```text
 text-area-speed: engine 0% busy after 4 s; measuring

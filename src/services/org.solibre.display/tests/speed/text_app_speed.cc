@@ -263,7 +263,7 @@ bool Report(const std::string &what, const char *name, double value,
 // The figures of a group: arrival to frame and the toolkit's share, each its
 // p95 beside the first key's and the maximum.
 bool ReportGroup(const std::string &what, const Figures &figures,
-                 double frame_limit) {
+                 double frame_target) {
   const auto extremes = [&what](const char *name,
                                 const std::vector<double> &samples) {
     std::println("text-app-speed: {} {} first {:.2f} ms, max {:.2f} ms", what,
@@ -272,7 +272,7 @@ bool ReportGroup(const std::string &what, const Figures &figures,
   extremes("arrival to frame", figures.frame_ms);
   extremes("toolkit's handling", figures.toolkit_ms);
   bool over =
-      Report(what, "arrival to frame p95", P95(figures.frame_ms), frame_limit);
+      Report(what, "arrival to frame p95", P95(figures.frame_ms), frame_target);
   over |= Report(what, "toolkit's handling p95", P95(figures.toolkit_ms),
                  kToolkitTargetMs);
   return over;
