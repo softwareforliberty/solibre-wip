@@ -36,7 +36,7 @@ const std::vector<std::string> &Pins::List() const { return store_->Pinned(); }
 
 bool Pins::CanAdd(const std::string &path) const {
   return List().size() < kMostPins && fileoperations::Printable(path) == path &&
-         fileoperations::Below(path, places_.home) &&
+         fileoperations::IsPlain(path) && path != places_.home &&
          !fileoperations::ShowsTrash(places_, path) && !CanRemove(path) &&
          !IsPlace(path);
 }

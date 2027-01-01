@@ -1,4 +1,4 @@
-// Covers: files-app R19, R20, pinned-folders R36
+// Covers: files-app R19, R20, pinned-folders R36; files-whole-filesystem R8
 //
 // The pinned folders' rules: which folders may be pinned, the cap of 16 and of
 // 1,024 bytes a path, unpinning, and how the pins follow a folder that Files
@@ -49,10 +49,21 @@ void TestAFolderBelowTheHomeFolderMayBePinned() {
   Expect(pins.CanAdd("/users/user/documents/projects"));
 }
 
+// Covers: files-whole-filesystem R8
+void TestAFolderAnywhereMayBePinned() {
+  PinStore store;
+  const Pins pins(store, kPlaces);
+
+  Expect(pins.CanAdd("/system"));
+  Expect(pins.CanAdd("/data/x"));
+  Expect(pins.CanAdd("/users/other/a"));
+}
+
 void TestTheHomeFolderAPlaceAndTheTrashMayNotBePinned() {
   PinStore store;
   const Pins pins(store, kPlaces);
 
+  Expect(!pins.CanAdd("/"));
   Expect(!pins.CanAdd("/users/user"));
   Expect(!pins.CanAdd("/users/user/desktop"));
   Expect(!pins.CanAdd("/users/user/videos"));
@@ -62,14 +73,21 @@ void TestTheHomeFolderAPlaceAndTheTrashMayNotBePinned() {
   Expect(!pins.CanAdd("/users/user/library/trash/records"));
 }
 
-void TestAPinnedFolderOrOneOutsideTheHomeFolderMayNotBePinned() {
+void TestAPinnedFolderMayNotBePinnedAgain() {
   PinStore store;
   store.paths = {"/users/user/a"};
   const Pins pins(store, kPlaces);
 
   Expect(!pins.CanAdd("/users/user/a"));
-  Expect(!pins.CanAdd("/etc"));
-  Expect(!pins.CanAdd("/users/other/a"));
+  Expect(pins.CanAdd("/etc"));
+}
+
+void TestARelativePathMayNotBePinned() {
+  PinStore store;
+  const Pins pins(store, kPlaces);
+
+  Expect(!pins.CanAdd("relative"));
+  Expect(!pins.CanAdd("/a/../b"));
 }
 
 void TestAPathThatIsNotUtf8MayNotBePinned() {
@@ -228,8 +246,10 @@ void TestOnChangedForwardsTheListenerToTheStore() {
 int main() {
   TestThePinsStartAsTheStoreHoldsThem();
   TestAFolderBelowTheHomeFolderMayBePinned();
+  TestAFolderAnywhereMayBePinned();
   TestTheHomeFolderAPlaceAndTheTrashMayNotBePinned();
-  TestAPinnedFolderOrOneOutsideTheHomeFolderMayNotBePinned();
+  TestAPinnedFolderMayNotBePinnedAgain();
+  TestARelativePathMayNotBePinned();
   TestAPathThatIsNotUtf8MayNotBePinned();
   TestOnly16FoldersMayBePinned();
   TestAddSendsPinAndTheFolderIsTheLast();

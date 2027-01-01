@@ -1,6 +1,6 @@
-// The pinned folders' rules (files-app R19, R20): which folders may be pinned,
-// the caps, and how the pins follow a folder Files renames or moves to the
-// Trash. Pure.
+// The pinned folders' rules (files-app R19, R20; files-whole-filesystem R8):
+// which folders may be pinned, the caps, and how the pins follow a folder Files
+// renames or moves to the Trash. Pure.
 #ifndef SOLIBRE_FILES_CORE_PINS_H_
 #define SOLIBRE_FILES_CORE_PINS_H_
 
@@ -41,10 +41,11 @@ class Pins {
   /// The pinned folders, in order.
   [[nodiscard]] const std::vector<std::string> &List() const;
 
-  /// Whether Add to Sidebar is enabled for `path`: not valid UTF-8 or not
-  /// below the home folder, a place, the Trash or in it, already pinned, or
-  /// with 16 pinned, are not. A path over 1,024 bytes is enabled, and `Add`
-  /// refuses it.
+  /// Whether Add to Sidebar is enabled for `path`: not valid UTF-8, not plain
+  /// (absolute, without `.`, `..` or empty segments), `/`, the home folder, a
+  /// place, the Trash or in it, already pinned, or with 16 pinned, are not;
+  /// a folder anywhere else is (files-whole-filesystem R8). A path over 1,024
+  /// bytes is enabled, and `Add` refuses it.
   [[nodiscard]] bool CanAdd(const std::string &path) const;
 
   /// Sends `pin` of `path`, when `CanAdd`; the store's refusal of a path over
