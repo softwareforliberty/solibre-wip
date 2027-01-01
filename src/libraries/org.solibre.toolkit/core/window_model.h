@@ -239,6 +239,12 @@ class WindowModel {
  private:
   friend class NodeState;
 
+  // A group's focus move: the option moved to, and whether that scrolls.
+  struct FocusMove {
+    std::uint32_t option = 0;
+    bool reveal = false;
+  };
+
   /// What `CheckWindow` checks of a window of a desktop kind.
   [[nodiscard]] static std::expected<void, Error> CheckDesktopWindow(
       const WindowSpec &spec, std::size_t of_kind);
@@ -358,10 +364,6 @@ class WindowModel {
   std::optional<std::optional<std::uint32_t>> focus_;
   // Each group's last focus move, by the group's id
   // (controls-state-in-app-part-1 R12).
-  struct FocusMove {
-    std::uint32_t option = 0;
-    bool reveal = false;
-  };
   std::map<std::uint32_t, FocusMove> focus_moves_;
   std::map<std::uint32_t, std::uint32_t> scrolls_;
   // Each scroll view's last scroll to a node, by the view's id.

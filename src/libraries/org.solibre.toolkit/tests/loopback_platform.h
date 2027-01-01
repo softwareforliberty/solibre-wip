@@ -80,6 +80,9 @@ struct StageOptions {
 /// shipped fonts at the scale, and the worker after its handshake.
 class Stage {
  public:
+  /// What runs after each frame `KeepFrames` keeps, given the buffer's pixels.
+  using FrameHook = std::function<void(const display::testing::Image &frame)>;
+
   explicit Stage(double scale)
       : Stage(StageOptions{.scale = scale,
                            .desktop = false,
@@ -169,9 +172,6 @@ class Stage {
     }
     return did;
   }
-
-  /// What runs after each frame `KeepFrames` keeps, given the buffer's pixels.
-  using FrameHook = std::function<void(const display::testing::Image &frame)>;
 
   /// Keeps what the worker draws into each buffer, from here on, so that
   /// `Frame` can give a window as the worker showed it, and gives each frame

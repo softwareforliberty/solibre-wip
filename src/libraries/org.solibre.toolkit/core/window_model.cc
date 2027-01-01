@@ -1204,11 +1204,11 @@ void WindowModel::RequestClearFocus() {
 void WindowModel::MoveFocusWithin(const NodeState &group,
                                   const NodeState &option, bool reveal) {
   // Never refused, so no room is checked: the change it follows is made.
-  if (!focus_moves_.contains(group.id_)) {
+  const auto [at, added] = focus_moves_.insert_or_assign(
+      group.id_, FocusMove{.option = option.id_, .reveal = reveal});
+  if (added) {
     pending_->Add(1);
   }
-  focus_moves_.insert_or_assign(
-      group.id_, FocusMove{.option = option.id_, .reveal = reveal});
 }
 
 // Each group's move, which the worker makes only if the focus is still in the
