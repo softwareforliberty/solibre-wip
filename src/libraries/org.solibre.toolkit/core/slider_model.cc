@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <utility>
+#include <variant>
 
 #include <solibre/toolkit/error.h>
 
@@ -70,11 +72,62 @@ std::expected<void, Error> SliderModel::SetStep(std::optional<double> step) {
   return {};
 }
 
+std::expected<void, Error> SliderModel::SetMarks(std::optional<MarkForm> form) {
+  if (form) {
+    const auto checked = CheckForm(*form, minimum_, maximum_);
+    if (!checked) {
+      return std::unexpected(checked.error());
+    }
+    // An empty list removes the marks (R32).
+    const auto *list = std::get_if<MarkList>(&*checked);
+    if (list != nullptr && list->values.empty()) {
+      form.reset();
+    } else {
+      form = *checked;
+    }
+  }
+  const bool was_locked = LockedMarks().has_value();
+  form_ = std::move(form);
+  SettleIfLocked(was_locked);
+  return {};
+}
+
+void SliderModel::SetLocked(bool locked) {
+  const bool was_locked = LockedMarks().has_value();
+  lock_ = locked;
+  SettleIfLocked(was_locked);
+}
+
+std::optional<MarkValues> SliderModel::Marks() const {
+  if (!form_) {
+    return std::nullopt;
+  }
+  return MarkValues(*form_, minimum_, maximum_);
+}
+
+std::optional<MarkValues> SliderModel::LockedMarks() const {
+  auto marks = Marks();
+  if (!lock_ || !marks || marks->Empty()) {
+    return std::nullopt;
+  }
+  return marks;
+}
+
+void SliderModel::SettleIfLocked(bool was_locked) {
+  if (was_locked || LockedMarks()) {
+    value_ = Nearest(value_);
+    anchor_.reset();
+  }
+}
+
 std::optional<bool> SliderModel::Key(std::uint32_t keysym) {
   // Half the range, as a whole one may be wider than the largest double.
   const double half = (maximum_ / 2) - (minimum_ / 2);
   const double small = step_.value_or(half / (kSmallSteps / 2));
   const double large = std::max(half / (kLargeSteps / 2), step_.value_or(0));
+  if (const auto marks = LockedMarks()) {
+    return LockedKey(keysym, *marks, half / (kLargeSteps / 2));
+  }
   switch (keysym) {
     case keysym::kLeft:
     case keysym::kDown:
@@ -90,6 +143,35 @@ std::optional<bool> SliderModel::Key(std::uint32_t keysym) {
     case keysym::kRight:
     case keysym::kUp:
       return MoveValueTo(value_ + small);
+    default:
+      return std::nullopt;
+  }
+}
+
+std::optional<bool> SliderModel::LockedKey(std::uint32_t keysym,
+                                           const MarkValues &marks,
+                                           double tenth) {
+  // The mark value nearest to `away` from here, or `next` when that is here
+  // (R34).
+  const auto page = [this, &marks](double away, double next) {
+    const double nearest = marks.Nearest(value_ + away);
+    return nearest == value_ ? next : nearest;
+  };
+  switch (keysym) {
+    case keysym::kLeft:
+    case keysym::kDown:
+      return Take(marks.Below(value_));
+    case keysym::kPageDown:
+      return Take(page(-tenth, marks.Below(value_)));
+    case keysym::kPageUp:
+      return Take(page(tenth, marks.Above(value_)));
+    case keysym::kHome:
+      return Take(marks.Lowest());
+    case keysym::kEnd:
+      return Take(marks.Highest());
+    case keysym::kRight:
+    case keysym::kUp:
+      return Take(marks.Above(value_));
     default:
       return std::nullopt;
   }
@@ -153,6 +235,9 @@ double SliderModel::Share() const {
 }
 
 double SliderModel::Nearest(double number) const {
+  if (const auto marks = LockedMarks()) {
+    return marks->Nearest(number);
+  }
   if (!step_) {
     return number;
   }

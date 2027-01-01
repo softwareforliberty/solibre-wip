@@ -1,16 +1,20 @@
 // Covers: canvas-slider R12, R13, R14, R15, R16, R18
+// Covers: slider-follow-ups R1, R2, R5, R30, R31, R32, R33, R34
 //
-// The rules of a slider's value: its range and step, and what the app's calls
-// and the user's input make of the value.
+// The rules of a slider's value: its range and step, its tick marks and the
+// lock to them, and what the app's calls and the user's input make of the
+// value.
 #include "core/slider_model.h"
 
 #include <cmath>
+#include <cstdint>
 #include <expected>
 #include <limits>
 #include <optional>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "core/mark_values.h"
 #include "scene/keysyms.h"
 #include "solibre/toolkit/error.h"
 
@@ -20,6 +24,9 @@ namespace {
 namespace keysym = solibre::display::keysym;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
+using solibre::toolkit::detail::MarkForm;
+using solibre::toolkit::detail::MarkInterval;
+using solibre::toolkit::detail::MarkList;
 using solibre::toolkit::detail::SliderAxis;
 using solibre::toolkit::detail::SliderModel;
 
@@ -391,6 +398,195 @@ void TestAKeyAtAnEndIsTheSlidersThoughNothingChanges() {
   Expect(bottom.Value() == 0);
 }
 
+// Marks every `interval`.
+MarkForm Every(double interval) { return MarkInterval{interval}; }
+
+// A slider at `value` of 0 to 100 with marks of `form`, locked to them.
+SliderModel Locked(const MarkForm &form, double value) {
+  SliderModel slider = Percent(value);
+  Expect(slider.SetMarks(form).has_value());
+  slider.SetLocked(true);
+  return slider;
+}
+
+// Covers: slider-follow-ups R1, R32
+void TestTheMarksAreOffUntilSetAndOffAgainOnceRemoved() {
+  SliderModel slider = Percent(40);
+  Expect(!slider.Marks());
+  Expect(slider.SetMarks(Every(25)).has_value());
+  Expect(slider.Marks() && slider.Marks()->Above(0) == 25);
+  Expect(slider.SetMarks(std::nullopt).has_value());
+  Expect(!slider.Marks());
+  Expect(slider.SetMarks(Every(25)).has_value());
+  Expect(slider.SetMarks(MarkList{}).has_value());
+  Expect(!slider.Marks());
+}
+
+// Covers: slider-follow-ups R2
+void TestARefusedFormChangesNothing() {
+  SliderModel slider = Locked(Every(25), 50);
+  Expect(Refused(slider.SetMarks(Every(0))));
+  Expect(Refused(slider.SetMarks(MarkList{{101}})));
+  Expect(slider.Marks() && slider.Marks()->Above(0) == 25);
+  Expect(slider.Value() == 50);
+}
+
+// Covers: slider-follow-ups R5
+void TestMarksAloneChangeNothingTheStepAllows() {
+  SliderModel slider = Stepped(5, 40);
+  Expect(slider.SetMarks(Every(25)).has_value());
+  Expect(slider.Value() == 40);
+  Expect(slider.SetValue(32).has_value());
+  Expect(slider.Value() == 30);
+  Expect(slider.Key(keysym::kRight) == true);
+  Expect(slider.Value() == 35);
+}
+
+// Covers: slider-follow-ups R31, R33
+void TestLockingMovesTheValueToAMarkAndUnlockingLeavesIt() {
+  SliderModel slider = Stepped(5, 40);
+  Expect(slider.SetMarks(Every(25)).has_value());
+  slider.SetLocked(true);
+  Expect(slider.Value() == 50);
+  Expect(slider.SetValue(30).has_value());
+  Expect(slider.Value() == 25);
+  Expect(Refused(slider.SetValue(101)));
+  slider.SetLocked(false);
+  Expect(slider.Value() == 25);
+}
+
+// Covers: slider-follow-ups R33
+void TestEachNewSetOfAllowedValuesMovesTheValueToTheNearest() {
+  SliderModel formed = Locked(Every(25), 50);
+  Expect(formed.SetMarks(Every(30)).has_value());
+  Expect(formed.Value() == 60);
+  Expect(formed.SetRange(0, 50).has_value());
+  Expect(formed.Value() == 50);
+  Expect(formed.SetRange(0, 200).has_value());
+  Expect(formed.Value() == 60);
+  // Removing the marks brings the step back.
+  SliderModel removed = Stepped(8, 40);
+  removed.SetLocked(true);
+  Expect(removed.SetMarks(Every(25)).has_value());
+  Expect(removed.Value() == 50);
+  Expect(removed.SetMarks(std::nullopt).has_value());
+  Expect(removed.Value() == 48);
+}
+
+// Covers: slider-follow-ups R31
+void TestTheStepIsKeptButDecidesNothingWhileLocked() {
+  SliderModel slider = Locked(Every(25), 50);
+  Expect(slider.SetStep(40).has_value());
+  Expect(slider.Value() == 50);
+  Expect(Refused(slider.SetStep(101)));
+  Expect(Refused(slider.SetRange(0, 30)));
+  slider.SetLocked(false);
+  Expect(slider.Value() == 40);
+}
+
+// Covers: slider-follow-ups R31
+void TestALockWithNoMarkValuesDoesNothing() {
+  SliderModel early = Stepped(5, 40);
+  early.SetLocked(true);
+  Expect(early.SetValue(32).has_value());
+  Expect(early.Value() == 30);
+  Expect(early.Key(keysym::kRight) == true);
+  Expect(early.Value() == 35);
+  Expect(early.SetMarks(Every(25)).has_value());
+  Expect(early.Value() == 25);
+  // A list that the range leaves out has no mark values either (R30).
+  SliderModel out = Locked(MarkList{{10, 90}}, 40);
+  Expect(out.SetRange(20, 80).has_value());
+  Expect(out.Value() == 20);
+  Expect(out.SetValue(33).has_value());
+  Expect(out.Value() == 33);
+  Expect(out.SetRange(0, 100).has_value());
+  Expect(out.Value() == 10);
+}
+
+// The value that `keysym` gives a slider at `value` locked to marks of
+// `form`, and that it takes the key, saying whether that changed it.
+double AfterKey(const MarkForm &form, double value, std::uint32_t keysym) {
+  SliderModel slider = Locked(form, value);
+  const std::optional<bool> changed = slider.Key(keysym);
+  Expect(changed == (slider.Value() != value));
+  return slider.Value();
+}
+
+// Covers: slider-follow-ups R34
+void TestKeysOnALockedSliderGoFromMarkToMarkOfAList() {
+  const MarkForm list = MarkList{{0, 10, 50, 100}};
+  Expect(AfterKey(list, 10, keysym::kRight) == 50);
+  Expect(AfterKey(list, 10, keysym::kUp) == 50);
+  Expect(AfterKey(list, 10, keysym::kPageUp) == 50);
+  Expect(AfterKey(list, 10, keysym::kLeft) == 0);
+  Expect(AfterKey(list, 10, keysym::kDown) == 0);
+  Expect(AfterKey(list, 10, keysym::kPageDown) == 0);
+  Expect(AfterKey(list, 100, keysym::kPageDown) == 50);
+  // Home and End go to the lowest and highest, not the minimum and maximum.
+  const MarkForm inner = MarkList{{20, 60}};
+  Expect(AfterKey(inner, 60, keysym::kHome) == 20);
+  Expect(AfterKey(inner, 20, keysym::kEnd) == 60);
+  // At an end, a key past it is the slider's and changes nothing.
+  Expect(AfterKey(inner, 20, keysym::kLeft) == 20);
+  Expect(AfterKey(inner, 20, keysym::kPageDown) == 20);
+  Expect(AfterKey(inner, 60, keysym::kRight) == 60);
+  Expect(AfterKey(inner, 60, keysym::kPageUp) == 60);
+  Expect(!Locked(inner, 20).Key('a'));
+}
+
+// Covers: slider-follow-ups R34
+void TestKeysOnALockedSliderGoFromMarkToMarkOfAnInterval() {
+  Expect(AfterKey(Every(30), 60, keysym::kRight) == 90);
+  Expect(AfterKey(Every(30), 90, keysym::kRight) == 100);
+  Expect(AfterKey(Every(30), 100, keysym::kLeft) == 90);
+  // A tenth of the range from 60 is nearest to 60 itself, so the next one.
+  Expect(AfterKey(Every(30), 60, keysym::kPageUp) == 90);
+  Expect(AfterKey(Every(30), 60, keysym::kPageDown) == 30);
+  // With marks closer than that, the one nearest to a tenth away.
+  Expect(AfterKey(Every(4), 40, keysym::kPageUp) == 52);
+  Expect(AfterKey(Every(4), 40, keysym::kPageDown) == 32);
+  Expect(AfterKey(Every(30), 60, keysym::kHome) == 0);
+  Expect(AfterKey(Every(30), 60, keysym::kEnd) == 100);
+  Expect(AfterKey(Every(30), 0, keysym::kPageDown) == 0);
+  Expect(AfterKey(Every(30), 100, keysym::kPageUp) == 100);
+}
+
+// Covers: slider-follow-ups R34
+void TestAPressAndADragOnALockedSliderJumpFromMarkToMark() {
+  SliderModel slider = Locked(MarkList{{10, 50, 90}}, 10);
+  Expect(slider.Press(68, kLength, 0));
+  Expect(slider.Value() == 50);
+  Expect(!slider.Drag(70, kLength));
+  Expect(slider.Drag(90, kLength));
+  Expect(slider.Value() == 90);
+  // Past an end the knob stays at the lowest or highest.
+  Expect(!slider.Drag(200, kLength));
+  Expect(slider.Drag(-100, kLength));
+  Expect(slider.Value() == 10);
+}
+
+// Covers: slider-follow-ups R4, R33
+void TestMarksSetInMidDragChangeAFreeKnobsDragNothing() {
+  SliderModel free = Pressed();
+  Expect(free.SetMarks(Every(25)).has_value());
+  Expect(free.Drag(68, kLength));
+  Expect(free.Value() == 60);
+  Expect(free.Release(48, kLength));
+  Expect(free.Value() == 40);
+  // A locked knob's drag goes on from the new marks, with its grab.
+  SliderModel locked = Pressed();
+  locked.SetLocked(true);
+  Expect(locked.SetMarks(Every(25)).has_value());
+  Expect(!locked.Release(48, kLength));
+  Expect(locked.Value() == 50);
+  SliderModel unlocked = Locked(Every(25), 50);
+  Expect(!unlocked.Press(58, kLength, 0));
+  unlocked.SetLocked(false);
+  Expect(unlocked.Drag(70, kLength));
+  Expect(unlocked.Value() == 62);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,bugprone-unchecked-optional-access)
 
@@ -434,5 +630,16 @@ int main() {
   TestHomeAndEndSetTheEnds();
   TestAnyOtherKeyIsNotTheSliders();
   TestAKeyAtAnEndIsTheSlidersThoughNothingChanges();
+  TestTheMarksAreOffUntilSetAndOffAgainOnceRemoved();
+  TestARefusedFormChangesNothing();
+  TestMarksAloneChangeNothingTheStepAllows();
+  TestLockingMovesTheValueToAMarkAndUnlockingLeavesIt();
+  TestEachNewSetOfAllowedValuesMovesTheValueToTheNearest();
+  TestTheStepIsKeptButDecidesNothingWhileLocked();
+  TestALockWithNoMarkValuesDoesNothing();
+  TestKeysOnALockedSliderGoFromMarkToMarkOfAList();
+  TestKeysOnALockedSliderGoFromMarkToMarkOfAnInterval();
+  TestAPressAndADragOnALockedSliderJumpFromMarkToMark();
+  TestMarksSetInMidDragChangeAFreeKnobsDragNothing();
   return check_status();
 }

@@ -10,6 +10,8 @@
 
 #include <solibre/toolkit/error.h>
 
+#include "mark_values.h"
+
 namespace solibre::toolkit::detail {
 
 /// Which way a slider runs. The public `Orientation` is a widget header's,
@@ -43,6 +45,20 @@ class SliderModel {
   /// Sets the value, to the nearest allowed one. Gives `kOutOfRange`, and
   /// changes nothing, for a value outside the range or not finite.
   [[nodiscard]] std::expected<void, Error> SetValue(double value);
+
+  /// Sets the form of the tick marks, or removes them with none or an empty
+  /// list (R1). Gives `kOutOfRange`, and changes nothing, for what the form
+  /// doesn't take (R2). The value moves to the nearest allowed one while the
+  /// slider is locked before or after the call (R33).
+  [[nodiscard]] std::expected<void, Error> SetMarks(
+      std::optional<MarkForm> form);
+
+  /// Locks the knob to the marks, or unlocks it; the value moves to the
+  /// nearest allowed one (R31, R33).
+  void SetLocked(bool locked);
+
+  /// The mark values, or none while the marks are off.
+  [[nodiscard]] std::optional<MarkValues> Marks() const;
 
   [[nodiscard]] double Value() const { return value_; }
 
@@ -81,6 +97,17 @@ class SliderModel {
 
   // The allowed value nearest to `number`.
   [[nodiscard]] double Nearest(double number) const;
+  // The mark values while they are the allowed ones: the slider is locked and
+  // there is one at least (R31).
+  [[nodiscard]] std::optional<MarkValues> LockedMarks() const;
+  // After a call to do with the marks, moves the value to an allowed one and
+  // forgets the place pressed, if the slider was or is locked (R33).
+  void SettleIfLocked(bool was_locked);
+  // What `Key` does while the marks' values are the allowed ones, a page
+  // being `tenth` of the range.
+  [[nodiscard]] std::optional<bool> LockedKey(std::uint32_t keysym,
+                                              const MarkValues &marks,
+                                              double tenth);
   // Takes the value of a knob whose center is at `center`, and says whether
   // it changed.
   [[nodiscard]] bool MoveKnobTo(double center, double length);
@@ -94,6 +121,9 @@ class SliderModel {
   double maximum_;
   double value_;
   std::optional<double> step_;
+  // The marks' form while they are on, and whether the app asked to lock.
+  std::optional<MarkForm> form_;
+  bool lock_ = false;
   SliderAxis axis_;
   // While a press holds, how far it is from the knob's center.
   std::optional<double> grab_;
