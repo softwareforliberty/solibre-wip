@@ -21,6 +21,7 @@ namespace detail {
 struct PointerInput;
 class SliderModel;
 class SliderPart;
+struct SliderState;
 }  // namespace detail
 
 /// A track with a knob that the user drags, or moves by keys, to pick a
@@ -85,7 +86,7 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   // slider.
   void Changed();
 
-  std::unique_ptr<detail::SliderModel> model_;
+  std::unique_ptr<detail::SliderState> state_;
   std::function<void(double)> on_changed_;
   // The track's line and, over it, the knob's, before the parts they hold, so
   // that each part goes before its line.

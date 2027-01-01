@@ -24,23 +24,16 @@
 #include "core/slider_model.h"
 #include "core/widget_node.h"
 #include "parts.h"
+#include "slider_ticks.h"
 
 namespace solibre::toolkit {
 
 namespace detail {
 
-// A box of a slider's, which the slider alone reaches.
-class SliderPart final : public Widget {
- public:
-  explicit SliderPart(Properties look)
-      : Widget(std::make_unique<WidgetNode>(Kind::kBox, std::move(look))) {}
-  SliderPart(const SliderPart &) = delete;
-  SliderPart &operator=(const SliderPart &) = delete;
-  SliderPart(SliderPart &&) = delete;
-  SliderPart &operator=(SliderPart &&) = delete;
-  ~SliderPart() override = default;
-
-  using Widget::Node;
+// What a slider keeps beside its boxes: one pointer of it is in the class, so
+// that the class's layout never changes (slider-follow-ups Q21).
+struct SliderState {
+  SliderModel model;
 };
 
 }  // namespace detail
@@ -48,7 +41,8 @@ class SliderPart final : public Widget {
 Slider::Slider(const detail::SliderModel &model, Orientation orientation)
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kBox,
                                                   detail::SliderLook())),
-      model_(std::make_unique<detail::SliderModel>(model)) {
+      state_(std::make_unique<detail::SliderState>(
+          detail::SliderState{.model = model})) {
   NameClass("Slider");
   const detail::Axis axis = orientation == Orientation::kVertical
                                 ? detail::Axis::kColumn
@@ -81,7 +75,7 @@ Slider::Slider(const detail::SliderModel &model, Orientation orientation)
   join(*knob_line_, vertical ? *space_above_ : *space_below_);
   join(*knob_line_, *knob_);
   join(*knob_line_, vertical ? *space_below_ : *space_above_);
-  [[maybe_unused]] const auto shown = Show(*model_);
+  [[maybe_unused]] const auto shown = Show(state_->model);
   Node().OnPointer([this, vertical](const detail::PointerInput &input) {
     Point(input, vertical);
   });
@@ -96,16 +90,16 @@ void Slider::Point(const detail::PointerInput &input, bool vertical) {
   bool changed = false;
   switch (input.kind) {
     case detail::BoxPointerKind::kPress:
-      changed = model_->Press(place, length, off_center);
+      changed = state_->model.Press(place, length, off_center);
       break;
     case detail::BoxPointerKind::kDrag:
-      changed = model_->Drag(place, length);
+      changed = state_->model.Drag(place, length);
       break;
     case detail::BoxPointerKind::kRelease:
-      changed = model_->Release(place, length);
+      changed = state_->model.Release(place, length);
       break;
     case detail::BoxPointerKind::kCancel:
-      model_->Cancel();
+      state_->model.Cancel();
       break;
   }
   if (changed) {
@@ -117,7 +111,7 @@ bool Slider::TakeKey(const Key &key) {
   if (!key.modifiers.IsNone()) {
     return false;
   }
-  const std::optional<bool> changed = model_->Key(key.keysym);
+  const std::optional<bool> changed = state_->model.Key(key.keysym);
   if (changed.value_or(false)) {
     Changed();
   }
@@ -126,10 +120,10 @@ bool Slider::TakeKey(const Key &key) {
 
 void Slider::Changed() {
   // A refusal leaves the old value drawn, which the next change replaces.
-  [[maybe_unused]] const auto shown = Show(*model_);
+  [[maybe_unused]] const auto shown = Show(state_->model);
   const auto handler = on_changed_;
   if (handler) {
-    handler(model_->Value());
+    handler(state_->model.Value());
   }
 }
 
@@ -164,27 +158,27 @@ std::expected<void, Error> Slider::Keep(const detail::SliderModel &model) {
   if (const auto shown = Show(model); !shown) {
     return shown;
   }
-  *model_ = model;
+  state_->model = model;
   return {};
 }
 
 // Each setter changes a copy of the model, so that a refusal changes nothing.
 std::expected<void, Error> Slider::SetRange(double minimum, double maximum) {
-  detail::SliderModel next = *model_;
+  detail::SliderModel next = state_->model;
   return next.SetRange(minimum, maximum).and_then([&] { return Keep(next); });
 }
 
 std::expected<void, Error> Slider::SetStep(std::optional<double> step) {
-  detail::SliderModel next = *model_;
+  detail::SliderModel next = state_->model;
   return next.SetStep(step).and_then([&] { return Keep(next); });
 }
 
 std::expected<void, Error> Slider::SetValue(double value) {
-  detail::SliderModel next = *model_;
+  detail::SliderModel next = state_->model;
   return next.SetValue(value).and_then([&] { return Keep(next); });
 }
 
-double Slider::Value() const { return model_->Value(); }
+double Slider::Value() const { return state_->model.Value(); }
 
 void Slider::OnChanged(std::function<void(double value)> handler) {
   on_changed_ = std::move(handler);
