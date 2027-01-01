@@ -1,8 +1,9 @@
 // Covers: controls-state-in-app-part-1 R1, R2, R3, R5, R8, R9, R10, R11, R12,
-// R13
+// R13, R14, R15, R16, R17
 //
-// A switch, a checkbox and a radio group over the loopback: the worker tells
-// the app of a click or a key and draws each control as the app last sent it. A
+// A switch, a checkbox, a radio group and a split view's divider over the
+// loopback: the worker tells the app of a click, a key or a drag and draws
+// each control as the app last sent it. A
 // step of the test runs before the app hears anything, which is how the app's
 // turn is held back. jscpd:ignore-start (each loopback test includes the same
 // rigs and headers)
@@ -27,8 +28,10 @@
 #include "solibre/toolkit/checkbox.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/radio_group.h"
+#include "solibre/toolkit/split_view.h"
 #include "solibre/toolkit/switch.h"
 #include "solibre/toolkit/text_field.h"
+#include "solibre/toolkit/types.h"
 #include "solibre/toolkit/widget.h"
 // jscpd:ignore-end
 
@@ -45,10 +48,12 @@ using solibre::display::SizeD;
 using solibre::display::Variant;
 using solibre::display::testing::Rgb;
 using solibre::testing::Expect;
+using solibre::toolkit::AlignSelf;
 using solibre::toolkit::Checkbox;
 using solibre::toolkit::CheckState;
 using solibre::toolkit::Column;
 using solibre::toolkit::RadioGroup;
+using solibre::toolkit::SplitView;
 using solibre::toolkit::Switch;
 using solibre::toolkit::TextField;
 using solibre::toolkit::Widget;
@@ -114,6 +119,16 @@ struct Rig : JoinedRig {
     Expect(Worker().Core().OnCore(pointer).has_value());
   }
   // jscpd:ignore-end
+
+  // The worker's `kind` of the left button at (x, y).
+  void SendAt(worker_if::PointerKind kind, double x, double y) {
+    Send(kind, {.x = x, .y = y, .width = 0, .height = 0});
+  }
+
+  // Whether a divider's line shows at (x, y).
+  [[nodiscard]] bool LineShows(double x, double y) {
+    return ColorAt(x, y) == ThemeColor(ColourRole::kSeparator);
+  }
 
   // The app's connection takes messages again.
   void HearAgain() {
@@ -529,6 +544,13 @@ void TestClicksPastTheKeptInputsAreAsIfNeverMade() {
   rig.RunWithNothingRejected();
 }
 
+// Replaces the rig's worker with `second`, whose frames are kept.
+void ReplaceWorker(const Rig &rig, solibre::toolkit::testing::Stage &second) {
+  second.KeepFrames();
+  rig.Loop().Replace(second);
+  rig.Loop().WhenIdle([&second] { return second.Settle(); });
+}
+
 // Covers: controls-state-in-app-part-1 R5
 void TestAReplacedWorkerDrawsTheAppsState() {
   // Outlives the rig, whose loop it serves from the replacement on.
@@ -553,15 +575,150 @@ void TestAReplacedWorkerDrawsTheAppsState() {
     // A click the old worker can't send before it goes.
     rig.Worker().Output().SetAppRoom(0);
     rig.Click(rig.BoxOfNode(TrackOf(flipper)));
-    second.KeepFrames();
-    rig.Loop().Replace(second);
-    rig.Loop().WhenIdle([&second] { return second.Settle(); });
+    ReplaceWorker(rig, second);
   });
   rig.Loop().Then([&] {
     while (second.Settle()) {
     }
     Expect(second.Frame(kWindow).pixels == before);
     Expect(heard == std::vector<bool>{true} && flipper.IsOn());
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// A split view in the rig's column that takes the room left, its pane 200 of
+// 160 to 320 units, whose drags' widths go to `heard`.
+SplitView &HeardSplit(Rig &rig, std::vector<int> &heard) {
+  SplitView &split = rig.Add(std::make_unique<SplitView>());
+  Expect(split.SetGrow(1).has_value());
+  Expect(split.SetAlignSelf(AlignSelf::kStretch).has_value());
+  split.OnSidebarWidth([&heard](int width) { heard.push_back(width); });
+  return split;
+}
+
+// A press on the divider of a pane 200 wide, at `y`, 1 unit right of its
+// line.
+void PressTheDivider(Rig &rig, double y = 300) {
+  rig.SendAt(worker_if::PointerKind::kMotion, 201, y);
+  rig.SendAt(worker_if::PointerKind::kPress, 201, y);
+}
+
+// A press on that divider, and a drag of it 50 units to the right.
+void DragTheDivider(Rig &rig) {
+  PressTheDivider(rig);
+  rig.SendAt(worker_if::PointerKind::kMotion, 251, 300);
+}
+
+// Covers: controls-state-in-app-part-1 R1, R2, R3, R16
+void TestADividersDragReachesTheAppAndTheFrameWaitsForIt() {
+  Rig rig;
+  std::vector<int> heard;
+  const SplitView &split = HeardSplit(rig, heard);
+
+  rig.Loop().Then([&] {
+    DragTheDivider(rig);
+    Expect(rig.LineShows(200, 300) && !rig.LineShows(250, 300));
+    Expect(heard.empty() && split.SidebarWidth() == 200);
+  });
+  rig.Loop().Then([&] {
+    Expect(heard == std::vector<int>{250} && split.SidebarWidth() == 250);
+    Expect(rig.LineShows(250, 300) && !rig.LineShows(200, 300));
+    rig.SendAt(worker_if::PointerKind::kRelease, 251, 300);
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: controls-state-in-app-part-1 R3, R14, R16, R17
+void TestTheSameDragsEndAtTheSameWidthOnAPromptAndAStoppedApp() {
+  for (const bool stopped : {false, true}) {
+    Rig rig;
+    std::vector<int> heard;
+    const SplitView &split = HeardSplit(rig, heard);
+
+    rig.Loop().Then([&] {
+      if (stopped) {
+        rig.Worker().Output().SetAppRoom(0);
+      }
+      PressTheDivider(rig);
+    });
+    for (const double x : {251.0, 500.0, 211.0}) {
+      rig.Loop().Then(
+          [&rig, x] { rig.SendAt(worker_if::PointerKind::kMotion, x, 300); });
+    }
+    rig.Loop().Then(
+        [&] { rig.SendAt(worker_if::PointerKind::kRelease, 211, 300); });
+    rig.Loop().Then([&] {
+      if (stopped) {
+        Expect(heard.empty());
+        rig.HearAgain();
+      }
+    });
+    rig.Loop().Then([&] {
+      // A stopped app is kept the press, the newest drag and the release.
+      Expect(rig.Worker().Output().Count("app box-pointer ") ==
+             (stopped ? 3 : 5));
+      Expect(heard == (stopped ? std::vector<int>{210}
+                               : std::vector<int>{250, 320, 210}));
+      Expect(split.SidebarWidth() == 210 && rig.LineShows(210, 300));
+    });
+
+    rig.RunWithNothingRejected();
+  }
+}
+
+// Covers: controls-state-in-app-part-1 R17
+void TestADroppedPressOnADividerStartsNothing() {
+  Rig rig;
+  std::vector<bool> flips;
+  std::vector<int> heard;
+  const Switch &flipper = HeardSwitch(rig, flips);
+  const SplitView &split = HeardSplit(rig, heard);
+
+  rig.Loop().Then([&] {
+    rig.Worker().Output().SetAppRoom(0);
+    const RectF track = rig.BoxOfNode(TrackOf(flipper));
+    // As many as are kept, so that no press is kept after them.
+    for (int click = 0; click < 1024; ++click) {
+      rig.Click(track);
+    }
+    DragTheDivider(rig);
+    rig.SendAt(worker_if::PointerKind::kRelease, 251, 300);
+  });
+  rig.Loop().Then([&] { rig.HearAgain(); });
+  rig.Loop().Then([&] {
+    Expect(rig.Worker().Output().Count("app box-pointer ") == 0);
+    Expect(heard.empty() && split.SidebarWidth() == 200);
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: controls-state-in-app-part-1 R5, R15
+void TestAReplacedWorkerEndsADividersDrag() {
+  // Outlives the rig, whose loop it serves from the replacement on.
+  solibre::toolkit::testing::Stage second(Screen());
+  Rig rig;
+  std::vector<int> heard;
+  const SplitView &split = HeardSplit(rig, heard);
+
+  rig.Loop().Then([&] { DragTheDivider(rig); });
+  rig.Loop().Then([&] { ReplaceWorker(rig, second); });
+  rig.Loop().Then([&] {
+    for (const auto kind :
+         {worker_if::PointerKind::kMotion, worker_if::PointerKind::kRelease}) {
+      Expect(second.Core()
+                 .OnCore(At(kind, {.x = 301, .y = 300}, kWindow))
+                 .has_value());
+    }
+  });
+  rig.Loop().Then([&] {
+    while (second.Settle()) {
+    }
+    Expect(heard == std::vector<int>{250} && split.SidebarWidth() == 250);
+    Expect((second.Frame(kWindow).At(250, 300) & 0xffffffU) ==
+           rig.ThemeColor(ColourRole::kSeparator));
   });
 
   rig.RunWithNothingRejected();
@@ -582,5 +739,9 @@ int main() {
   TestABusyAppHearsEveryClickOnceItAnswers();
   TestClicksPastTheKeptInputsAreAsIfNeverMade();
   TestAReplacedWorkerDrawsTheAppsState();
+  TestADividersDragReachesTheAppAndTheFrameWaitsForIt();
+  TestTheSameDragsEndAtTheSameWidthOnAPromptAndAStoppedApp();
+  TestADroppedPressOnADividerStartsNothing();
+  TestAReplacedWorkerEndsADividersDrag();
   return check_status();
 }
