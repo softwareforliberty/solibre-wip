@@ -7,6 +7,7 @@
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <utility>
@@ -22,14 +23,16 @@
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
+#include "solibre/toolkit/modifiers.h"
 #include "solibre/toolkit/stepper.h"
+#include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 // jscpd:ignore-end
 
 // The numbers are ids and sizes: the row is node 1, its field node 2, the
 // column node 3, the up button node 4 with its text 5, and the down button
 // node 6 with its text 7.
-// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto,misc-non-private-member-variables-in-classes)
 namespace {
 
 // jscpd:ignore-start (each test file names the names it uses)
@@ -59,6 +62,8 @@ constexpr std::uint32_t kUp = 4;
 constexpr std::uint32_t kUpText = 5;
 constexpr std::uint32_t kDown = 6;
 constexpr std::uint32_t kDownText = 7;
+constexpr std::uint32_t kUpKey = 0xff52;
+constexpr std::uint32_t kDownKey = 0xff54;
 
 void TestAStepperIsAFieldWithAnUpAndADownButtonAtItsEnd() {
   Harness harness;
@@ -354,6 +359,116 @@ void TestAClickOnADisabledStepperDoesNothing() {
   Expect(stepper.Value() == 5);
 }
 
+// A key sent while the worker's focus is the field.
+app::Key KeyOnField(std::uint32_t keysym, bool pressed, bool repeat = false,
+                    std::uint8_t modifiers = 0) {
+  return app::Key{.window = 1,
+                  .keysym = keysym,
+                  .text = "",
+                  .pressed = pressed,
+                  .repeat = repeat,
+                  .modifiers = modifiers,
+                  .focus = kField};
+}
+
+// A stepper as its window's content, with the values its handler heard and the
+// keys the window's key handler heard.
+struct Keyed {
+  Keyed() {
+    auto content = window.SetContent(std::make_unique<Stepper>());
+    Expect(content.has_value());
+    stepper = &content->get();
+    Listen(*stepper, values);
+    window.OnKey([this](const solibre::toolkit::Key &key) {
+      keys.push_back(key.keysym);
+    });
+  }
+
+  Harness harness;
+  solibre::toolkit::Window &window = harness.MakeWindow();
+  Stepper *stepper = nullptr;
+  std::vector<double> values;
+  std::vector<std::uint32_t> keys;
+};
+
+// Covers: basic-widgets R23, R25
+void TestUpAndDownStepOnAPressAndEachRepeat() {
+  Keyed rig;
+  Expect(rig.stepper->SetValue(50).has_value());
+
+  Expect(rig.harness.Run({Messages(KeyOnField(kUpKey, true)),
+                          Messages(KeyOnField(kUpKey, true, true)),
+                          Messages(KeyOnField(kUpKey, false)),
+                          Messages(KeyOnField(kDownKey, true)),
+                          Messages(KeyOnField(kDownKey, false))}) == 1);
+
+  Expect(rig.values == (std::vector<double>{51, 52, 51}));
+  Expect(rig.keys.empty());
+}
+
+// Covers: basic-widgets R23: typed text takes the value to the top, which
+// disables the up button, and the key still commits it.
+void TestAKeyCommitsEvenWhenItsButtonIsDisabled() {
+  Keyed rig;
+
+  InTurns(rig.harness,
+          {[] {}, [&] { EditField(rig.harness, 1, kField, "0", "100"); }, [] {},
+           [] {}},
+          {Messages(), Messages(), Messages(KeyOnField(kUpKey, true))});
+
+  Expect(rig.values == std::vector<double>{100});
+  Expect(LastFor<app::SetField>(rig.harness.Platform(), kField).text == "100");
+}
+
+// Covers: basic-widgets R23: the field takes Super+Up for itself, and the
+// window hears the others.
+void TestAKeyWithAModifierIsNotTaken() {
+  Keyed rig;
+  Expect(rig.stepper->SetValue(50).has_value());
+  std::vector<solibre::toolkit::Modifiers> heard;
+  rig.window.OnKey([&heard](const solibre::toolkit::Key &key) {
+    heard.push_back(key.modifiers);
+  });
+
+  // Super is bit 1, Shift 2, Alt 4 and Ctrl 8.
+  std::vector<solibre::toolkit::testing::Batch> pressed;
+  for (const std::uint8_t held :
+       std::initializer_list<std::uint8_t>{1, 2, 4, 8}) {
+    pressed.emplace_back(Messages(KeyOnField(kUpKey, true, false, held)));
+    pressed.emplace_back(Messages(KeyOnField(kUpKey, false, false, held)));
+  }
+  Expect(rig.harness.Run(pressed) == 1);
+
+  Expect(rig.values.empty());
+  const auto held = [](std::uint8_t bits) {
+    return solibre::toolkit::Modifiers::FromBits(bits);
+  };
+  Expect(heard == (std::vector<solibre::toolkit::Modifiers>{
+                      held(2), held(2), held(4), held(4), held(8), held(8)}));
+}
+
+// Covers: basic-widgets R23
+void TestTheReleaseOfATakenKeyIsTakenWhateverIsHeldByThen() {
+  Keyed rig;
+
+  Expect(rig.harness.Run({Messages(KeyOnField(kUpKey, true)),
+                          Messages(KeyOnField(kUpKey, false, false, 2))}) == 1);
+
+  Expect(rig.keys.empty());
+}
+
+// Covers: basic-widgets R23: a release that never came must not claim the
+// release of a later press that went on.
+void TestANewPressThatGoesOnKeepsItsRelease() {
+  Keyed rig;
+
+  Expect(rig.harness.Run({Messages(KeyOnField(kUpKey, true)),
+                          Messages(KeyOnField(kUpKey, true, false, 2)),
+                          Messages(KeyOnField(kUpKey, false, false, 2))}) == 1);
+
+  Expect(rig.keys.size() == 2);
+}
+
 // Covers: basic-widgets R25: the handler runs last, so it may set the value or
 // destroy the stepper.
 void TestTheHandlerMaySetTheValueOrDestroyTheStepper() {
@@ -407,6 +522,11 @@ int main() {
   TestAClickThatLeavesTheValueAsItWasCallsNothing();
   TestAClickOnADisabledStepperDoesNothing();
   TestTheHandlerMaySetTheValueOrDestroyTheStepper();
+  TestUpAndDownStepOnAPressAndEachRepeat();
+  TestAKeyCommitsEvenWhenItsButtonIsDisabled();
+  TestAKeyWithAModifierIsNotTaken();
+  TestTheReleaseOfATakenKeyIsTakenWhateverIsHeldByThen();
+  TestANewPressThatGoesOnKeepsItsRelease();
   return check_status();
 }
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto,misc-non-private-member-variables-in-classes)

@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -17,6 +18,7 @@
 
 #include "core/looks.h"
 #include "core/node_state.h"
+#include "core/ports.h"
 #include "core/stepper_model.h"
 #include "core/widget_node.h"
 #include "parts.h"
@@ -32,6 +34,9 @@ constexpr std::int32_t kButtonWidth = 24;
 constexpr std::int32_t kButtonHeight = kHeight / 2;
 // The most characters the user may type.
 constexpr int kMostTyped = 32;
+// The X11 keysyms that step (R23).
+constexpr std::uint32_t kUpKey = 0xff52;
+constexpr std::uint32_t kDownKey = 0xff54;
 
 // A row of the field and the buttons.
 detail::Properties StepperLook() {
@@ -69,6 +74,30 @@ struct Stepper::State {
   Button *up = nullptr;
   Button *down = nullptr;
   std::function<void(double)> on_changed;
+  // The keys whose press stepped, whose release is the stepper's too.
+  std::set<std::uint32_t> taken;
+
+  // Steps on a press or repeat of Up or Down with no modifier held: whether it
+  // took `key`. The release is taken too, with whatever is held by then.
+  bool TakeKey(const Key &key) {
+    if (!key.pressed) {
+      return taken.erase(key.keysym) != 0;
+    }
+    if ((key.keysym != kUpKey && key.keysym != kDownKey) ||
+        !key.modifiers.IsNone()) {
+      // A new press that goes on has a release that goes on too, whatever
+      // release of an earlier one never came.
+      if (!key.repeat) {
+        taken.erase(key.keysym);
+      }
+      return false;
+    }
+    taken.insert(key.keysym);
+    // Last, as the app's handler may destroy the stepper.
+    Report(model.Step(key.keysym == kUpKey ? detail::StepDirection::kUp
+                                           : detail::StepDirection::kDown));
+    return true;
+  }
 
   // Shows what a commit or a step left, and tells the app when `changed` says
   // the value is new. The app's handler comes last, since it may destroy the
@@ -144,6 +173,9 @@ Stepper::Stepper()
   Node().SetInputNode(detail::Parts::Node(*state_->field).State());
   Node().SetNameNode(detail::Parts::Node(*state_->field).State());
   Ignore(detail::Parts::SetFocusStop(*this, state_->field.get()));
+  Node().SetFocusKeyTaker([this](const Key &key, detail::TimePoint /*now*/) {
+    return state_->TakeKey(key);
+  });
 }
 
 Stepper::~Stepper() { LeaveParent(); }
