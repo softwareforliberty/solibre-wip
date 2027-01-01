@@ -249,6 +249,16 @@ void TestAListsValuesOutsideTheRangeHaveNoMarkUntilItHoldsThemAgain() {
   Expect(MarkValues(list, 0, 100).Highest() == 90);
 }
 
+// Covers: slider-follow-ups R8
+void TestAValuesShareOfTheRangeIsFromItsMinimumToItsMaximum() {
+  const MarkValues marks(MarkList{{}}, -50, 150);
+  Expect(marks.ShareOfValue(-50) == 0);
+  Expect(marks.ShareOfValue(0) == 0.25);
+  Expect(marks.ShareOfValue(150) == 1);
+  constexpr double kWidest = std::numeric_limits<double>::max();
+  Expect(MarkValues(MarkList{{}}, -kWidest, kWidest).ShareOfValue(0) == 0.5);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -274,5 +284,6 @@ int main() {
   TestAListsNearestValueIsTheHigherOfTwoEquallyClose();
   TestBelowAndAboveGiveTheNextListedValue();
   TestAListsValuesOutsideTheRangeHaveNoMarkUntilItHoldsThemAgain();
+  TestAValuesShareOfTheRangeIsFromItsMinimumToItsMaximum();
   return check_status();
 }

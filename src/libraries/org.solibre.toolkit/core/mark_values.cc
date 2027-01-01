@@ -243,6 +243,10 @@ double MarkValues::ShareAt(double index) const {
       form_);
 }
 
+double MarkValues::ShareOfValue(double value) const {
+  return ((value / 2) - (minimum_ / 2)) / HalfOf(minimum_, maximum_);
+}
+
 std::optional<double> WholeMultiples(double number, double minimum,
                                      double half_interval) {
   const double count =

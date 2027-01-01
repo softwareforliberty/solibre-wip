@@ -86,6 +86,9 @@ class MarkValues {
   /// to `Intervals()`.
   [[nodiscard]] double ShareAt(double index) const;
 
+  /// The share of the range, from 0 to 1, below `value`, which is within it.
+  [[nodiscard]] double ShareOfValue(double value) const;
+
  private:
   // The value of the multiple `index`, which is 0 to `Intervals()`.
   [[nodiscard]] double ValueAt(double index) const;
