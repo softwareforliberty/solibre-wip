@@ -1,8 +1,9 @@
-// Covers: basic-widgets R28
+// Covers: basic-widgets R1, R3, R4, R20, R21, R22, R23, R25, R28
 //
 // The stepper over the whole app and worker: its typed text joins no step of
-// the window's undo stack, and Super+Z in its field undoes only the text typed
-// since the last commit, step or set.
+// the window's undo stack, Super+Z in its field undoes only the text typed
+// since the last commit, step or set, clicks and keys reach the app, and its
+// look, also after the worker is replaced.
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <cstdint>
@@ -13,14 +14,20 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../services/org.solibre.display/tests/render/reference.h"
+#include "../api/harness.h"
 #include "../app_rig.h"
 #include "../loopback_platform.h"
+#include "../replaced_worker.h"
 #include "core/layout.h"
+#include "drawing/geometry.h"
+#include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/stepper.h"
 #include "solibre/toolkit/text_field.h"
+#include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 #include "solibre/undo/undo_stack.h"
 // jscpd:ignore-end
@@ -30,6 +37,8 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
+using solibre::display::RectF;
+using solibre::display::Variant;
 using solibre::testing::Expect;
 using solibre::toolkit::Column;
 using solibre::toolkit::Stepper;
@@ -37,16 +46,23 @@ using solibre::toolkit::TextField;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::AppStage;
 using solibre::toolkit::testing::BoxOf;
+using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::FocusWindow;
+using solibre::toolkit::testing::GiveTheWorker;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::KeepFrames;
 using solibre::toolkit::testing::kReturnKey;
 using solibre::toolkit::testing::NodesOf;
+using solibre::toolkit::testing::SentToANewWorker;
 
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kBackSpaceKey =
     solibre::toolkit::testing::kBackSpaceKey;
 constexpr std::uint32_t kTabKey = 0xff09;
+constexpr std::uint32_t kUpKey = 0xff52;
+constexpr std::uint32_t kDownKey = 0xff54;
 constexpr std::uint32_t kSuperKey = 0xffeb;
 constexpr std::uint32_t kLetterZ = 0x7a;
 constexpr solibre::display::SizeD kSize{.width = 320, .height = 200};
@@ -271,6 +287,138 @@ void TestSuperZAfterTheAppSetsTheValueKeepsIt() {
   Expect(rig.heard.empty());
 }
 
+// Covers: basic-widgets R22, R25: the click leaves the focus in the field, so
+// Up still steps after it.
+void TestAClickReachesTheAppAndLeavesTheFocus() {
+  Rig rig;
+  rig.ClickUp();
+  rig.Note();
+  rig.Key(kUpKey);
+
+  rig.RunWithNothingRejected();
+
+  Expect(rig.texts == std::vector<std::string>{"11"});
+  Expect(rig.heard == (std::vector<double>{11, 12}));
+}
+
+// Covers: basic-widgets R23
+void TestAKeyReachesTheAppAlone() {
+  Rig rig;
+  std::vector<std::uint32_t> keys;
+  rig.window.OnKey([&keys](const solibre::toolkit::Key &key) {
+    keys.push_back(key.keysym);
+  });
+  rig.Key(kDownKey);
+  rig.Key(kDownKey, "", false);
+  rig.Note();
+
+  rig.RunWithNothingRejected();
+
+  Expect(rig.texts == std::vector<std::string>{"9"});
+  Expect(rig.heard == std::vector<double>{9});
+  Expect(keys.empty());
+}
+
+// Covers: basic-widgets R4
+void TestAClickOnADisabledSteppersButtonIsNotHeard() {
+  Rig rig;
+  Expect(rig.stepper->SetEnabled(false).has_value());
+  rig.ClickUp();
+
+  rig.RunWithNothingRejected();
+
+  Expect(rig.heard.empty());
+  Expect(rig.stepper->Value() == 10);
+}
+
+// Covers: basic-widgets R21
+void TestTheWindowLosingKeyboardFocusCommitsNothing() {
+  Rig rig;
+  rig.Retype("25");
+  rig.Loop().Then([&rig] {
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(solibre::toolkit::testing::worker_if::Focus{
+                   .window = kWindow, .focused = false})
+               .has_value());
+  });
+  rig.Note();
+
+  rig.RunWithNothingRejected();
+
+  Expect(rig.texts == std::vector<std::string>{"25"});
+  Expect(rig.heard.empty());
+}
+
+// The pixels of `box`, at scale 1.
+std::vector<std::uint32_t> PixelsIn(
+    const solibre::display::testing::Image &image, const RectF &box) {
+  std::vector<std::uint32_t> pixels;
+  const int bottom = static_cast<int>(box.y + box.height);
+  const int right = static_cast<int>(box.x + box.width);
+  for (int y = static_cast<int>(box.y); y < bottom; ++y) {
+    for (int x = static_cast<int>(box.x); x < right; ++x) {
+      pixels.push_back(image.At(x, y));
+    }
+  }
+  return pixels;
+}
+
+// Covers: basic-widgets R1, R20: a field with the two buttons one above the
+// other at its end, in light and in dark.
+void TestTheLookInLightAndDark() {
+  Rig rig;
+
+  rig.RunWithNothingRejected();
+
+  const auto &tree = rig.Loop().Mirror().Committed(kWindow)->tree;
+  const auto layout = rig.Worker().Laid(tree, kSize);
+  const auto buttons = NodesOf(rig, app::NodeKind::kButton, kWindow);
+  const RectF field =
+      BoxOf(layout, NodesOf(rig, app::NodeKind::kField, kWindow).front());
+  const RectF up = BoxOf(layout, buttons.at(0));
+  const RectF down = BoxOf(layout, buttons.at(1));
+  Expect(field.width == 92 && field.height == 36);
+  Expect(up.width == 24 && up.height == 18);
+  Expect(down.width == 24 && down.height == 18);
+  Expect(up.x == field.x + field.width + 4 && up.y == field.y);
+  Expect(down.x == up.x && down.y == up.y + up.height);
+  const auto light = rig.Worker().Drawn(tree, kSize, Variant::kLight);
+  const auto dark = rig.Worker().Drawn(tree, kSize, Variant::kDark);
+  for (const RectF &box : {field, up, down}) {
+    Expect(PixelsIn(light, box) != PixelsIn(dark, box));
+  }
+}
+
+// Covers: basic-widgets R3: a new worker shows the value, and the button its
+// limit disables.
+void TestAReplacedWorkerShowsTheSameStepper() {
+  Harness harness;
+  auto &stepper = ContentOf<Stepper>(harness);
+  Expect(stepper.SetValue(100).has_value());
+  const auto replayed = SentToANewWorker(harness);
+  Joined fresh({.scale = 1,
+                .desktop = false,
+                .bundle = "",
+                .screen_width = 1280,
+                .screen_height = 720});
+
+  GiveTheWorker(replayed, fresh);
+
+  std::vector<std::string> texts;
+  std::vector<bool> enabled;
+  for (const auto &message : replayed) {
+    if (const auto *field = std::get_if<app::SetField>(&message)) {
+      texts.push_back(field->text);
+    }
+    if (const auto *button = std::get_if<app::SetButton>(&message)) {
+      enabled.push_back(button->item.enabled);
+    }
+  }
+  Expect(texts == std::vector<std::string>{"100"});
+  Expect(enabled == (std::vector<bool>{false, true}));
+}
+
 }  // namespace
 
 int main() {
@@ -279,6 +427,12 @@ int main() {
   TestSuperZAfterACommitOrAStepKeepsTheNumber();
   TestTextTypedAfterACommitIsUndoneAndNoMore();
   TestSuperZAfterTheAppSetsTheValueKeepsIt();
+  TestAClickReachesTheAppAndLeavesTheFocus();
+  TestAKeyReachesTheAppAlone();
+  TestAClickOnADisabledSteppersButtonIsNotHeard();
+  TestTheWindowLosingKeyboardFocusCommitsNothing();
+  TestTheLookInLightAndDark();
+  TestAReplacedWorkerShowsTheSameStepper();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes)
