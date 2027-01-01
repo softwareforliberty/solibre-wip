@@ -261,6 +261,15 @@ class NodeState {
     }
     return false;
   }
+  /// The box of the radio group this node is an option of, or null for any
+  /// other node.
+  [[nodiscard]] NodeState *RadioParent() const {
+    return kind_ == display::scene::Kind::kChoice &&
+                   props_.choice_shape ==
+                       display::protocol::app::ChoiceShape::kRadio
+               ? parent_
+               : nullptr;
+  }
   /// The control a text names, or null (toolkit-polish R15).
   [[nodiscard]] NodeState *LabelFor() const { return label_for_; }
   /// The texts that name this node, in the order they were linked (R18).
