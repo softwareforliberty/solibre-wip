@@ -1,6 +1,6 @@
-// Files' menus (files-app R12, R24, R32, Menus): the `File`, `Edit`, `View` and
-// `Go` menus, each item a `Command` when it is picked, and each item's state
-// as `MenuState` gives it.
+// Files' menus (files-app R12, R24, R32, Menus; files-whole-filesystem R7): the
+// `File`, `Edit`, `View` and `Go` menus, each item a `Command` when it is
+// picked, and each item's state as `MenuState` gives it.
 #ifndef SOLIBRE_FILES_FILES_MENUS_H_
 #define SOLIBRE_FILES_FILES_MENUS_H_
 

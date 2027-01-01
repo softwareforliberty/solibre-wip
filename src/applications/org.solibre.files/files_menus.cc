@@ -31,7 +31,7 @@ struct Spec {
 
 // The items in the order of Menus: the shortcuts are letters and digits with
 // Super, as desktop R29 gives them; the keys that aren't show none (R41).
-constexpr std::array<Spec, 18> kSpecs{{
+constexpr std::array<Spec, 19> kSpecs{{
     {.menu = "File",
      .title = "New Window",
      .shortcut = "Super+N",
@@ -132,6 +132,12 @@ constexpr std::array<Spec, 18> kSpecs{{
      .title = "Forward",
      .shortcut = "",
      .command = Command::kForward,
+     .separated = false,
+     .ellipsis = false},
+    {.menu = "Go",
+     .title = "Enclosing Folder",
+     .shortcut = "",
+     .command = Command::kEnclosingFolder,
      .separated = false,
      .ellipsis = false},
     {.menu = "Go",

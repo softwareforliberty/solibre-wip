@@ -1,4 +1,5 @@
-// Covers: desktop R53; app-framework R18; files-whole-filesystem R10, R11, R12
+// Covers: desktop R53; app-framework R18; files-whole-filesystem R7, R10, R11,
+// R12
 //
 // Files as an app over the whole scene worker: its `File` menu, the windows it
 // opens at its start, on `New Window` and on `reopen`, up to 8, the window
@@ -67,6 +68,7 @@ using solibre::testing::Expect;
 using solibre::testing::InList;
 using solibre::testing::ListOf;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::LastSent;
 using solibre::toolkit::testing::StageOptions;
 
 // The store of the windows' records, holding the ones that were remembered.
@@ -242,8 +244,9 @@ void TestFilesOpensAWindowAndHasTheFourMenusOfTheMenusTable() {
   Expect(ItemsOf(rig, "View") ==
          (std::vector<std::string>{"Show Hidden Files|", "Filter|Super+F"}));
   Expect(ItemsOf(rig, "Go") ==
-         (std::vector<std::string>{"Back|", "Forward|",
+         (std::vector<std::string>{"Back|", "Forward|", "Enclosing Folder|",
                                    "Go to Folder\xE2\x80\xA6|Super+Shift+G"}));
+  Expect(ItemEnabled(rig, "Enclosing Folder"));
   Expect(ItemEnabled(rig, "New Window") && ItemEnabled(rig, "Close Window"));
   Expect(ItemEnabled(rig, "New Folder") && ItemEnabled(rig, "Properties"));
   Expect(!ItemEnabled(rig, "Rename") && !ItemEnabled(rig, "Undo"));
@@ -353,6 +356,7 @@ void TestReopenAlwaysOpensAWindow() {
 }
 
 constexpr std::uint32_t kDown = 0xff54;
+constexpr std::uint32_t kUp = 0xff52;
 constexpr std::uint32_t kReturn = 0xff0d;
 constexpr std::uint32_t kEscape = 0xff1b;
 constexpr std::uint32_t kBackSpace = 0xff08;
@@ -1576,11 +1580,98 @@ void TestBackToAWritableFolderEnablesTheItemsAgain() {
   rig.RunWithNothingRejected();
 }
 
+// Files started in `/system/current`, whose parent `/system` holds it as its
+// second row.
+void ArrangeSystemCurrent(Rig &rig) {
+  rig.folders.Set("/system", {Folder("a"), Folder("current")});
+  rig.folders.Set("/system/current", {});
+}
+
+const std::vector<WindowRecord> kAtSystemCurrent{{.folder = "/system/current"}};
+
+// Expects the window to show `/system`, with `current` its selected row, which
+// the list scrolled to.
+void ExpectSystemWithCurrentSelected(const Rig &rig) {
+  Expect(TitleOf(rig, 1) == "system");
+  const auto scroll = LastSent<app::ScrollToRow>(rig);
+  Expect(scroll && scroll->row == 1);
+}
+
+// Covers: files-whole-filesystem R7: Super+Up shows the enclosing folder,
+// selecting the folder it came from and scrolling to it.
+void TestSuperUpShowsTheEnclosingFolderWithTheFolderItCameFromSelected() {
+  Rig rig(ArrangeSystemCurrent, kAtSystemCurrent);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "current");
+    Focus(rig, 1);
+    PressKey(rig, 1, kSuperL);
+    PressKey(rig, 1, kUp);
+    ReleaseKey(rig, 1, kUp);
+    ReleaseKey(rig, 1, kSuperL);
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] { ExpectSystemWithCurrentSelected(rig); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R7: the Go menu's Enclosing Folder does the
+// same.
+void TestTheEnclosingFolderItemShowsTheEnclosingFolder() {
+  Rig rig(ArrangeSystemCurrent, kAtSystemCurrent);
+  rig.Loop().Then([&rig] {
+    Focus(rig, 1);
+    Expect(ItemEnabled(rig, "Enclosing Folder"));
+    Pick(rig, "Enclosing Folder");
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] { ExpectSystemWithCurrentSelected(rig); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R7: at `/` the item is disabled and Super+Up
+// leaves the folder shown.
+void TestEnclosingFolderIsDisabledAtTheRoot() {
+  Rig rig([](Rig &made) { made.folders.Set("/", {Folder("system")}); },
+          {{.folder = "/"}});
+  rig.Loop().Then([&rig] {
+    Focus(rig, 1);
+    Expect(TitleOf(rig, 1) == "Computer");
+    Expect(!ItemEnabled(rig, "Enclosing Folder"));
+    PressKey(rig, 1, kSuperL);
+    PressKey(rig, 1, kUp);
+    ReleaseKey(rig, 1, kUp);
+    ReleaseKey(rig, 1, kSuperL);
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "Computer"); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R7: in the Trash the item is disabled.
+void TestEnclosingFolderIsDisabledInTheTrash() {
+  Rig rig(ArrangeTrash);
+  rig.Loop().Then([&rig] { Focus(rig, 1); });
+  rig.Loop().Then([&rig] { ClickIn(rig, "Trash"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "Trash");
+    Expect(!ItemEnabled(rig, "Enclosing Folder"));
+  });
+  rig.RunWithNothingRejected();
+}
+
 // jscpd:ignore-end
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestSuperUpShowsTheEnclosingFolderWithTheFolderItCameFromSelected();
+  TestTheEnclosingFolderItemShowsTheEnclosingFolder();
+  TestEnclosingFolderIsDisabledAtTheRoot();
+  TestEnclosingFolderIsDisabledInTheTrash();
   TestNewFolderIsDisabledInAFolderThatCannotBeRead();
   TestAFolderAboveTheTrashCannotBeRenamedOrTrashed();
   TestAReadOnlyFolderDisablesTheItemsThatChangeIt();

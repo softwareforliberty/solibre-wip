@@ -40,6 +40,7 @@
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/keysyms.h"
 #include "window_fakes.h"
 
 // The numbers are ids, sizes, times and the spec's boxes.
@@ -1411,10 +1412,43 @@ void TestADoubleClickOnADeviceSendsNothing() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: files-whole-filesystem R7: Super+Up is the owner's Enclosing Folder.
+void TestSuperUpIsTheOwnersEnclosingFolder() {
+  Rig rig;
+  rig.Loop().Then([&rig] { GiveFocus(rig); });
+  rig.Loop().Then([&rig] {
+    Press(rig, solibre::display::keysym::kSuperLeft);
+    Press(rig, kUp);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.owner.commands ==
+           std::vector<Command>{Command::kEnclosingFolder});
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R7: GoEnclosing shows the parent of the
+// shown folder, and Back returns to the folder.
+void TestGoEnclosingShowsTheParentAndBackReturns() {
+  Rig rig;
+  rig.folders.Set("/system", {Folder("current")});
+  rig.folders.Set("/system/current", {});
+  GoToPath(rig, "/system/current");
+  rig.Loop().Then([&rig] { rig.window->GoEnclosing(); });
+  rig.Loop().Then([&rig] {
+    Expect(ToolbarShows(rig, "system"));
+    rig.window->GoBack();
+  });
+  rig.Loop().Then([&rig] { Expect(ToolbarShows(rig, "current")); });
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestSuperUpIsTheOwnersEnclosingFolder();
+  TestGoEnclosingShowsTheParentAndBackReturns();
   TestTheComputerPlaceShowsTheRootAndFillsItsButton();
   TestGoToFolderShowsAFolderOutsideHome();
   TestTheHomeFolderIsTitledHomeWithAPathBarFromHome();

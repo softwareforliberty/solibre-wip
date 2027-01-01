@@ -143,6 +143,9 @@ class FilesWindow {
   void ToggleHidden();
   void GoBack();
   void GoForward();
+  /// Shows the folder that holds the shown one, selecting and scrolling to the
+  /// shown one in it (files-whole-filesystem R7); nothing where there is none.
+  void GoEnclosing();
   /// Opens the selected folder or document (R45).
   void OpenSelected();
   /// Shows `message` in place of the status bar's text until the window's

@@ -74,6 +74,8 @@ std::optional<Command> OwnedCommand(KeyCommand command) {
       return Command::kBack;
     case KeyCommand::kForward:
       return Command::kForward;
+    case KeyCommand::kEnclosingFolder:
+      return Command::kEnclosingFolder;
     default:
       return std::nullopt;
   }
@@ -538,6 +540,17 @@ void FilesWindow::Refresh() { view_.Refresh(); }
 void FilesWindow::GoBack() { navigation_.Back(); }
 
 void FilesWindow::GoForward() { navigation_.Forward(); }
+
+// The refresh that `navigation_` posts builds the new list without scrolling,
+// so the scroll to the selected folder is posted behind it (R7).
+void FilesWindow::GoEnclosing() {
+  navigation_.Enclosing();
+  application_->Post([this, alive = alive_] {
+    if (*alive) {
+      view_.ShowSelection();
+    }
+  });
+}
 
 void FilesWindow::ToggleHidden() {
   browser_.SetHidden(!browser_.Options().hidden);

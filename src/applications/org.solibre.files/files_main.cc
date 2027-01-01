@@ -234,10 +234,13 @@ void FilesMain::Navigate(Command command, FilesWindow &target) {
     case Command::kForward:
       target.GoForward();
       return;
+    case Command::kEnclosingFolder:
+      target.GoEnclosing();
+      return;
     case Command::kGoTo:
       target.OpenGoTo();
       return;
-    default:  // Including kEnclosingFolder, which no window carries out yet.
+    default:
       return;
   }
 }
@@ -487,6 +490,7 @@ MenuFacts FilesMain::FactsOf(FilesWindow *target) {
   facts.hidden_shown = browser.Options().hidden;
   facts.can_back = browser.CanGoBack();
   facts.can_forward = browser.CanGoForward();
+  facts.can_enclose = browser.Enclosing().has_value();
   return facts;
 }
 
