@@ -91,7 +91,7 @@ RectF FieldBox(Case &shot, const std::string &placeholder) {
 }
 
 // The last node of the kind the app set, 0 when none: the pages' list is the
-// only one in the demo, and the progress bar's track the only box of its fill.
+// only one in the demo.
 std::uint32_t ListNode(const solibre::toolkit::testing::Loopback &loop) {
   std::uint32_t node = 0;
   for (const auto &message : loop.Sent()) {
@@ -102,15 +102,16 @@ std::uint32_t ListNode(const solibre::toolkit::testing::Loopback &loop) {
   return node;
 }
 
-std::uint32_t ProgressNode(const solibre::toolkit::testing::Loopback &loop) {
-  std::uint32_t node = 0;
-  for (const auto &message : loop.Sent()) {
-    if (const auto *set = std::get_if<app::SetBox>(&message);
-        set && (set->container.fill == "progress.track")) {
-      node = set->node;
+// The track of the bar that runs, which holds the window's one animated node;
+// 0 when none moves.
+std::uint32_t ProgressNode(Case &shot) {
+  const auto &tree = shot.Joined().loop->Mirror().Committed(kWindow)->tree;
+  for (const auto id : tree.Ids()) {
+    if (const auto *node = tree.Find(id); !node->animations.empty()) {
+      return node->parent;
     }
   }
-  return node;
+  return 0;
 }
 
 // The section's heading, a text of `font.heading`: the node a child row of the
@@ -244,7 +245,7 @@ void SliderLines(Case &shot, std::ostringstream &lines,
   Line(lines, prefix, "controls-volume", Around(box, said));
   // The progress bar, which never stops, where it is by then.
   Line(lines, prefix, "controls-slider-progress",
-       Scrolled(shot, "Slider", ProgressNode(shot.Loop())));
+       Scrolled(shot, "Slider", ProgressNode(shot)));
 }
 
 // The lines the smoke test's pointer area row uses.
@@ -280,7 +281,7 @@ std::string PageLines(std::size_t page, SizeD size, const std::string &prefix) {
     // chosen.
     Line(lines, prefix, "row-progress-bar", ButtonBox(shot, "Progress bar"));
     Line(lines, prefix, "controls-progress",
-         Shown(shot, "Progress bar", ProgressNode(shot.Loop())));
+         Shown(shot, "Progress bar", ProgressNode(shot)));
     SliderLines(shot, lines, prefix);
   } else if (page == kIcons) {
     PointerLines(shot, lines, prefix);

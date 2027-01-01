@@ -250,12 +250,13 @@ new dialog at the work's share when the button is clicked again, or starts
 afresh after a cancel or a finish. Each tick comes from `Application::After`
 and does nothing once the page's window has closed.
 
-**Moving parts (R42).** The smoke scripts leave out only the box
-`controls-progress`, and expect what is in it to move. `test_demo_boxes.cc`
-finds that box today as the last `progress.track` on the page, which would now
-be a still bar, so it finds the track holding the animated bar instead. The
-box's line in `demo-boxes.txt` changes; the scripts, which read every place
-from that file, don't. The indeterminate bar stays first in its section, so
+**Moving parts (R42).** The smoke scripts leave out only the boxes
+`controls-progress` and `controls-slider-progress`, and expect what is in them
+to move. `test_demo_boxes.cc` takes both from the track holding the animated
+bar, not from the last `progress.track` on the page, which would be a still
+bar. The lookup changes no line of `demo-boxes.txt`; the sections added to the
+page change some by its length, and the scripts, which read every place from
+that file, don't change. The indeterminate bar stays first in its section, so
 the click on its sidebar row still brings it into view, and new child rows
 come after `Progress bar`, so its row stays put.
 

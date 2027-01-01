@@ -254,9 +254,11 @@ the specs in `docs/specs/<name>/spec.md`.
   toolkit-showcase's layout rules (R29, R30, R33). The coverage test
   (toolkit-showcase R34) finds every new class.
 - **R42:** The smoke test passes with its scripts unchanged. They leave out
-  only the box `controls-progress` as moving, so that name stays the
-  indeterminate bar's box in `demo-boxes.txt`, and that bar stays the only
-  part of the Controls page that moves by itself. A demo test checks this.
+  as moving only the boxes `controls-progress` and `controls-slider-progress`,
+  which are the indeterminate bar's box in `demo-boxes.txt` with its section's
+  heading at the top and with Slider's, so those names stay that bar's, and
+  that bar stays the only part of the Controls page that moves by itself. A
+  demo test checks this.
 - **R43:** Reference images hold no moving part at a time that differs between
   runs. Each reference image retaken, native or smoke, names its cause in the
   change log; every other stays unchanged.
@@ -440,3 +442,4 @@ None.
 | 2026-12-31 | R29, Toolkit API | `Stepper` gains `SetFirstFocus`, true unless set | Only the demo's Text page field may take the window's first focus (toolkit-showcase R31), so the demo's stepper must be able to opt out |
 | 2026-12-31 | R28 | Super+Z undoes only what was typed since the last commit, step or set; acceptance added | The field's steps lasted until it lost the focus, so Super+Z after Enter or a step put old, mixed text over the new number, which leaving the field then committed |
 | 2027-01-01 | All that name it | The stepper is called a number field, its class `NumberField`; behavior doesn't change | The user's decision: it ships as a whole control, a number field with up and down buttons, not only the buttons |
+| 2027-01-01 | R42 | The smoke scripts leave out two moving boxes, `controls-progress` and `controls-slider-progress` | master's Slider section, which came in with the rebase, added the second, of the same bar |
