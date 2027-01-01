@@ -32,9 +32,12 @@ int DigitAt(std::string_view digits, std::size_t index) {
   return index < digits.size() ? digits[index] - '0' : 0;
 }
 
-// `count` with one more digit at its end, at most the largest count.
+// What every count beyond the largest becomes.
+constexpr std::int64_t kBeyond = kLargestCount + 1;
+
+// `count` with one more digit at its end, at most `kBeyond`.
 std::int64_t Shifted(std::int64_t count, int digit) {
-  return std::min((count * kBase) + digit, kLargestCount);
+  return std::min((count * kBase) + digit, kBeyond);
 }
 
 // The count at `places` of the digits `whole` before a point and `fraction`
@@ -49,7 +52,7 @@ std::int64_t CountOf(std::string_view whole, std::string_view fraction,
   for (std::size_t i = 0; i < kept; ++i) {
     count = Shifted(count, DigitAt(fraction, i));
   }
-  return DigitAt(fraction, kept) >= kHalf ? std::min(count + 1, kLargestCount)
+  return DigitAt(fraction, kept) >= kHalf ? std::min(count + 1, kBeyond)
                                           : count;
 }
 

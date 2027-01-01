@@ -43,7 +43,8 @@ there is no new decision record. ADRs 0016, 0024, 0032 and 0039 shape it.
 - **Job:** the one rounding rule: a number as a whole count of
   10^-places; from a double by its shortest decimal digits, halves away from
   zero; to text with exactly its places, never `-0`; and from typed text by
-  the spec's Numbers, too large a number becoming the largest count.
+  the spec's Numbers, too large a number becoming one more than the largest
+  count, so that it is outside every range.
 - **Depends on:** the standard library.
 - **Interface:** `Decimal{count, places}`; `RoundTo(double, places)`,
   `ParseDecimal(text, places) -> optional<Decimal>`, `TextOf(Decimal)`,
@@ -467,4 +468,5 @@ window.
 | 2026-12-31 | Stepper, Parts | New private call `Parts::ForgetTyping`, by which the stepper drops its field's typing steps on every commit, step and set | R28: the steps otherwise bring old text back over the new number |
 | 2026-12-31 | Stepper | `SetFirstFocus(bool)` added | The demo's stepper must not take the window's first focus (toolkit-showcase R31) |
 | 2027-01-01 | Number field, Number field model | Renamed from the stepper, with its class, files and demo section | The user's decision (spec change log) |
+| 2027-01-01 | Decimals | A number too large becomes one more than the largest count, not that count | The number field took a value beyond a limit of 1,000,000,000 at 6 places for the limit |
 | 2027-01-01 | Turn's changes | A node that leaves unsent takes back what it added to the turn's count, and nothing once that transaction has gone | Rebuilt content filled the turn; taking back after a transaction had gone wrapped the count and froze every window's edits |

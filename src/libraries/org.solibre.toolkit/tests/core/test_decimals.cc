@@ -40,10 +40,12 @@ void TestAHalfIsRoundedAwayFromZero() {
   Expect(RoundTo(-0.4, 0) == Decimal{.count = 0, .places = 0});
 }
 
-void TestANumberTooLargeIsTheLargestCount() {
-  Expect(RoundTo(1e300, 0) == Decimal{.count = kLargestCount, .places = 0});
-  Expect(RoundTo(2e9, 6) == Decimal{.count = kLargestCount, .places = 6});
-  Expect(RoundTo(-2e9, 6) == Decimal{.count = -kLargestCount, .places = 6});
+void TestANumberTooLargeIsOneBeyondTheLargestCount() {
+  constexpr std::int64_t kBeyond = kLargestCount + 1;
+  Expect(RoundTo(1e300, 0) == Decimal{.count = kBeyond, .places = 0});
+  Expect(RoundTo(2e9, 6) == Decimal{.count = kBeyond, .places = 6});
+  Expect(RoundTo(-2e9, 6) == Decimal{.count = -kBeyond, .places = 6});
+  Expect(RoundTo(1e9, 6) == Decimal{.count = kLargestCount, .places = 6});
 }
 
 void TestATextHasExactlyItsPlaces() {
@@ -65,7 +67,7 @@ void TestTypedTextIsReadAsItsNumber() {
       {"+2.5", 250},
       {"-0.005", -1},
       {"-0.001", 0},
-      {"99999999999999999999", kLargestCount},
+      {"99999999999999999999", kLargestCount + 1},
   }};
   for (const auto &[text, count] : good) {
     Expect(ParseDecimal(text, 2) == Decimal{.count = count, .places = 2}, text);
@@ -91,7 +93,7 @@ void TestACountsValueIsTheNearestDouble() {
 int main() {
   TestANumberIsRoundedToTheNearestCountOfItsPlaces();
   TestAHalfIsRoundedAwayFromZero();
-  TestANumberTooLargeIsTheLargestCount();
+  TestANumberTooLargeIsOneBeyondTheLargestCount();
   TestATextHasExactlyItsPlaces();
   TestTypedTextIsReadAsItsNumber();
   TestTextThatIsNoNumberIsNotRead();

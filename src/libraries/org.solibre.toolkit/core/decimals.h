@@ -32,7 +32,8 @@ inline constexpr std::int64_t kLargestCount = 1'000'000'000'000'000;
 
 /// `value`, which is finite, at `places`, 0 to 6, rounded by its shortest
 /// decimal digits to the nearest, halves away from zero. Beyond
-/// `kLargestCount` it is that count.
+/// `kLargestCount` it is one more than that, so that a number past the
+/// farthest limit a number field takes is not taken for it.
 [[nodiscard]] Decimal RoundTo(double value, int places);
 
 /// The number `text` reads as, rounded to `places` as `RoundTo` rounds: an

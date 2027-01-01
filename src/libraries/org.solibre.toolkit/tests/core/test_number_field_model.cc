@@ -50,6 +50,21 @@ void TestAValueTheAppSetsOutsideTheRangeOrNotFiniteIsRefused() {
   Expect(model.Value() == 7);
 }
 
+// At 6 places the farthest limit is the largest count there is.
+void TestAValueBeyondTheFarthestLimitIsRefusedAtSixPlaces() {
+  NumberFieldModel model;
+  Expect(model.SetRange(-1e9, 1e9, 1, 6).has_value());
+
+  for (const double value : {2e9, -5e20, 1000000000.000001}) {
+    const auto set = model.SetValue(value);
+    Expect(!set.has_value() && set.error() == Error::kOutOfRange);
+    Expect(model.Value() == 0);
+  }
+  // This rounds to the limit.
+  Expect(model.SetValue(1000000000.0000001).has_value());
+  Expect(model.Value() == 1e9);
+}
+
 void TestAValueIsRefusedByWhatItRoundsTo() {
   NumberFieldModel model;
 
@@ -249,6 +264,7 @@ int main() {
   TestANumberFieldStartsAtNothing();
   TestASetValueIsRoundedToThePlacesFirst();
   TestAValueTheAppSetsOutsideTheRangeOrNotFiniteIsRefused();
+  TestAValueBeyondTheFarthestLimitIsRefusedAtSixPlaces();
   TestAValueIsRefusedByWhatItRoundsTo();
   TestANewRangeRoundsTheValueToItsPlaces();
   TestANewRangeMovesAValueOutsideItToTheNearestLimit();
