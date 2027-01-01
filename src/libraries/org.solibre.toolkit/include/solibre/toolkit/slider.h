@@ -91,46 +91,52 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   /// beside the slider, which shows as many as its length has room for, once
   /// the app has heard it. `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarks();
-  /// The four forms of tick marks, each replacing the one before. Each gives
-  /// `Error::kOutOfRange`, changing nothing, for what it doesn't take, and
-  /// runs no handler.
-  ///
   /// Marks every `interval` of the slider's values, from the minimum, and one
-  /// at the maximum. `interval` is finite and above 0.
+  /// at the maximum, in place of any form before. `Error::kOutOfRange`,
+  /// changing nothing, unless `interval` is finite and above 0. `OnChanged`
+  /// doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkInterval(double interval);
-  /// Marks every `percentage` of the range, 100 being the whole range.
-  /// `percentage` is finite and above 0.
+  /// Marks every `percentage` of the range, 100 being the whole range, in
+  /// place of any form before. `Error::kOutOfRange`, changing nothing, unless
+  /// `percentage` is finite and above 0. `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkPercentage(
       double percentage);
-  /// `count` marks, 2 or more, both end marks counted.
+  /// `count` marks, both end marks counted, in place of any form before.
+  /// `Error::kOutOfRange`, changing nothing, for fewer than 2. `OnChanged`
+  /// doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkCount(int count);
-  /// Marks at `values` and no others, in any order, each once: up to 101
-  /// different values within the range. No values removes the marks.
+  /// Marks at `values` and no others, in any order, each once, in place of any
+  /// form before. No values removes the marks. `Error::kOutOfRange`, changing
+  /// nothing, for a value outside the range or more than 101 different ones.
+  /// `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkValues(
       std::vector<double> values);
   /// Removes the tick marks, if any.
   [[nodiscard]] std::expected<void, Error> RemoveTickMarks();
-  /// How the tick marks look. Each of these seven changes one choice, which
-  /// the slider keeps whether its marks are on or not, and runs no handler. A
-  /// slider starts with the first value of each enum.
-  ///
-  /// Which sides of the slider the marks are on.
+  /// Which sides of the slider the marks are on; one to begin with. Kept
+  /// whether the marks are on or not; `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkSides(
       TickMarkSides sides);
-  /// Which marks are longer.
+  /// Which marks are longer; the middle and the ends to begin with. Kept
+  /// whether the marks are on or not; `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkLonger(
       TickMarkLonger longer);
-  /// The closest neighboring marks may be.
+  /// The closest neighboring marks may be; 6 units to begin with. Kept
+  /// whether the marks are on or not; `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkDistance(
       TickMarkDistance distance);
-  /// Whether the track and knob stay in the middle.
+  /// Whether the track and knob stay in the middle, which they do to begin
+  /// with. Kept whether the marks are on or not; `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkBar(TickMarkBar bar);
-  /// How strong the marks' color is.
+  /// How strong the marks' color is; strong to begin with. Kept whether the
+  /// marks are on or not; `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkColor(
       TickMarkColor color);
-  /// How long the marks are, and how far from the knob.
+  /// How long the marks are, and how far from the knob; regular to begin
+  /// with. Kept whether the marks are on or not; `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkSize(TickMarkSize size);
-  /// How thick the marks are.
+  /// How thick the marks are; 1 unit to begin with. Kept whether the marks
+  /// are on or not; `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarkThickness(
       TickMarkThickness thickness);
   /// Locks the knob to the tick marks, or unlocks it; off to begin with.

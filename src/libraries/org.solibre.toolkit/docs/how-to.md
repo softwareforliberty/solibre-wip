@@ -135,6 +135,11 @@ they look with these, each starting at its first value:
 | `SetTickMarkSize` | `kRegular`, `kCompact`, `kAiry` |
 | `SetTickMarkThickness` | `k1`, `k2` |
 
+Choose the look before the window is shown where you can. Once the marks
+show, each choice sends all of them again, and a slider with many marks can
+then fill one turn of the event loop with changes, so that a later choice is
+refused with `Error::kTooManyChanges`.
+
 A slider with marks is thicker than one without: 44 units by default, and from
 26 to 52 with the choices (see the reference). A slider too short to hold marks
 the closest distance apart leaves some out.
