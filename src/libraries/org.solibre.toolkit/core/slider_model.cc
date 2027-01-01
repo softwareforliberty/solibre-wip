@@ -10,6 +10,7 @@
 
 #include <solibre/toolkit/error.h>
 
+#include "mark_values.h"
 #include "scene/keysyms.h"
 
 namespace solibre::toolkit::detail {
@@ -156,18 +157,15 @@ double SliderModel::Nearest(double number) const {
     return number;
   }
   // The whole steps either side of `number`; above the last, the maximum.
-  // Worked in halves, so that no difference overflows.
   const double half_step = *step_ / 2;
-  const double steps = std::floor(((number / 2) - (minimum_ / 2)) / half_step);
+  const std::optional<double> steps =
+      WholeMultiples(number, minimum_, half_step);
   // Too many steps to count are finer than a double tells apart here.
-  if (!std::isfinite(steps)) {
+  if (!steps) {
     return number;
   }
-  const auto allowed = [this, half_step](double count) {
-    return std::min(2 * ((minimum_ / 2) + (count * half_step)), maximum_);
-  };
-  const double below = allowed(steps);
-  const double above = allowed(steps + 1);
+  const double below = MultipleAt(*steps, minimum_, maximum_, half_step);
+  const double above = MultipleAt(*steps + 1, minimum_, maximum_, half_step);
   return number - below < above - number ? below : above;
 }
 
