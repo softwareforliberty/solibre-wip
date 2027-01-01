@@ -2068,6 +2068,51 @@ void TestAFocusRequestCountsInTheTurnsMessages() {
   Expect(focus.window.pending.Count() == before + 1);
 }
 
+// Covers: basic-widgets R11: a request of a node that leaves is never sent, so
+// it no longer counts in the turn's messages.
+void TestARequestOfANodeThatLeftIsNotCounted() {
+  FocusWindow focus;
+  const Node view = MakeNode(Kind::kScroll);
+  const Node target = MakeNode(Kind::kBox);
+  Expect(focus.window.model.Root().Adopt(*view).has_value());
+  Expect(view->Adopt(*target).has_value());
+  (void)focus.window.Send();
+  // Each removal is the one message left.
+  std::size_t before = focus.window.pending.Count();
+  focus.field->RequestFocus();
+  focus.window.model.Root().Release(*focus.field);
+  Expect(focus.window.pending.Count() == before + 1);
+
+  before = focus.window.pending.Count();
+  Expect(focus.list->ScrollTo(4).has_value());
+  focus.window.model.Root().Release(*focus.list);
+  Expect(focus.window.pending.Count() == before + 1);
+
+  before = focus.window.pending.Count();
+  Expect(view->ScrollToNode(*target).has_value());
+  view->Release(*target);
+  Expect(focus.window.pending.Count() == before + 1);
+
+  Expect(view->Adopt(*target).has_value());
+  (void)focus.window.Send();
+  before = focus.window.pending.Count();
+  Expect(view->ScrollToNode(*target).has_value());
+  focus.window.model.Root().Release(*view);
+  Expect(focus.window.pending.Count() == before + 1);
+}
+
+// Covers: basic-widgets R11: a node that leaves and comes back in the same turn
+// asks again, and what is sent stays counted.
+void TestARequestAskedAgainByANodeThatCameBackCounts() {
+  FocusWindow focus;
+  focus.field->RequestFocus();
+  focus.window.model.Root().Release(*focus.field);
+  Expect(focus.window.model.Root().Adopt(*focus.field).has_value());
+  const std::size_t before = focus.window.pending.Count();
+  focus.field->RequestFocus();
+  Expect(focus.window.pending.Count() == before + 1);
+}
+
 // Covers: files-app R37, R38: a worker that knows nothing of the window is
 // told what the turn asked after the whole window, and nothing stays pending.
 void TestAReplayCarriesTheTurnsFocusRequestAndScrolls() {
@@ -2430,6 +2475,8 @@ int main() {
   TestAFocusRequestIsDroppedForAFieldThatCannotTakeIt();
   TestARemovedFieldsRequestIsNotTheNextNodesWithItsId();
   TestAFocusRequestCountsInTheTurnsMessages();
+  TestARequestOfANodeThatLeftIsNotCounted();
+  TestARequestAskedAgainByANodeThatCameBackCounts();
   TestAReplayCarriesTheTurnsFocusRequestAndScrolls();
   TestAScrollToARowIsSentAfterTheTurnsOtherMessages();
   TestAScrollPastTheCountIsRefusedAndARemovedListSendsNone();

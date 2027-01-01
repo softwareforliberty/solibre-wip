@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <expected>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -689,6 +690,30 @@ void WindowModel::TellLeft(const NodeState &node) const {
   }
 }
 
+void WindowModel::ForgetRequests(std::uint32_t id) {
+  // A new node may take the id, so what names it must not outlive it.
+  const auto drop_if = [this](bool gone, CountedChanges &counted) {
+    if (gone) {
+      pending_->Drop(counted);
+    }
+    return gone;
+  };
+  std::erase_if(focus_moves_, [&](auto &move) {
+    return drop_if(move.first == id || move.second.option == id,
+                   move.second.counted);
+  });
+  std::erase_if(scrolls_, [&](auto &scroll) {
+    return drop_if(scroll.first == id, scroll.second.counted);
+  });
+  std::erase_if(scroll_tos_, [&](auto &scroll) {
+    return drop_if(scroll.first == id || scroll.second.to == id,
+                   scroll.second.counted);
+  });
+  if (focus_ && drop_if(focus_->field == id, focus_->counted)) {
+    focus_.reset();
+  }
+}
+
 void WindowModel::Leave(NodeState &subtree) {
   const bool known = subtree.announced_;
   const std::uint32_t root_id = subtree.id_;
@@ -696,21 +721,8 @@ void WindowModel::Leave(NodeState &subtree) {
   for (NodeState *node : subtree.Subtree()) {
     nodes_.erase(node->id_);
     dirty_.erase(node->id_);
-    // A move of a group, or to an option, whose id a new node may take.
-    std::erase_if(focus_moves_, [this, node](auto &move) {
-      if (move.first != node->id_ && move.second.option != node->id_) {
-        return false;
-      }
-      // A move that is never sent no longer counts.
-      pending_->Drop(move.second.counted);
-      return true;
-    });
-    scrolls_.erase(node->id_);
-    scroll_tos_.erase(node->id_);
+    ForgetRequests(node->id_);
     TellLeft(*node);
-    if (focus_ && *focus_ == node->id_) {
-      focus_.reset();
-    }
     --counts_.nodes;
     counts_.text_bytes -= node->counted_text_;
     counts_.motions -= node->motions_.size();
@@ -1188,26 +1200,21 @@ std::vector<Outbound> WindowModel::Flush() {
   return out;
 }
 
-void WindowModel::RequestFocus(const NodeState &field) {
-  if (!focus_ && !CheckRoom(1)) {
-    return;
-  }
+void WindowModel::RequestFocusOf(std::optional<std::uint32_t> field) {
   if (!focus_) {
-    pending_->Add(1);
+    if (!CheckRoom(1)) {
+      return;
+    }
+    pending_->Add(1, focus_.emplace().counted);
   }
-  focus_ = field.id_;
+  focus_->field = field;
 }
 
-void WindowModel::RequestClearFocus() {
-  if (!focus_ && !CheckRoom(1)) {
-    return;
-  }
-  if (!focus_) {
-    pending_->Add(1);
-  }
-  // A request with no field: the focus is cleared.
-  focus_.emplace();
+void WindowModel::RequestFocus(const NodeState &field) {
+  RequestFocusOf(field.id_);
 }
+
+void WindowModel::RequestClearFocus() { RequestFocusOf(std::nullopt); }
 
 void WindowModel::MoveFocusWithin(const NodeState &group,
                                   const NodeState &option, bool reveal) {
@@ -1234,28 +1241,29 @@ void WindowModel::EmitFocusMoves(std::vector<Outbound> &out) {
   focus_moves_.clear();
 }
 
-std::expected<void, Error> WindowModel::RequestScroll(const NodeState &list,
-                                                      std::uint32_t row) {
-  if (!scrolls_.contains(list.id_)) {
+std::expected<void, Error> WindowModel::RequestScrollOf(
+    std::map<std::uint32_t, Scroll> &scrolls, std::uint32_t view,
+    std::uint32_t to) {
+  auto at = scrolls.find(view);
+  if (at == scrolls.end()) {
     if (const auto room = CheckRoom(1); !room) {
       return room;
     }
-    pending_->Add(1);
+    at = scrolls.try_emplace(view).first;
+    pending_->Add(1, at->second.counted);
   }
-  scrolls_.insert_or_assign(list.id_, row);
+  at->second.to = to;
   return {};
+}
+
+std::expected<void, Error> WindowModel::RequestScroll(const NodeState &list,
+                                                      std::uint32_t row) {
+  return RequestScrollOf(scrolls_, list.id_, row);
 }
 
 std::expected<void, Error> WindowModel::RequestScrollTo(
     const NodeState &scroll, const NodeState &target) {
-  if (!scroll_tos_.contains(scroll.id_)) {
-    if (const auto room = CheckRoom(1); !room) {
-      return room;
-    }
-    pending_->Add(1);
-  }
-  scroll_tos_.insert_or_assign(scroll.id_, target.id_);
-  return {};
+  return RequestScrollOf(scroll_tos_, scroll.id_, target.id_);
 }
 
 // The focus request or the groups' moves, and the scrolls, go after the nodes'
@@ -1266,8 +1274,8 @@ std::expected<void, Error> WindowModel::RequestScrollTo(
 void WindowModel::EmitRequests(std::vector<Outbound> &out) {
   bool decided = false;
   if (focus_) {
-    const NodeState *field = *focus_ ? Find(**focus_) : nullptr;
-    if (!*focus_) {
+    const NodeState *field = focus_->field ? Find(*focus_->field) : nullptr;
+    if (!focus_->field) {
       out.push_back({.message = app::ClearFocus{id_}, .pixels = nullptr});
       decided = true;
     } else if (field != nullptr && field->EnabledInWindow()) {
@@ -1288,7 +1296,8 @@ void WindowModel::EmitRequests(std::vector<Outbound> &out) {
 // The turn's scrolls: each list to a row it holds, each scroll view to a node
 // it still holds.
 void WindowModel::EmitScrolls(std::vector<Outbound> &out) {
-  for (const auto &[id, row] : scrolls_) {
+  for (const auto &[id, scroll] : scrolls_) {
+    const std::uint32_t row = scroll.to;
     const NodeState *list = Find(id);
     if (list != nullptr && row < list->Props().rows) {
       out.push_back(
@@ -1297,7 +1306,8 @@ void WindowModel::EmitScrolls(std::vector<Outbound> &out) {
     }
   }
   scrolls_.clear();
-  for (const auto &[id, target] : scroll_tos_) {
+  for (const auto &[id, scroll] : scroll_tos_) {
+    const std::uint32_t target = scroll.to;
     if (Find(id) != nullptr && Find(target) != nullptr) {
       out.push_back(
           {.message =

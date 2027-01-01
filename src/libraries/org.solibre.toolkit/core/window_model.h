@@ -267,6 +267,20 @@ class WindowModel {
     CountedChanges counted{};
   };
 
+  // The turn's focus request: the field's id, or none for a clear, and what
+  // it added to the turn's changes.
+  struct FocusRequest {
+    std::optional<std::uint32_t> field;
+    CountedChanges counted{};
+  };
+
+  // A view's scroll: the row or node it scrolls to, and what it added to the
+  // turn's changes.
+  struct Scroll {
+    std::uint32_t to = 0;
+    CountedChanges counted{};
+  };
+
   /// What `CheckWindow` checks of a window of a desktop kind.
   [[nodiscard]] static std::expected<void, Error> CheckDesktopWindow(
       const WindowSpec &spec, std::size_t of_kind);
@@ -285,6 +299,15 @@ class WindowModel {
   }
   void Join(NodeState &subtree);
   void Leave(NodeState &subtree);
+  // Forgets the focus moves, scrolls and focus request of the node `id`, which
+  // leaves: none is sent, so none counts any longer.
+  void ForgetRequests(std::uint32_t id);
+  // Makes `field`, or a clear for none, the turn's focus request.
+  void RequestFocusOf(std::optional<std::uint32_t> field);
+  // Makes `to` the turn's scroll of the view `view` among `scrolls`.
+  [[nodiscard]] std::expected<void, Error> RequestScrollOf(
+      std::map<std::uint32_t, Scroll> &scrolls, std::uint32_t view,
+      std::uint32_t to);
   // Tells the window's events of a field, area or pressable box that leaves.
   void TellLeft(const NodeState &node) const;
   // The nodes the subtree's nodes are linked to by a label's link: the
@@ -382,15 +405,15 @@ class WindowModel {
   std::vector<std::uint32_t> refused_grids_;
   // Whether the title changed since the worker was told of it.
   bool title_dirty_ = false;
-  // The turn's last focus request: the field's id, or none for a clear; and
-  // each list's last scroll, by the list's id (files-app R37, R38).
-  std::optional<std::optional<std::uint32_t>> focus_;
+  // The turn's last focus request, and each list's last scroll, by the list's
+  // id (files-app R37, R38).
+  std::optional<FocusRequest> focus_;
   // Each group's last focus move, by the group's id
   // (controls-state-in-app-part-1 R12).
   std::map<std::uint32_t, FocusMove> focus_moves_;
-  std::map<std::uint32_t, std::uint32_t> scrolls_;
+  std::map<std::uint32_t, Scroll> scrolls_;
   // Each scroll view's last scroll to a node, by the view's id.
-  std::map<std::uint32_t, std::uint32_t> scroll_tos_;
+  std::map<std::uint32_t, Scroll> scroll_tos_;
 };
 
 }  // namespace solibre::toolkit::detail
