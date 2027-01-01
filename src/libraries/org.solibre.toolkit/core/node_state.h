@@ -348,6 +348,10 @@ class NodeState {
   /// Keeps the width of a drag the worker made, with its serial, without
   /// sending it back (toolkit-showcase R9). Of a divider.
   void Divide(std::int32_t width, std::uint32_t serial);
+  /// As above, for a drag the app follows itself: the divider's width and its
+  /// pane's, which the worker is then sent. It is never refused
+  /// (controls-state-in-app-part-1 R1).
+  void Divide(std::int32_t width);
 
   /// A text area's copy of its text; null for any other kind of node.
   [[nodiscard]] AreaCopy *Area() const { return area_.get(); }

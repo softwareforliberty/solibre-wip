@@ -10,9 +10,11 @@
 // asks)
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -20,10 +22,14 @@
 #include "../fake_platform.h"
 #include "api/split_view_access.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/button.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/split_view.h"
+#include "solibre/toolkit/types.h"
 // jscpd:ignore-end
 
 // The numbers are widths, limits and serials, in units.
@@ -33,12 +39,17 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Button;
+using solibre::toolkit::Column;
+using solibre::toolkit::Environment;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::SplitView;
 using solibre::toolkit::detail::SplitViewAccess;
 using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::EnvironmentWithTheme;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
@@ -62,6 +73,249 @@ app::SetDivider TheDivider(Harness &harness) {
 // The worker's report of a drag of the divider to 240, at serial 4.
 app::Divided DraggedTo240() {
   return {.window = 1, .node = kDivider, .serial = 4, .width = 240};
+}
+
+// The worker's event of the divider, node `node`, at `x` units across from
+// where its left edge was at the press.
+app::BoxPointer OnDivider(app::BoxPointerKind kind, std::int32_t x,
+                          std::uint32_t node = kDivider) {
+  return {.window = 1,
+          .node = node,
+          .kind = kind,
+          .button = app::BoxButton::kLeft,
+          .x = x * 256};
+}
+
+// The press at 2 across, then a drag `right` units from it.
+app::BoxPointer Press() { return OnDivider(app::BoxPointerKind::kPress, 2); }
+app::BoxPointer DragBy(std::int32_t right) {
+  return OnDivider(app::BoxPointerKind::kDrag, 2 + right);
+}
+app::BoxPointer ReleaseBy(std::int32_t right) {
+  return OnDivider(app::BoxPointerKind::kRelease, 2 + right);
+}
+
+// The width of the sidebar pane as the worker was last sent it.
+std::int32_t PaneWidth(Harness &harness) {
+  return LastFor<app::SetBox>(harness.Platform(), TheDivider(harness).pane)
+      .item.width;
+}
+
+// Covers: controls-state-in-app-part-1 R14, R15
+void TestAPressAndADragResizeThePaneAndTheReleaseMovesItOnceMore() {
+  Harness harness;
+  const auto &split = ContentOf<SplitView>(harness);
+
+  Expect(harness.Run({Messages(Press()), Messages(DragBy(50))}) == 1);
+
+  Expect(split.SidebarWidth() == 250);
+  Expect(TheDivider(harness).width == 250 && PaneWidth(harness) == 250);
+
+  Harness released;
+  const auto &other = ContentOf<SplitView>(released);
+  Expect(released.Run({Messages(Press()), Messages(DragBy(50)),
+                       Messages(ReleaseBy(70)), Messages(DragBy(90))}) == 1);
+
+  Expect(other.SidebarWidth() == 270);
+  Expect(TheDivider(released).width == 270 && PaneWidth(released) == 270);
+}
+
+// Covers: controls-state-in-app-part-1 R16
+void TestEachChangeOfADragRunsTheWatcherThenTheHandlerOnce() {
+  Harness harness;
+  auto &split = ContentOf<SplitView>(harness);
+  std::vector<int> heard;
+  SplitViewAccess::WatchSidebarWidth(split, [&split, &heard](int width) {
+    Expect(split.SidebarWidth() == width);
+    heard.push_back(width);
+  });
+  split.OnSidebarWidth([&heard](int width) { heard.push_back(-width); });
+
+  // Held at 320 by the limit, the third move changes nothing.
+  Expect(harness.Run({Messages(Press()), Messages(DragBy(0)),
+                      Messages(DragBy(50)), Messages(DragBy(500)),
+                      Messages(DragBy(600)), Messages(ReleaseBy(500))}) == 1);
+
+  Expect(heard == std::vector<int>{250, -250, 320, -320});
+}
+
+// A view pressed and dragged 50 right, then changed by `change` in a turn of
+// its own, then moved 70 right: the width it is left with.
+int WidthAfterAChangeInADrag(const std::function<void(SplitView &)> &change) {
+  Harness harness;
+  auto &split = ContentOf<SplitView>(harness);
+
+  InTurns(harness, {[] {}, [&] { change(split); }},
+          {Messages(Press(), DragBy(50)), Messages(DragBy(70), ReleaseBy(70))});
+
+  return split.SidebarWidth();
+}
+
+// Covers: controls-state-in-app-part-1 R15: each is undone in the same turn,
+// so the divider still hears the later moves.
+void TestAViewThatCannotBeDraggedForAMomentEndsTheDrag() {
+  Expect(WidthAfterAChangeInADrag([](SplitView &split) {
+           Expect(split.SetCollapsed(true).has_value());
+           Expect(split.SetCollapsed(false).has_value());
+         }) == 250);
+  Expect(WidthAfterAChangeInADrag([](SplitView &split) {
+           SplitViewAccess::FixPaneWidth(split, 48);
+           SplitViewAccess::FixPaneWidth(split, std::nullopt);
+         }) == 250);
+  Expect(WidthAfterAChangeInADrag([](SplitView &split) {
+           SplitViewAccess::SetDividerEnabled(split, false);
+           SplitViewAccess::SetDividerEnabled(split, true);
+         }) == 250);
+}
+
+// Covers: controls-state-in-app-part-1 R15
+void TestACancelKeepsTheWidthAndEndsTheDrag() {
+  Harness harness;
+  const auto &split = ContentOf<SplitView>(harness);
+
+  Expect(harness.Run({Messages(Press()), Messages(DragBy(50)),
+                      Messages(OnDivider(app::BoxPointerKind::kCancel, 2 + 90)),
+                      Messages(DragBy(100))}) == 1);
+
+  Expect(split.SidebarWidth() == 250);
+}
+
+// A split view added to `column`, which, as the window's content, is node 1:
+// the view is then node 2 and its divider 5.
+SplitView &AddedTo(Column &column) {
+  auto added = column.Add(std::make_unique<SplitView>());
+  Expect(added.has_value());
+  return added->get();
+}
+
+// Covers: controls-state-in-app-part-1 R15
+void TestAViewTakenOutOfItsWindowInADragAndPutBackHasNoDrag() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+  SplitView &split = AddedTo(column);
+  app::BoxPointer press = Press();
+  app::BoxPointer drag = DragBy(50);
+  app::BoxPointer later = DragBy(70);
+  press.node = drag.node = later.node = 5;
+
+  InTurns(harness,
+          {[] {},
+           [&] {
+             auto removed = column.Remove(split);
+             Expect(removed.has_value() &&
+                    column.Add(std::move(*removed)).has_value());
+           }},
+          {Messages(press, drag), Messages(later)});
+
+  Expect(split.SidebarWidth() == 250);
+}
+
+// Covers: controls-state-in-app-part-1 R14: the divider takes presses, so a
+// split view is under no button.
+void TestASplitViewAddedToABoxUnderAButtonIsRefused() {
+  Harness harness;
+  auto &button = ContentOf<Button>(harness, std::string("Tile"));
+  auto content = button.SetContent(std::make_unique<Column>());
+  Expect(content.has_value());
+  auto &column = static_cast<Column &>(content->get());
+
+  Expect(Is(column.Add(std::make_unique<SplitView>()),
+            Error::kControlUnderButton));
+
+  Expect(harness.Run() == 1);
+}
+
+// Covers: controls-state-in-app-part-1 R15: the drag ends with the worker, and
+// the new worker is sent the width dragged to.
+void TestAReplacedWorkerEndsTheDragAndIsSentTheWidth() {
+  Harness harness;
+  const auto &split = ContentOf<SplitView>(harness);
+
+  Expect(harness.Run({Messages(Press()), Messages(DragBy(50)),
+                      Messages(app::Session{2}), Messages(DragBy(100))}) == 1);
+
+  Expect(split.SidebarWidth() == 250);
+  Expect(TheDivider(harness).width == 250 && PaneWidth(harness) == 250);
+}
+
+// Covers: controls-state-in-app-part-1 R14: the app's width and limits apply
+// at once, and the next move sets the width from the press again.
+void TestTheAppsWidthAndLimitsInADragHoldUntilTheNextMove() {
+  Harness harness;
+  auto &split = ContentOf<SplitView>(harness);
+  std::vector<int> seen;
+
+  InTurns(harness,
+          {[] {},
+           [&] {
+             Expect(split.SetSidebarWidth(180).has_value());
+             seen.push_back(split.SidebarWidth());
+           },
+           [&] {
+             seen.push_back(split.SidebarWidth());
+             Expect(split.SetSidebarLimits(160, 230).has_value());
+             seen.push_back(split.SidebarWidth());
+           }},
+          {Messages(Press(), DragBy(50)), Messages(DragBy(60)),
+           Messages(DragBy(70))});
+
+  Expect(seen == std::vector<int>{180, 260, 230});
+  Expect(split.SidebarWidth() == 230);
+}
+
+// Covers: controls-state-in-app-part-1 R7
+void TestAPressOnADividerThatCannotBeDraggedStartsNoDrag() {
+  Harness harness;
+  auto &split = ContentOf<SplitView>(harness);
+
+  InTurns(harness,
+          {[&] { SplitViewAccess::SetDividerEnabled(split, false); },
+           [&] { SplitViewAccess::SetDividerEnabled(split, true); },
+           [&] { Expect(split.SetCollapsed(true).has_value()); },
+           [&] { Expect(split.SetCollapsed(false).has_value()); }},
+          {Messages(Press()), Messages(DragBy(50)), Messages(Press()),
+           Messages(DragBy(50))});
+
+  Expect(split.SidebarWidth() == 200);
+}
+
+// Covers: controls-state-in-app-part-1 R16: on a release too, nothing of the
+// view is read once a handler may have destroyed it.
+void TestAHandlerMayDestroyTheViewOnADragAndOnARelease() {
+  for (const app::BoxPointer &move : {DragBy(50), ReleaseBy(50)}) {
+    Harness harness;
+    auto &column = ContentOf<Column>(harness);
+    SplitView &split = AddedTo(column);
+    int calls = 0;
+    SplitViewAccess::WatchSidebarWidth(split, [&](int) {
+      ++calls;
+      Expect(column.Remove(split).has_value());
+    });
+    split.OnSidebarWidth([&calls](int) { ++calls; });
+    app::BoxPointer press = Press();
+    app::BoxPointer moved = move;
+    press.node = moved.node = 5;
+
+    Expect(harness.Run({Messages(press), Messages(moved)}) == 1);
+
+    Expect(calls == 2);
+  }
+}
+
+// Covers: controls-state-in-app-part-1 R14: a drag is never refused for want
+// of room in the turn's changes.
+void TestADragStillResizesThePaneInAFullTurn() {
+  Harness harness;
+  const auto &split = ContentOf<SplitView>(harness);
+  harness.App().OnEnvironment([&harness](const Environment &) {
+    while (harness.App().OpenDocument("/home/user/a.txt").has_value()) {
+    }
+  });
+
+  Expect(harness.Run({Messages(EnvironmentWithTheme(), Press(), DragBy(50))}) ==
+         1);
+
+  Expect(split.SidebarWidth() == 250);
 }
 
 // The parent of the label with `text`.
@@ -448,6 +702,17 @@ void TestTheFocusRingSettingIsSentOnTheDivider() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestADragStillResizesThePaneInAFullTurn();
+  TestAHandlerMayDestroyTheViewOnADragAndOnARelease();
+  TestAPressOnADividerThatCannotBeDraggedStartsNoDrag();
+  TestTheAppsWidthAndLimitsInADragHoldUntilTheNextMove();
+  TestAReplacedWorkerEndsTheDragAndIsSentTheWidth();
+  TestASplitViewAddedToABoxUnderAButtonIsRefused();
+  TestAViewTakenOutOfItsWindowInADragAndPutBackHasNoDrag();
+  TestACancelKeepsTheWidthAndEndsTheDrag();
+  TestAViewThatCannotBeDraggedForAMomentEndsTheDrag();
+  TestEachChangeOfADragRunsTheWatcherThenTheHandlerOnce();
+  TestAPressAndADragResizeThePaneAndTheReleaseMovesItOnceMore();
   TestTheFocusRingSettingIsSentOnTheDivider();
   TestTheDividerNamesThePaneThatHoldsTheSidebarAtItsDefaultWidth();
   TestASidebarWidthWithinTheLimitsIsSentAndOneOutsideIsRefused();

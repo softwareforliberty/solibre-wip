@@ -471,6 +471,20 @@ void NodeState::Divide(std::int32_t width, std::uint32_t serial) {
   props_.seen = serial;
 }
 
+void NodeState::Divide(std::int32_t width) {
+  props_.divider_width = width;
+  if (window_ == nullptr) {
+    return;
+  }
+  window_->RecordChanged(*this);
+  // The divider's pane is a sibling, which `SetDivider` saw to.
+  const auto pane = std::ranges::find(parent_->children_, props_.divider_pane);
+  if (pane != parent_->children_.end()) {
+    (*pane)->props_.item.width = width;
+    window_->RecordChanged(**pane);
+  }
+}
+
 void NodeState::Choose(display::protocol::app::ChoiceState state,
                        std::uint32_t serial) {
   props_.choice_state = state;

@@ -431,6 +431,9 @@ Properties DividerLook() {
   properties.item.width = kSeparatorWidth;
   properties.item.shrink = 0;
   properties.item.align_self = app::AlignSelf::kStretch;
+  // Not sent, as `set-divider` has no such field: with it a divider that
+  // leaves its window ends its press, and is under no button.
+  properties.pointer_buttons = kLeftButton;
   return properties;
 }
 

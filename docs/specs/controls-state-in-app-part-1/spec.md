@@ -174,6 +174,11 @@ label are the glossary's.
 
   Acceptance: a pane at 200 of 160 to 320, pressed and moved 50 right, is 250;
   500 right, 320; then back to 10 right, 210.
+
+  The divider takes presses as a box that does so does, so a split view is
+  under no button at any depth: adding one to a box already under a button is
+  refused with `kControlUnderButton`, as `Button::SetContent` already refuses
+  it.
 - **R15:** The release's place counts as a last move, and the width stays. The
   drag also ends, keeping the width it last had, when the pane is collapsed,
   the divider is disabled or hidden (as in compact mode), its split view or
@@ -319,6 +324,9 @@ dropped (R8), A2 and A4. The rest fill in details:
   limit.
 - **A4:** `OnSidebarWidth` isn't limited to the last width after a hang (R16).
   The user's decision was about flip controls, and today it runs for each.
+- **A5:** With a minimum width of 0, a drag to 0 hides the pane, as today,
+  and a `SetSidebarLimits` during that drag then ends it: an exception to R14,
+  as a pane of width 0 has no divider to drag.
 
 ## Open questions
 
@@ -334,3 +342,5 @@ None.
 | 2027-01-01 | R6 | A flip control's `clicked` carries the modifier keys held | `app.kdl` says a `region`'s modifiers are the keys held, and a button's click carries them |
 | 2027-01-01 | R23 | files-app's R39 and `focus-field` row are named without a condition | The design changes what the message says (design-1 project-docs-reviewer 2) |
 | 2027-01-01 | R21 | The decision record is 0048, not 0047 | master's 0047 is now the record about Files |
+| 2027-01-01 | R14 | A split view added to a box already under a button is refused | The toolkit's divider now takes presses; `Button::SetContent` already refused it |
+| 2027-01-01 | R14 | A5: a minimum width of 0 is an exception | A pane of width 0 has no divider to drag, as today |

@@ -147,8 +147,8 @@ struct TickMarkShape {
 /// A tick mark in a cell of a line along `axis`.
 [[nodiscard]] Properties SliderTickMarkLook(Axis axis,
                                             const TickMarkShape &shape);
-/// A split view's divider (toolkit-showcase R9): a 1-unit line the worker
-/// drags, stretched across its row.
+/// A split view's divider (toolkit-showcase R9): a 1-unit line the user drags
+/// with the left button, stretched across its row.
 [[nodiscard]] Properties DividerLook();
 /// A toolbar (R21): a column 40 high, its row stretched across it.
 [[nodiscard]] Properties ToolbarLook();

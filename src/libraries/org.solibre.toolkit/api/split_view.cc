@@ -19,7 +19,9 @@
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
+#include "core/divider_drag.h"
 #include "core/edits.h"
+#include "core/events.h"
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
@@ -76,6 +78,8 @@ struct SplitView::Layers {
   int least = kDefaultLeast;
   int most = kDefaultMost;
   std::optional<int> fixed;
+  // The drag of the divider that a press began.
+  std::optional<detail::DividerDrag> drag;
   bool collapsed = false;
   bool draggable = true;
   bool overlaid = false;
@@ -89,6 +93,10 @@ struct SplitView::Layers {
   // Builds the overlay layer, hidden: a column for the sidebar, a line and a
   // scrim that takes the click outside the column.
   void BuildOverlay();
+  // Follows a press, drag, release or cancel of the divider, the pane's width
+  // with it (controls-state-in-app-part-1 R14, R15). The new width, if it
+  // changed.
+  [[nodiscard]] std::optional<int> Drag(const detail::PointerInput &pointer);
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -184,7 +192,46 @@ SplitView::SplitView()
       handler(width);
     }
   });
+  layers.divider->Node().OnPointer([this](const detail::PointerInput &pointer) {
+    const std::optional<int> width = layers_->Drag(pointer);
+    if (!width) {
+      return;
+    }
+    // Copied first, as either may destroy the view.
+    const auto watcher = layers_->watch_sidebar_width;
+    const auto handler = on_width_;
+    if (watcher) {
+      watcher(*width);
+    }
+    if (handler) {
+      handler(*width);
+    }
+  });
   Apply();
+}
+
+std::optional<int> SplitView::Layers::Drag(
+    const detail::PointerInput &pointer) {
+  if (pointer.kind == detail::BoxPointerKind::kPress) {
+    drag.emplace(pointer.x, width);
+    return std::nullopt;
+  }
+  if (pointer.kind == detail::BoxPointerKind::kCancel) {
+    drag.reset();
+  }
+  if (!drag) {
+    return std::nullopt;
+  }
+  const int dragged = drag->WidthAt(pointer.x, least, most);
+  if (pointer.kind != detail::BoxPointerKind::kDrag) {
+    drag.reset();
+  }
+  if (dragged == width) {
+    return std::nullopt;
+  }
+  width = dragged;
+  divider->Node().State().Divide(dragged);
+  return dragged;
 }
 
 SplitView::~SplitView() {
@@ -329,12 +376,17 @@ void SplitView::WatchOverlayDismissed(std::function<void()> watcher) {
 }
 
 void SplitView::Apply() {
-  const Layers &layers = *layers_;
+  Layers &layers = *layers_;
   // A collapsed pane takes no width and shows no divider (R10). A divider
   // that can't be dragged is held at the width shown, by its limits.
   const int shown = layers.collapsed ? 0 : layers.fixed.value_or(layers.width);
   const bool draggable =
       shown > 0 && layers.draggable && !layers.fixed.has_value();
+  // A drag ends with its divider's use, though the divider may come back in
+  // the same turn (controls-state-in-app-part-1 R15).
+  if (!draggable) {
+    layers.drag.reset();
+  }
   [[maybe_unused]] const auto pane_width =
       layers.pane->SetWidth(Length::Units(shown));
   [[maybe_unused]] const auto pane_hidden =
