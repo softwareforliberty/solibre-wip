@@ -32,18 +32,6 @@ constexpr std::uint32_t kOpeningClick = 2;
 
 }  // namespace
 
-bool Reaches(Reach reach, const fileoperations::Places &places,
-             const std::string &path) {
-  if (!fileoperations::IsRootOrPlain(path)) {
-    return false;
-  }
-  if (reach.extent == Extent::kHome &&
-      !fileoperations::AtOrBelow(path, places.home)) {
-    return false;
-  }
-  return reach.with_trash || !fileoperations::AtOrBelow(path, places.trash);
-}
-
 Browser::Browser(fileoperations::Places places,
                  fileoperations::FolderSource &source, RowSelection &selection,
                  Reach reach)

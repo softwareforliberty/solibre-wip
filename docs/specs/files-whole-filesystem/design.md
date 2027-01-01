@@ -111,6 +111,8 @@ one new header is the chooser's `reach.h`.
     `with_trash`. Moved from `browser.h`, which includes it: `sidebar.h`
     takes a `Reach` and `browser.h` includes `sidebar.h`, so `Reach` gets
     a header below both.
+    - Now: files-whole-filesystem-minors R1: `Reaches` is defined in
+      `core/reach.cc`, not `core/browser.cc`.
   - `sidebar.h`: `kComputerName` (`Computer`), the one spelling of the
     place, the title, the path bar's root and Files' Properties title. `SidebarButtons(places,
     pins, reach)`: at whole extent the Computer button (`/`, role
@@ -357,3 +359,4 @@ Every rule file-libraries set holds unchanged, with one header list grown:
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-31 | Files (`texts`), Testing | `PropertiesTitle` names `/` by `kComputerName`; `files-core` tests it. | Design review 1, architecture-reviewer 1 (spec R4). |
+| 2027-01-01 | File-chooser core | `Reaches` is defined in `core/reach.cc`. | files-whole-filesystem-minors R1. |
