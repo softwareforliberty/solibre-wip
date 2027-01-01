@@ -302,3 +302,4 @@ None.
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-31 | R4 | Properties of `/` is titled `Computer Properties`. | Design review 1, architecture-reviewer 1: `/` had no Properties title. |
+| 2027-01-01 | Constraints | ADR 0047 also amends ADR 0016 for the four ABI changes, `kNotPath` last in `GoToReason`. | Rebuild review 1, project-docs-reviewer: ADR 0016 promises a stable ABI. |
