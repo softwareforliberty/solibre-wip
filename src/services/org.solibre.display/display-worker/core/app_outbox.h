@@ -14,10 +14,12 @@
 // counted apart, a further one replacing the newest of its press, the newest
 // `cells-set` or
 // `cells-refused` of each grid, and for the desktop the newest `found-app` and
-// `app-state` of each app, the newest focused set and one `dismiss`; all others
-// are dropped. One due `ping` is kept apart and goes first. A settle ping
-// (steadier-speed-checks R19) goes after everything sent or kept before it,
-// and is kept in the queue in order, up to 16, a 17th being dropped. Pure.
+// `app-state` of each app, the newest focused set and one `dismiss`; each
+// `region` of a flip control's click, one of the 1,024
+// (controls-state-in-app-part-1 R8); all others are dropped. One due `ping` is
+// kept apart and goes first. A settle ping (steadier-speed-checks R19) goes
+// after everything sent or kept before it, and is kept in the queue in order,
+// up to 16, a 17th being dropped. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_APP_OUTBOX_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_APP_OUTBOX_H_
 
@@ -41,6 +43,11 @@ namespace solibre::display {
 
 class AppOutbox {
  public:
+  /// What becomes of a `region` the connection can't take: a flip control's
+  /// click is kept, as the app holds the control's state
+  /// (controls-state-in-app-part-1 R8).
+  enum class RegionKeeping : std::uint8_t { kDropped, kKept };
+
   /// An outbox over `output`, which outlives it.
   explicit AppOutbox(WorkerOutput &output) : output_(&output) {}
 
@@ -52,15 +59,18 @@ class AppOutbox {
   /// `text-viewport` (replacing the one of its node), a `key`, `text-pointer`,
   /// `text-focus`, `grid-pointer` or `box-pointer` (in order, up to 1,024, a
   /// box press's release or `cancel` past them; a `box-pointer` drag given
-  /// with `every` in a 1,024 of its own), a desktop
+  /// with `every` in a 1,024 of its own), a `region` given with `kKept` (one
+  /// of those 1,024, never merged), a desktop
   /// message (a `found-app` or `app-state` replacing the one for the same app,
   /// a `focused-app` dropping the focused set kept before it, one `dismiss`),
   /// or a `quit`, `reopen`, `settings`, `picked` or `open` (as `KeptMessages`
   /// keeps them), and dropped otherwise.
   void Send(const protocol::app::FromWorker &message,
-            protocol::app::KeepDrags drags = protocol::app::KeepDrags::kNewest);
+            protocol::app::KeepDrags drags = protocol::app::KeepDrags::kNewest,
+            RegionKeeping regions = RegionKeeping::kDropped);
 
-  /// Drops what is kept of the boxes of `window`, which has closed.
+  /// Drops what is kept of the boxes and flip controls of `window`, which has
+  /// closed.
   void DropWindow(std::uint32_t window);
 
   /// Sends a `ping` after the messages sent or kept so far. The serial when

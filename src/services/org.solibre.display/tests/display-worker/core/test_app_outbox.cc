@@ -4,8 +4,9 @@
 //
 // What the worker sends its app when the app's connection is full: the
 // newest `flipped` of each switch, `rows-wanted` of each list and `resized` of
-// each window are kept, and one due `ping`, which goes first; every other
-// message is dropped, and nothing is sent out of order.
+// each window are kept, each input and each flip control's click, and one due
+// `ping`, which goes first; every other message is dropped, and nothing is
+// sent out of order.
 #include "core/app_outbox.h"
 
 #include <cstddef>
@@ -325,6 +326,72 @@ void TestAFullConnectionDropsEveryOtherMessage() {
   Expect(!full.outbox.WantsWritable());
   full.GiveRoomAndWrite();
   Expect(full.output.Log().empty());
+}
+
+// A click on the flip control `node` of `window`, sent to be kept.
+void SendClick(FullConnection &full, std::uint32_t node,
+               std::uint32_t window = 1) {
+  full.outbox.Send(app::Region{.window = window,
+                               .region = node,
+                               .kind = app::RegionKind::kClicked,
+                               .count = 1},
+                   app::KeepDrags::kNewest, AppOutbox::RegionKeeping::kKept);
+}
+
+// Covers: controls-state-in-app-part-1 R8: a flip control's click the
+// connection can't take is kept in order with the keys.
+void TestAKeptRegionGoesInOrderAmongTheKeys() {
+  FullConnection full;
+  SendKeys(full, 1);
+  SendClick(full, 4);
+  SendKeys(full, 1);
+
+  full.GiveRoomAndWrite();
+
+  Expect(full.output.Log() ==
+         (Log{"app key 1 b down", "app region 4 clicked", "app key 1 b down"}));
+}
+
+// Covers: controls-state-in-app-part-1 R8: no kept click is merged with
+// another, though both are on one control.
+void TestKeptRegionsAreNeverMerged() {
+  FullConnection full;
+  SendClick(full, 4);
+  SendClick(full, 4);
+
+  full.GiveRoomAndWrite();
+
+  Expect(full.output.Log() ==
+         (Log{"app region 4 clicked", "app region 4 clicked"}));
+}
+
+// Covers: controls-state-in-app-part-1 R8: kept clicks count in the 1,024
+// inputs, and one past them is dropped as a key is.
+void TestAKeptRegionPastTheKeptInputsIsDropped() {
+  FullConnection full;
+  SendClick(full, 4);
+  SendKeys(full, 1022);
+  SendClick(full, 5);
+  SendClick(full, 6);
+
+  full.GiveRoomAndWrite();
+
+  const Log log = full.output.Log();
+  Expect(log.size() == 1024);
+  Expect(!log.empty() && log.back() == "app region 5 clicked");
+}
+
+// Covers: controls-state-in-app-part-1 R8: clicks kept for a window that has
+// closed are dropped, and another window's stay.
+void TestDropWindowDropsThatWindowsKeptRegionsAlone() {
+  FullConnection full;
+  SendClick(full, 4);
+  SendClick(full, 7, 2);
+
+  full.outbox.DropWindow(1);
+  full.GiveRoomAndWrite();
+
+  Expect(full.output.Log() == (Log{"app region 7 clicked"}));
 }
 
 // Covers: file-tracking R46: the input to a field, area or grid is kept in
@@ -972,6 +1039,10 @@ void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAKeptRegionGoesInOrderAmongTheKeys();
+  TestKeptRegionsAreNeverMerged();
+  TestAKeptRegionPastTheKeptInputsIsDropped();
+  TestDropWindowDropsThatWindowsKeptRegionsAlone();
   TestABoxPressCountsInTheInputsAndItsReleaseIsKeptPastThem();
   TestTheEndOfASentPressIsKeptPast1024Inputs();
   TestADroppedPressDropsWhatFollowsUntilTheNextPress();

@@ -130,11 +130,12 @@ constexpr std::size_t kMaxKeptFocused = 1024;
 // core has few settles outstanding at once.
 constexpr std::size_t kMaxKeptSettlePings = 16;
 
-// Whether the message is input to a field, area, grid or box, which is kept
-// in order and counted.
+// Whether the message is input to a field, area, grid, box or flip control,
+// which is kept in order and counted. A `region` is queued only when it is a
+// flip control's click.
 bool IsInput(const app::FromWorker &message) {
   return HoldsAny<app::Key, app::TextPointer, app::TextFocus, app::GridPointer,
-                  app::BoxPointer>(message);
+                  app::BoxPointer, app::Region>(message);
 }
 
 // The message, if it is a `text-pointer` or `box-pointer` drag.
@@ -332,7 +333,11 @@ void AppOutbox::KeepEveryDrag(const app::FromWorker &message,
 void AppOutbox::DropWindow(std::uint32_t window) {
   std::erase_if(queue_, [window](const Entry &entry) {
     const app::BoxPointer *box = BoxPointerOf(entry.message);
-    return box != nullptr && box->window == window;
+    const app::Region *click = entry.message.has_value()
+                                   ? std::get_if<app::Region>(&*entry.message)
+                                   : nullptr;
+    return (box != nullptr && box->window == window) ||
+           (click != nullptr && click->window == window);
   });
   lost_presses_.erase(window);
 }
@@ -432,7 +437,8 @@ bool AppOutbox::Flush(std::vector<std::uint32_t> &pings) {
   return true;
 }
 
-void AppOutbox::Send(const app::FromWorker &message, app::KeepDrags drags) {
+void AppOutbox::Send(const app::FromWorker &message, app::KeepDrags drags,
+                     RegionKeeping regions) {
   if (closed_) {
     return;
   }
@@ -448,7 +454,9 @@ void AppOutbox::Send(const app::FromWorker &message, app::KeepDrags drags) {
     if (KeepMessage(messages_, *kept)) {
       queue_.push_back({.kind = Entry::Kind::kKept, .message = std::nullopt});
     }
-  } else if (Keeps(message)) {
+  } else if (std::holds_alternative<app::Region>(message)
+                 ? regions == RegionKeeping::kKept
+                 : Keeps(message)) {
     Keep(message, drags);
   }
 }
