@@ -135,6 +135,7 @@ std::string FailureLine(const fileoperations::Failure &failure) {
 
 std::string GoToLine(const filechooser::GoToRefusal &refusal) {
   switch (refusal.reason) {
+    case filechooser::GoToReason::kNotPath:
     case filechooser::GoToReason::kOutsideHome:
       return "Files shows only folders in your home folder";
     case filechooser::GoToReason::kNoFolder:

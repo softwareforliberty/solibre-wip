@@ -18,9 +18,11 @@
 
 namespace {
 
+using solibre::filechooser::Extent;
 using solibre::filechooser::GoTo;
 using solibre::filechooser::GoToReason;
 using solibre::filechooser::GoToRefusal;
+using solibre::filechooser::Reach;
 using solibre::filechooser::ShownText;
 using solibre::filechooser::testing::kChooser;
 using solibre::filechooser::testing::kFiles;
@@ -41,16 +43,21 @@ void Fill(solibre::fileoperations::fakes::FileSystem &files) {
   files.resolved["/users/user/to-projects"] = "/users/user/documents/projects";
 }
 
+// What Files' windows reach now: everything, the Trash included.
+constexpr Reach kWhole{.extent = Extent::kWhole, .with_trash = true};
+
 std::expected<std::string, GoToRefusal> Went(
-    solibre::fileoperations::fakes::FileSystem &files,
-    const std::string &text) {
+    solibre::fileoperations::fakes::FileSystem &files, const std::string &text,
+    Reach reach = kFiles) {
   solibre::fileoperations::fakes::FolderSource folders(files);
-  return GoTo(text, folders, kPlaces, kFiles);
+  return GoTo(text, folders, kPlaces, reach);
 }
 
 GoToRefusal Outside() {
   return {.reason = GoToReason::kOutsideHome, .path = {}};
 }
+
+GoToRefusal NotPath() { return {.reason = GoToReason::kNotPath, .path = {}}; }
 
 GoToRefusal NoFolder(const std::string &path) {
   return {.reason = GoToReason::kNoFolder, .path = path};
@@ -115,14 +122,70 @@ void TestTheTrashsItemsFolderCanBeGoneTo() {
          std::string("/users/user/library/trash/items"));
 }
 
-void TestEmptyOrRelativeTextIsOutsideTheHomeFolder() {
+void TestEmptyOrRelativeTextIsNoPath() {
   solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   for (const std::string &text :
-       {"", "documents", "~documents", "./a", "/", "//", " ~"}) {
-    Expect(Went(files, text) == std::unexpected(Outside()));
+       {"", "documents", "~documents", "./a", "//", " ~"}) {
+    Expect(Went(files, text) == std::unexpected(NotPath()));
+    Expect(Went(files, text, kWhole) == std::unexpected(NotPath()));
   }
+}
+
+// Covers: files-whole-filesystem R6, R3, R2: at the whole extent Go to Folder
+// takes `/`, a path outside the home folder, and a link out of home; the
+// folder is given by its resolved path outside the home folder and below
+// `places.home` inside it; text that isn't a path, a file and a missing path
+// are refused as before. At the home extent what is outside stays refused.
+void TestTheWholeExtentGoesToTheRootAndToPathsOutsideHome() {
+  solibre::fileoperations::fakes::FileSystem files;
+  Fill(files);
+  files.Add("/", Kind::kFolder);
+  files.AddFolders("/system/current");
+  const std::string root(1, '/');
+
+  Expect(Went(files, root, kWhole) == root);
+  Expect(Went(files, "/system/", kWhole) == std::string("/system"));
+  Expect(Went(files, "//", kWhole) == std::unexpected(NotPath()));
+  Expect(Went(files, "~", kWhole) == std::string("/users/user"));
+  Expect(Went(files, "~/documents", kWhole) ==
+         std::string("/users/user/documents"));
+  Expect(Went(files, "/etc", kWhole) == std::string("/etc"));
+  Expect(Went(files, "/a/../b", kWhole) == std::unexpected(NotPath()));
+  Expect(Went(files, "~/to-etc", kWhole) == std::string("/etc"));
+  Expect(Went(files, "~/notes.txt", kWhole) ==
+         std::unexpected(NoFolder("/users/user/notes.txt")));
+  Expect(Went(files, "/gone", kWhole) == std::unexpected(NoFolder("/gone")));
+}
+
+void TestALinkOutsideHomeThatLeadsIntoHomeIsGivenBelowTheHomeFolder() {
+  solibre::fileoperations::fakes::FileSystem files;
+  Fill(files);
+  files.Add("/", Kind::kFolder);
+  files.Add("/shortcut", Kind::kLink);
+  files.resolved["/shortcut"] = "/users/user/documents/projects";
+
+  Expect(Went(files, "/shortcut", kWhole) ==
+         std::string("/users/user/documents/projects"));
+}
+
+void TestTheHomeExtentRefusesTheRootAndWhatIsOutsideHome() {
+  solibre::fileoperations::fakes::FileSystem files;
+  Fill(files);
+  files.Add("/", Kind::kFolder);
+  const std::string root(1, '/');
+
+  Expect(Went(files, root) == std::unexpected(Outside()));
+  Expect(Went(files, "/etc") == std::unexpected(Outside()));
+}
+
+void TestAPathOutsideHomeIsShownAsItself() {
+  const std::string root(1, '/');
+
+  Expect(ShownText(kPlaces, "/etc/x") == "/etc/x");
+  Expect(ShownText(kPlaces, root) == root);
+  Expect(ShownText(kPlaces, "/users/userx") == "/users/userx");
 }
 
 void TestAPathOutsideTheHomeFolderIsRefused() {
@@ -141,7 +204,7 @@ void TestADotOrDotDotOrEmptySegmentIsRefused() {
   for (const std::string &text :
        {"~/..", "~/documents/../notes.txt", "~/./documents", "/users/user/..",
         "~//documents", "/users/user//documents", "~/documents/projects/.."}) {
-    Expect(Went(files, text) == std::unexpected(Outside()));
+    Expect(Went(files, text) == std::unexpected(NotPath()));
   }
 }
 
@@ -232,7 +295,11 @@ int main() {
   TestAnAbsolutePathIsTakenAsItIs();
   TestATrailingSlashIsIgnored();
   TestTheTrashsItemsFolderCanBeGoneTo();
-  TestEmptyOrRelativeTextIsOutsideTheHomeFolder();
+  TestEmptyOrRelativeTextIsNoPath();
+  TestTheWholeExtentGoesToTheRootAndToPathsOutsideHome();
+  TestALinkOutsideHomeThatLeadsIntoHomeIsGivenBelowTheHomeFolder();
+  TestTheHomeExtentRefusesTheRootAndWhatIsOutsideHome();
+  TestAPathOutsideHomeIsShownAsItself();
   TestAPathOutsideTheHomeFolderIsRefused();
   TestADotOrDotDotOrEmptySegmentIsRefused();
   TestAPathThatIsNotAFolderOrIsGoneIsNoFolder();

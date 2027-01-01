@@ -13,6 +13,7 @@ namespace solibre::filechooser {
 /// own texts differ for a path outside the home folder.
 [[nodiscard]] inline std::string WindowGoToLine(const GoToRefusal &refusal) {
   switch (refusal.reason) {
+    case GoToReason::kNotPath:
     case GoToReason::kOutsideHome:
       return "Only folders in your home folder can be shown";
     case GoToReason::kNoFolder:
