@@ -108,6 +108,9 @@ class Browser {
   }
   /// Whether the shown folder could be read (R3).
   [[nodiscard]] bool Readable() const { return unreadable_.empty(); }
+  /// Whether the shown folder could be changed when it was last read: the
+  /// port's answer for it (files-whole-filesystem R11).
+  [[nodiscard]] bool Writable() const { return writable_; }
   /// The place of the sidebar that is shown, if the folder is one.
   [[nodiscard]] std::optional<std::size_t> Place() const;
   /// Whether the shown folder is in the Trash.
@@ -219,6 +222,8 @@ class Browser {
   std::shared_ptr<const Arrangement> shown_;
   // The words for a folder that can't be read, else empty.
   std::string unreadable_;
+  // Whether the shown folder could be changed when it was last read.
+  bool writable_ = false;
   std::string message_;
   // The count texts of the folders of this read, by name.
   std::map<std::string, std::string> counts_;

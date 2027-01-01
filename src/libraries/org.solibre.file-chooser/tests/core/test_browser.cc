@@ -784,6 +784,39 @@ void TestTheTrashShowsItsItemsTitledTrash() {
   Expect(!browser.Place());
 }
 
+// Covers: files-whole-filesystem R11, R10: the browser asks the port whether
+// the folder is writable with each read: a change of folder, Back, Forward and
+// its own refresh; an unreadable folder still says why.
+void TestWritableIsReadWithEachRead() {
+  Tree tree;
+  tree.unwritable.insert(kHome + "/pics");
+  Browser browser = Open(tree);
+  Expect(browser.Writable());
+
+  browser.ShowFolder(kHome + "/pics");
+  Expect(!browser.Writable());
+
+  browser.Back();
+  Expect(browser.Writable());
+  browser.Forward();
+  Expect(!browser.Writable());
+
+  browser.Back();
+  tree.unwritable.insert(kHome);
+  browser.Reload();
+  Expect(!browser.Writable());
+}
+
+void TestAnUnreadableFolderStillSaysWhy() {
+  Tree tree;
+  Browser browser = Open(tree);
+
+  browser.ShowFolder(kHome + "/locked");
+
+  Expect(!browser.Readable());
+  Expect(browser.Message() == "This folder can't be opened: Permission denied");
+}
+
 // Covers: files-app R8: the Trash folder isn't made until an entry is moved
 // there, and until then the Trash is empty, not unreadable.
 void TestATrashFolderNotMadeYetIsEmpty() {
@@ -925,6 +958,8 @@ int main() {
   TestAFolderOutsideHomeIsNeverShown();
   TestTheSelectedDocumentIsGivenByItsPath();
   TestTheTrashShowsItsItemsTitledTrash();
+  TestWritableIsReadWithEachRead();
+  TestAnUnreadableFolderStillSaysWhy();
   TestATrashFolderNotMadeYetIsEmpty();
   TestEveryPathThatShowsTheTrashShowsItsItemsOrTheFolderBelowIt();
   TestAFolderOutsideTheTrashShowsNoTrash();

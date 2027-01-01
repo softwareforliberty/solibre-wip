@@ -102,6 +102,7 @@ void Browser::LeaveOutTheTrash(
 void Browser::Load(const std::optional<std::string> &keep) {
   unreadable_.clear();
   counts_.clear();
+  writable_ = source_->Writable(Path());
   auto read = source_->Read(Path());
   if (read) {
     LeaveOutTheTrash(*read);
