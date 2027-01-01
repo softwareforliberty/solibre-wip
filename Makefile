@@ -4124,10 +4124,11 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     _slider-speed: $(call stamped,speed-slider-speed).key
 	$(SPEED_ENV) $(SPEED_OBJ)/slider-speed
 
-    # ── controls-speed (controls-state-in-app-part-1 Q1) ──────────────────────
+    # ── controls-speed (controls-state-in-app-part-1 Q1, Q2) ──────────────────
     # The toolkit and the worker as text-app-speed builds them, timing a click
-    # of a switch whose state the app holds; the audit runs it through
-    # `make _controls-speed`. Nothing here is in the gate.
+    # of a switch and a drag of a split view's divider, whose state the app
+    # holds; the audit runs it through `make _controls-speed`. Nothing here is
+    # in the gate.
     CONTROLS_SPEED_SOURCES = $(filter-out %/text_app_speed.cc, \
         $(TEXT_APP_SPEED_SOURCES)) \
         $(DISPLAY_SRC_DIR)/tests/speed/controls_speed.cc
