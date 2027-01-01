@@ -1381,6 +1381,47 @@ void TestTheHomeFolderIsTitledHomeWithAPathBarFromHome() {
   rig.RunWithNothingRejected();
 }
 
+// The widths of Back, Forward and the filter field, laid out at the window's
+// least width.
+std::array<double, 3> ToolbarControlWidths(Rig &rig) {
+  constexpr double kLeastWidth = 600;
+  const Layout layout = rig.Worker().Laid(
+      rig.Scene(), SizeD{.width = kLeastWidth, .height = kHeight});
+  NodeId field = 0;
+  for (const NodeId id : rig.Scene().Ids()) {
+    if (std::holds_alternative<solibre::display::FieldProps>(
+            rig.Scene().Find(id)->props)) {
+      field = id;
+    }
+  }
+  Expect(field != 0);
+  return {BoxOf(layout, ButtonHolding(rig.Scene(), "\xE2\x80\xB9")).width,
+          BoxOf(layout, ButtonHolding(rig.Scene(), "\xE2\x80\xBA")).width,
+          BoxOf(layout, field).width};
+}
+
+// Covers: files-app R14: a path bar too long for the toolbar takes the whole
+// shortfall, so Back, Forward and the filter field keep their widths.
+void TestALongPathBarLeavesBackForwardAndTheFilterTheirWidths() {
+  Rig rig;
+  const std::string deep =
+      "/a-folder-with-a-long-name/another-folder-with-a-long-name/"
+      "yet-another-folder-with-a-long-name/the-last-folder-with-a-long-name";
+  rig.folders.Set(deep, {});
+  std::array<double, 3> at_home{};
+  rig.Loop().Then([&rig, &at_home] { at_home = ToolbarControlWidths(rig); });
+  GoToPath(rig, deep);
+  rig.Loop().Then([&rig, &at_home] {
+    Expect(ToolbarShows(rig, "the-last-folder-with-a-long-name"));
+    const auto deep_widths = ToolbarControlWidths(rig);
+    Expect(at_home.at(0) > 0);
+    Expect(deep_widths.at(0) == at_home.at(0));
+    Expect(deep_widths.at(1) == at_home.at(1));
+    Expect(deep_widths.at(2) == at_home.at(2));
+  });
+  rig.RunWithNothingRejected();
+}
+
 // Covers: files-whole-filesystem R10: a folder that can't be read shows why.
 void TestAnUnreadableFolderShowsWhyItCannotBeOpened() {
   Rig rig;
@@ -1452,6 +1493,7 @@ int main() {
   TestGoEnclosingShowsTheParentAndBackReturns();
   TestTheComputerPlaceShowsTheRootAndFillsItsButton();
   TestGoToFolderShowsAFolderOutsideHome();
+  TestALongPathBarLeavesBackForwardAndTheFilterTheirWidths();
   TestTheHomeFolderIsTitledHomeWithAPathBarFromHome();
   TestAnUnreadableFolderShowsWhyItCannotBeOpened();
   TestADoubleClickOnADeviceSendsNothing();

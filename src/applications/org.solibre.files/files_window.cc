@@ -262,7 +262,8 @@ void FilesWindow::Raise() {
 }
 
 // Back, Forward, the path bar's place and the filter field, in a toolbar
-// above the content.
+// above the content. Back, Forward and the filter never shrink: the path bar's
+// place grows and takes any shortfall.
 void FilesWindow::BuildToolbar() {
   auto added = view_.Main().Add(std::make_unique<toolkit::Toolbar>());
   if (!added) {
@@ -270,11 +271,13 @@ void FilesWindow::BuildToolbar() {
   }
   toolkit::Toolbar &bar = added->get();
   auto back = std::make_unique<toolkit::Button>(kBackText);
+  Ignore(back->SetShrink(0));
   back->OnClicked([this] {
     ViewMark();
     GoBack();
   });
   auto forward = std::make_unique<toolkit::Button>(kForwardText);
+  Ignore(forward->SetShrink(0));
   forward->OnClicked([this] {
     ViewMark();
     GoForward();
@@ -300,6 +303,7 @@ void FilesWindow::BuildToolbar() {
 void FilesWindow::BuildFilter(toolkit::Toolbar &bar) {
   auto field = std::make_unique<toolkit::SearchField>();
   Ignore(field->SetPlaceholder("Filter"));
+  Ignore(field->SetShrink(0));
   field->SetFirstFocus(false);
   field->SetJoinsUndo(false);
   field->OnEdited([this](const std::string &text) {

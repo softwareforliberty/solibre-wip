@@ -216,6 +216,9 @@ isn't the glossary's bundle Kind.
   Now: files-whole-filesystem R5: outside the home folder the bar's buttons
   start at `Computer` (`/`), not `Home`; in the home folder they start at
   `Home` as before.
+  Now: `‹`, `›` and the filter field never shrink; the path bar's place
+  grows to fill the toolbar and takes any shortfall, so a long path never
+  narrows them.
 - **R15:** Go to Folder… (Super+Shift+G) puts a field, focused by R37, in the
   path bar's place, holding the shown folder as `~` or `~/p` (in the
   Trash, `~/library/trash/items` or `~/library/trash/items/p`), the caret
@@ -688,3 +691,4 @@ None.
 | 2026-12-23 | R20, Window | `Now: toolkit-showcase R35, R37, R38` lines: the sidebar is a sidebar list; "sidebar button" reads as a row of it, everywhere this spec says it | toolkit-showcase R35 to R38 (build batch 6, entries 6.1, 6.2) |
 | 2026-12-25 | R26 | A `Now: toolkit-polish R34, R45` line: the bar is full-width and small, 22 high, holding one growing centered label | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-31 | Out of scope, R3, R4, R7, R11, R14, R15, R19, R29, R41, Menus, Messages, Trash folder | `Now: files-whole-filesystem` lines: Files reaches the whole filesystem (Computer, path bar from `Computer`, any absolute path in Go to Folder with `Type a path that starts with / or ~`, Enclosing Folder on Super+Up, pins and remembered windows anywhere, Trash origins anywhere outside the Trash); New Folder, Rename, Duplicate and Move to Trash are disabled where the folder isn't writable | files-whole-filesystem R17 (build batch 6, entry 6.1) |
+| 2027-01-01 | R14 | A `Now:` line: `‹`, `›` and the filter field never shrink; the path bar's place takes the toolbar's shortfall | A deep folder's path bar shrank Back and Forward until their arrows were hidden (user report) |
