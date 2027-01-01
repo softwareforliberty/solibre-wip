@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/modifiers.h>
@@ -20,8 +21,10 @@
 #include "core/edits.h"
 #include "core/events.h"
 #include "core/looks.h"
+#include "core/mark_values.h"
 #include "core/node_state.h"
 #include "core/slider_model.h"
+#include "core/tick_layout.h"
 #include "core/widget_node.h"
 #include "parts.h"
 #include "slider_ticks.h"
@@ -34,7 +37,61 @@ namespace detail {
 // that the class's layout never changes (slider-follow-ups Q21).
 struct SliderState {
   SliderModel model;
+  Axis axis = Axis::kRow;
+  // The tick marks' choices, the slider's length along itself as the worker
+  // last reported it, in units, and the marks' line while they are on.
+  TickLook look = {};
+  std::int32_t length = 0;
+  std::unique_ptr<TickLine> ticks = nullptr;
 };
+
+namespace {
+
+// The marks a slider's line should show, and how they look.
+struct Wanted {
+  TickLook look;
+  std::vector<ShownMark> marks;
+};
+
+// What `state` calls for, or none while the marks are off.
+std::optional<Wanted> WantedBy(const SliderState &state) {
+  const auto values = state.model.Marks();
+  if (!values) {
+    return std::nullopt;
+  }
+  return Wanted{
+      .look = state.look,
+      .marks = ShownMarks(*values, state.length - SliderModel::kKnobLength,
+                          state.look.distance)};
+}
+
+// Swaps the line of marks under the slider's node `slider` for the one `state`
+// calls for, if it shows anything else; the error for the rule broken, and
+// the old line stays.
+std::expected<void, Error> Swap(NodeState &slider, SliderState &state) {
+  const auto wanted = WantedBy(state);
+  if (!wanted) {
+    if (state.ticks) {
+      slider.Release(state.ticks->Box().Node().State());
+      state.ticks.reset();
+    }
+    return {};
+  }
+  if (state.ticks && state.ticks->Shows(wanted->look, wanted->marks)) {
+    return {};
+  }
+  auto next = std::make_unique<TickLine>(
+      state.axis, wanted->look, SliderModel::kKnobLength, wanted->marks);
+  NodeState *old = state.ticks ? &state.ticks->Box().Node().State() : nullptr;
+  const auto swapped =
+      edit::ReplaceChild(slider, old, next->Box().Node().State());
+  if (swapped) {
+    state.ticks = std::move(next);
+  }
+  return swapped;
+}
+
+}  // namespace
 
 }  // namespace detail
 
@@ -47,6 +104,7 @@ Slider::Slider(const detail::SliderModel &model, Orientation orientation)
   const detail::Axis axis = orientation == Orientation::kVertical
                                 ? detail::Axis::kColumn
                                 : detail::Axis::kRow;
+  state_->axis = axis;
   constexpr auto kKnobSize =
       static_cast<std::int32_t>(detail::SliderModel::kKnobLength);
   track_line_ = std::make_unique<detail::SliderPart>(
@@ -80,6 +138,47 @@ Slider::Slider(const detail::SliderModel &model, Orientation orientation)
     Point(input, vertical);
   });
   Node().OnBoxKey([this](const Key &key) { return TakeKey(key); });
+  Node().OnBoxSized([this, vertical](std::int32_t width, std::int32_t height) {
+    state_->length = vertical ? height : width;
+    // A refusal leaves the old marks, which the next length replaces.
+    [[maybe_unused]] const auto drawn = Redraw();
+  });
+}
+
+std::expected<void, Error> Slider::Redraw() {
+  return detail::Swap(Node().State(), *state_);
+}
+
+std::expected<void, Error> Slider::Update(const detail::SliderModel &model) {
+  const bool on = model.Marks().has_value();
+  if (on != state_->model.Marks().has_value()) {
+    // The slider's length is heard only while its marks are on.
+    if (const auto asked = detail::edit::SetReportSize(Node().State(), on);
+        !asked) {
+      return asked;
+    }
+  }
+  if (model.Share() != state_->model.Share()) {
+    if (const auto shown = Show(model); !shown) {
+      return shown;
+    }
+  }
+  state_->model = model;
+  return Redraw();
+}
+
+std::expected<void, Error> Slider::SetTickMarks() {
+  // Every 10 percent of the range (slider-follow-ups R1).
+  constexpr double kPercentage = 10;
+  detail::SliderModel next = state_->model;
+  return next.SetMarks(detail::MarkPercentage{kPercentage}).and_then([&] {
+    return Update(next);
+  });
+}
+
+std::expected<void, Error> Slider::RemoveTickMarks() {
+  detail::SliderModel next = state_->model;
+  return next.SetMarks(std::nullopt).and_then([&] { return Update(next); });
 }
 
 void Slider::Point(const detail::PointerInput &input, bool vertical) {

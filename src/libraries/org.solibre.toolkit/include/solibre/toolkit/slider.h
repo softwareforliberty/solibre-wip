@@ -63,6 +63,12 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   /// `Error::kOutOfRange`, changing nothing, for a value outside the range or
   /// not finite.
   [[nodiscard]] std::expected<void, Error> SetValue(double value);
+  /// Turns the tick marks on, every 10 percent of the range. They are lines
+  /// beside the slider, which shows as many as its length has room for, once
+  /// the app has heard it. `OnChanged` doesn't run.
+  [[nodiscard]] std::expected<void, Error> SetTickMarks();
+  /// Removes the tick marks, if any.
+  [[nodiscard]] std::expected<void, Error> RemoveTickMarks();
   /// The value.
   [[nodiscard]] double Value() const;
   /// Sets what runs, on the thread of the event loop, once for each change the
@@ -78,6 +84,11 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   // Takes `model` as the slider's, once its value is sent.
   [[nodiscard]] std::expected<void, Error> Keep(
       const detail::SliderModel &model);
+  // Takes `model`, whose marks may be others, and sends what that changes.
+  [[nodiscard]] std::expected<void, Error> Update(
+      const detail::SliderModel &model);
+  // Swaps the line of tick marks, if what it should show has changed.
+  [[nodiscard]] std::expected<void, Error> Redraw();
   // What the worker says of a press on the slider.
   void Point(const detail::PointerInput &input, bool vertical);
   // A key pressed while the slider has the focus: whether it takes it.

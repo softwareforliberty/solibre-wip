@@ -16,6 +16,7 @@
 #include "harness.h"
 #include "in_turns.h"
 #include "protocol/app.h"
+#include "slider_content.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
@@ -43,27 +44,14 @@ using solibre::toolkit::Key;
 using solibre::toolkit::Label;
 using solibre::toolkit::Orientation;
 using solibre::toolkit::Slider;
+using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
-using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::MakeSlider;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
-
-// A slider as the content of the harness's window, node 1.
-Slider &MakeSlider(Harness &harness, double value,
-                   Orientation orientation = Orientation::kHorizontal) {
-  auto made = Slider::Make(0, 100, value, orientation);
-  Expect(made.has_value());
-  auto content = harness.MakeWindow().SetContent(std::move(*made));
-  Expect(content.has_value());
-  return content->get();
-}
-
-app::SetBox BoxOf(Harness &harness, std::uint32_t node) {
-  return LastFor<app::SetBox>(harness.Platform(), node);
-}
 
 // Covers: canvas-slider R17, R19
 void TestASliderIsAFocusableBoxThatTakesTheLeftButton() {

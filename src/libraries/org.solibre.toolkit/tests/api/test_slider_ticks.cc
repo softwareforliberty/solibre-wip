@@ -1,4 +1,4 @@
-// Covers: slider-follow-ups R11, R12, R13, R14
+// Covers: slider-follow-ups R1, R4, R6, R9, R10, R11, R12, R13, R14, R19
 //
 // A slider's tick marks: the boxes of their line, and what the calls that set
 // them send over a fake platform.
@@ -10,11 +10,17 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "api/core_access.h"
 #include "api/slider_ticks.h"
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/tick_layout.h"
+#include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
+#include "slider_content.h"
+#include "solibre/toolkit/separator.h"
+#include "solibre/toolkit/slider.h"
 // jscpd:ignore-end
 
 // The numbers are sizes, in units, and shares of 65,535.
@@ -23,13 +29,22 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Orientation;
+using solibre::toolkit::Slider;
 using solibre::toolkit::detail::Axis;
+using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::ShownMark;
 using solibre::toolkit::detail::SliderLineLook;
 using solibre::toolkit::detail::TickLine;
 using solibre::toolkit::detail::TickLook;
+using solibre::toolkit::testing::BoxOf;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::InTurns;
+using solibre::toolkit::testing::MakeSlider;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::SentOf;
 
 constexpr double kKnob = 16;
 
@@ -41,24 +56,25 @@ std::vector<ShownMark> FourMarks() {
           {.share = 1, .end = true}};
 }
 
-// The node of a line's box, and the record of one of its parts.
+// The node of a line's box.
 const NodeState &LineOf(const TickLine &line) {
   return line.Box().Node().State();
 }
 
-// The records of a line's cells, in order, and of the marks in each.
-std::vector<Properties> CellsOf(const TickLine &line) {
+// The records of the cells of the marks' line `line`, in order, and of the
+// marks in one.
+std::vector<Properties> CellsOf(const NodeState &line) {
   std::vector<Properties> cells;
-  for (const NodeState *cell : LineOf(line).Children()) {
+  for (const NodeState *cell : line.Children()) {
     cells.push_back(cell->Props());
   }
   return cells;
 }
 
-std::vector<Properties> MarksOf(const TickLine &line, std::size_t cell) {
+std::vector<Properties> MarksOf(const NodeState &line, std::size_t cell) {
   std::vector<Properties> marks;
-  if (cell < LineOf(line).Children().size()) {
-    for (const NodeState *mark : LineOf(line).Children().at(cell)->Children()) {
+  if (cell < line.Children().size()) {
+    for (const NodeState *mark : line.Children().at(cell)->Children()) {
       marks.push_back(mark->Props());
     }
   }
@@ -70,7 +86,7 @@ Properties Nth(const std::vector<Properties> &marks, std::size_t index) {
   return index < marks.size() ? marks.at(index) : Properties{};
 }
 
-std::vector<int> GrowsOf(const TickLine &line) {
+std::vector<int> GrowsOf(const NodeState &line) {
   std::vector<int> grows;
   for (const Properties &cell : CellsOf(line)) {
     grows.push_back(cell.item.grow);
@@ -111,8 +127,8 @@ void TestTheLineIsInsetSoThatAMarksCenterIsTheKnobs() {
 void TestTheCellsShareTheTrackAsTheKnobDoes() {
   const TickLine line(Axis::kRow, TickLook{}, kKnob, FourMarks());
 
-  Expect(GrowsOf(line) == std::vector<int>{0, 16384, 16384, 32767, 0});
-  for (const Properties &cell : CellsOf(line)) {
+  Expect(GrowsOf(LineOf(line)) == std::vector<int>{0, 16384, 16384, 32767, 0});
+  for (const Properties &cell : CellsOf(LineOf(line))) {
     Expect(cell.direction == app::Direction::kNone);
     Expect(cell.item.width == 0 && cell.item.height == 44);
   }
@@ -122,9 +138,9 @@ void TestTheCellsShareTheTrackAsTheKnobDoes() {
 void TestEachMarkIsAtItsCellsStartBelowTheKnob() {
   const TickLine line(Axis::kRow, TickLook{}, kKnob, FourMarks());
 
-  Expect(MarksOf(line, 0).empty());
+  Expect(MarksOf(LineOf(line), 0).empty());
   for (std::size_t cell = 1; cell <= 4; ++cell) {
-    const auto marks = MarksOf(line, cell);
+    const auto marks = MarksOf(LineOf(line), cell);
     // The ends and the middle are 4 units longer.
     const int length = cell == 2 ? 6 : 10;
     Expect(marks.size() == 1 && IsAt(Nth(marks, 0), 0, 34, 1, length));
@@ -143,9 +159,9 @@ void TestAColumnRunsFromTheMaximumAndItsMarksAreBesideTheKnob() {
   Expect(set.container.padding_top == "7.5");
   Expect(set.container.padding_bottom == "8.5");
   // 65,535 less the share of each, from the greatest.
-  Expect(GrowsOf(line) == std::vector<int>{0, 32767, 16384, 16384, 0});
-  Expect(IsAt(Nth(MarksOf(line, 1), 0), 34, 0, 10, 1));
-  Expect(IsAt(Nth(MarksOf(line, 3), 0), 34, 0, 6, 1));
+  Expect(GrowsOf(LineOf(line)) == std::vector<int>{0, 32767, 16384, 16384, 0});
+  Expect(IsAt(Nth(MarksOf(LineOf(line), 1), 0), 34, 0, 10, 1));
+  Expect(IsAt(Nth(MarksOf(LineOf(line), 3), 0), 34, 0, 6, 1));
 }
 
 // Covers: slider-follow-ups R11, R12
@@ -153,7 +169,7 @@ void TestBothSidesHaveEachMark() {
   const TickLine line(Axis::kRow, TickLook{.both_sides = true}, kKnob,
                       FourMarks());
 
-  const auto marks = MarksOf(line, 2);
+  const auto marks = MarksOf(LineOf(line), 2);
 
   Expect(marks.size() == 2);
   Expect(IsAt(Nth(marks, 0), 0, 34, 1, 6));
@@ -169,7 +185,7 @@ void TestABarNotCenteredStartsTheCellsAtTheEdge() {
 
   Expect(set.item.height == 34);
   Expect(set.align_items == app::Align::kStart);
-  Expect(IsAt(Nth(MarksOf(line, 2), 0), 0, 24, 1, 6));
+  Expect(IsAt(Nth(MarksOf(LineOf(line), 2), 0), 0, 24, 1, 6));
 }
 
 // Covers: slider-follow-ups R11, R14
@@ -179,7 +195,7 @@ void TestThickAndColoredMarksAreThickAndColored() {
                       kKnob, FourMarks());
 
   const Properties set = LineOf(line).Props();
-  const auto marks = MarksOf(line, 2);
+  const auto marks = MarksOf(LineOf(line), 2);
 
   Expect(set.container.padding_left == "7" &&
          set.container.padding_right == "9");
@@ -191,7 +207,7 @@ void TestThickAndColoredMarksAreThickAndColored() {
 void TestALineWithNoMarksHasOnlyItsThickness() {
   const TickLine line(Axis::kRow, TickLook{}, kKnob, {});
 
-  Expect(CellsOf(line).empty());
+  Expect(CellsOf(LineOf(line)).empty());
   Expect(LineOf(line).Props().item.height == 44);
 }
 
@@ -222,6 +238,162 @@ void TestALineOfABarNotCenteredPutsWhatItHoldsByTheKnobsCenter() {
   }
 }
 
+// The worker's report of the size of the slider, node 1, `length` units along
+// and 44 across.
+app::BoxSized Heard(int length,
+                    Orientation orientation = Orientation::kHorizontal) {
+  const bool vertical = orientation == Orientation::kVertical;
+  return {.window = 1,
+          .node = 1,
+          .width = vertical ? 44 : length,
+          .height = vertical ? length : 44};
+}
+
+// The boxes of `slider`'s own lines: the track's, the knob's and, while its
+// marks are on, theirs.
+std::size_t LinesOf(const Slider &slider) {
+  return CoreAccess::StateOf(slider).Children().size();
+}
+
+// The line of `slider`'s marks, or the slider's own node when it has none.
+const NodeState &MarksLineOf(const Slider &slider) {
+  const auto &lines = CoreAccess::StateOf(slider).Children();
+  return lines.size() == 3 ? *lines.at(2) : CoreAccess::StateOf(slider);
+}
+
+// How many marks show on `slider`.
+std::size_t MarkCountOf(const Slider &slider) {
+  const std::size_t cells = CellsOf(MarksLineOf(slider)).size();
+  return LinesOf(slider) == 3 && cells > 0 ? cells - 1 : 0;
+}
+
+// Covers: slider-follow-ups R10, R12
+void TestMarksTurnedOnBeforeALengthIsHeardAreAsThickAndShowNone() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+
+  Expect(slider.SetTickMarks().has_value());
+  Expect(harness.Run() == 1);
+
+  Expect(BoxOf(harness, 1).report_size);
+  Expect(LinesOf(slider) == 3);
+  Expect(MarksLineOf(slider).Props().item.height == 44);
+  Expect(CellsOf(MarksLineOf(slider)).empty());
+}
+
+// Covers: slider-follow-ups R1, R6, R9
+void TestTurnedOnWithNoFormTheMarksComeEveryTenPercent() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+
+  Expect(slider.SetTickMarks().has_value());
+  Expect(harness.Run({Messages(Heard(160))}) == 1);
+
+  Expect(MarkCountOf(slider) == 11);
+  // The ends and the middle are the longer ones.
+  for (const std::size_t cell : {1U, 6U, 11U}) {
+    Expect(Nth(MarksOf(MarksLineOf(slider), cell), 0).item.height == 10);
+  }
+  Expect(Nth(MarksOf(MarksLineOf(slider), 2), 0).item.height == 6);
+}
+
+// Covers: slider-follow-ups R10, R12
+void TestAVerticalSliderGoesByTheHeightTheWorkerReports() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40, Orientation::kVertical);
+
+  Expect(slider.SetTickMarks().has_value());
+  Expect(harness.Run({Messages(Heard(160, Orientation::kVertical))}) == 1);
+
+  Expect(MarkCountOf(slider) == 11);
+}
+
+// How many nodes a run sends that turns marks on and hears `lengths`, one a
+// wait.
+std::size_t NodesSent(const std::vector<int> &lengths) {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  Expect(slider.SetTickMarks().has_value());
+  std::vector<solibre::toolkit::testing::Batch> later;
+  later.reserve(lengths.size());
+  for (const int length : lengths) {
+    later.emplace_back(Messages(Heard(length)));
+  }
+  Expect(harness.Run(later) == 1);
+  return SentOf<app::NodeAdd>(harness.Platform()).size();
+}
+
+// Covers: slider-follow-ups R10
+void TestALengthThatLeavesTheSameMarksSendsNoBox() {
+  Expect(NodesSent({160, 170}) == NodesSent({160}));
+}
+
+// Covers: slider-follow-ups R8, R10
+void TestALengthThatShowsOtherMarksSwapsTheLine() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+
+  Expect(slider.SetTickMarks().has_value());
+  Expect(harness.Run({Messages(Heard(160)), Messages(Heard(60))}) == 1);
+
+  // 44 units of track: every 20 would be 8.8 apart, but lose the middle mark.
+  Expect(MarkCountOf(slider) == 3);
+}
+
+// Covers: slider-follow-ups R9
+void TestATrackShorterThanTheClosestDistanceShowsNoMarks() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+
+  Expect(slider.SetTickMarks().has_value());
+  Expect(harness.Run({Messages(Heard(20))}) == 1);
+
+  Expect(MarkCountOf(slider) == 0);
+  Expect(MarksLineOf(slider).Props().item.height == 44);
+}
+
+// Covers: slider-follow-ups R1, R19
+void TestRemovingTheMarksLeavesASliderAsOneThatNeverHadAny() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+
+  InTurns(harness,
+          {[&] { Expect(slider.SetTickMarks().has_value()); },
+           [&] { Expect(slider.RemoveTickMarks().has_value()); }},
+          {Messages(Heard(160))});
+
+  Expect(LinesOf(slider) == 2);
+  Expect(!BoxOf(harness, 1).report_size);
+}
+
+// Covers: slider-follow-ups R19
+void TestRemovingMarksThatAreNotOnSendsNothing() {
+  Harness plain;
+  [[maybe_unused]] const Slider &untouched = MakeSlider(plain, 40);
+  Expect(plain.Run() == 1);
+
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  Expect(slider.RemoveTickMarks().has_value());
+  Expect(harness.Run() == 1);
+
+  Expect(harness.Platform().Sent().size() == plain.Platform().Sent().size());
+}
+
+// Covers: slider-follow-ups R4
+void TestTurningTheMarksOnRunsNoHandlerAndKeepsTheValue() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  int calls = 0;
+  slider.OnChanged([&calls](double) { ++calls; });
+
+  Expect(slider.SetTickMarks().has_value());
+
+  Expect(harness.Run({Messages(Heard(160))}) == 1);
+  Expect(calls == 0);
+  Expect(slider.Value() == 40);
+}
+
 }  // namespace
 
 int main() {
@@ -236,6 +408,15 @@ int main() {
   TestALineWithNoMarksHasOnlyItsThickness();
   TestALineSaysWhetherItAlreadyShowsALookAndMarks();
   TestALineOfABarNotCenteredPutsWhatItHoldsByTheKnobsCenter();
+  TestMarksTurnedOnBeforeALengthIsHeardAreAsThickAndShowNone();
+  TestTurnedOnWithNoFormTheMarksComeEveryTenPercent();
+  TestAVerticalSliderGoesByTheHeightTheWorkerReports();
+  TestALengthThatLeavesTheSameMarksSendsNoBox();
+  TestALengthThatShowsOtherMarksSwapsTheLine();
+  TestATrackShorterThanTheClosestDistanceShowsNoMarks();
+  TestRemovingTheMarksLeavesASliderAsOneThatNeverHadAny();
+  TestRemovingMarksThatAreNotOnSendsNothing();
+  TestTurningTheMarksOnRunsNoHandlerAndKeepsTheValue();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

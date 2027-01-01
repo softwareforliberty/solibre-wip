@@ -7,21 +7,17 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
-#include <string>
 #include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../app_rig.h"
 #include "../loopback_platform.h"
-#include "api/core_access.h"
-#include "core/layout.h"
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
-#include "drawing/theme.h"
 #include "protocol/worker.h"
+#include "slider_rig.h"
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/column.h"
@@ -39,12 +35,7 @@ namespace {
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::ColourRole;
 using solibre::display::RectF;
-using solibre::display::Resolve;
-using solibre::display::SizeD;
-using solibre::display::Variant;
-using solibre::display::testing::Rgb;
 using solibre::testing::Expect;
-using solibre::toolkit::Align;
 using solibre::toolkit::Box;
 using solibre::toolkit::Button;
 using solibre::toolkit::Column;
@@ -55,74 +46,19 @@ using solibre::toolkit::PointerEvent;
 using solibre::toolkit::PointerPhase;
 using solibre::toolkit::Slider;
 using solibre::toolkit::Widget;
-using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::testing::At;
-using solibre::toolkit::testing::BoxOf;
+using solibre::toolkit::testing::BoxesOf;
+using solibre::toolkit::testing::ColorAt;
 using solibre::toolkit::testing::FocusWindow;
-using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::kWindow;
 using solibre::toolkit::testing::PressKey;
-using solibre::toolkit::testing::StageOptions;
+using solibre::toolkit::testing::Rig;
+using solibre::toolkit::testing::SliderBoxes;
+using solibre::toolkit::testing::SliderIn;
+using solibre::toolkit::testing::ThemeColor;
 // jscpd:ignore-end
 
-constexpr std::uint32_t kWindow = 1;
-constexpr SizeD kWindowSize{.width = 400, .height = 400};
-
 using Phases = std::vector<PointerPhase>;
-
-// A column in a window of the worker's, over which a case places an area.
-struct Rig : JoinedRig {
-  Rig()
-      // jscpd:ignore-start (each case's rig joins a window of its own to a
-      // worker's screen)
-      : JoinedRig(StageOptions{.scale = 1,
-                               .desktop = false,
-                               .bundle = "",
-                               .screen_width = 1280,
-                               .screen_height = 720}) {
-    Loop().WhenIdle([this] { return Worker().Settle(); });
-    Worker().KeepFrames();
-    auto window = joined.application.CreateWindow(
-        "Pointer", {.width = static_cast<int>(kWindowSize.width),
-                    .height = static_cast<int>(kWindowSize.height)});
-    Expect(window.has_value());
-    // jscpd:ignore-end
-    auto content = window->get().SetContent(std::make_unique<Column>());
-    Expect(content.has_value());
-    root = &content->get();
-  }
-
-  // A filled box of 100 by 50 units.
-  static std::unique_ptr<Box> Block() {
-    auto block = std::make_unique<Box>();
-    Expect(block->SetWidth(Length::Units(100)).has_value());
-    Expect(block->SetHeight(Length::Units(50)).has_value());
-    Expect(block->SetFill("card.fill").has_value());
-    return block;
-  }
-
-  // The box of `widget` in the worker's layout of what the app last sent.
-  [[nodiscard]] RectF BoxOfWidget(const Widget &widget) {
-    return BoxOf(
-        Worker().Laid(Loop().Mirror().Committed(kWindow)->tree, kWindowSize),
-        CoreAccess::StateOf(widget).Id());
-  }
-
-  // The worker's `kind` of the left button at the middle of `widget`.
-  void Send(worker_if::PointerKind kind, const Widget &widget) {
-    worker_if::Pointer pointer = At(kind, BoxOfWidget(widget), kWindow);
-    if (kind == worker_if::PointerKind::kMotion) {
-      pointer.button = worker_if::Button::kNone;
-    }
-    Expect(Worker().Core().OnCore(pointer).has_value());
-  }
-
-  void Press(const Widget &widget) {
-    Send(worker_if::PointerKind::kPress, widget);
-    Send(worker_if::PointerKind::kRelease, widget);
-  }
-
-  Column *root = nullptr;
-};
 
 // An area in `parent` over `content`, whose events go to `heard`.
 PointerArea &AreaOver(Column &parent, std::unique_ptr<Widget> content,
@@ -217,37 +153,6 @@ void TestADisabledAreaHearsNothingAndNeitherDoesTheOneAroundIt() {
   rig.RunWithNothingRejected();
 }
 
-// A slider of 0 to 100 in the column, at the size the app gives it.
-Slider &SliderIn(const Rig &rig, double value,
-                 Orientation orientation = Orientation::kHorizontal) {
-  Expect(rig.root->SetAlign(Align::kStart).has_value());
-  auto made = Slider::Make(0, 100, value, orientation);
-  Expect(made.has_value());
-  auto added = rig.root->Add(std::move(*made));
-  Expect(added.has_value());
-  return added->get();
-}
-
-// The boxes of a slider's parts in the worker's layout.
-struct SliderBoxes {
-  RectF slider;
-  RectF filled;
-  RectF knob;
-};
-
-SliderBoxes BoxesOf(Rig &rig, const Slider &slider, bool vertical = false) {
-  const auto layout = rig.Worker().Laid(
-      rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
-  const auto &lines = CoreAccess::StateOf(slider).Children();
-  Expect(lines.size() == 2);
-  const auto &bars = lines.at(0)->Children();
-  const auto &row = lines.at(1)->Children();
-  Expect(bars.size() == 2 && row.size() == 3);
-  return {.slider = BoxOf(layout, CoreAccess::StateOf(slider).Id()),
-          .filled = BoxOf(layout, bars.at(vertical ? 1 : 0)->Id()),
-          .knob = BoxOf(layout, row.at(1)->Id())};
-}
-
 // Whether two places are within a unit, which the shares round by.
 bool Near(double one, double other) { return std::abs(one - other) <= 1; }
 
@@ -300,19 +205,6 @@ void TestASliderShorterThanItsKnobCentersIt() {
   });
 
   rig.RunWithNothingRejected();
-}
-
-// The frame's color at the middle of `box`, without its alpha.
-std::uint32_t ColorAt(Rig &rig, const RectF &box) {
-  return rig.Worker().Frame(kWindow).At(
-             static_cast<int>(box.x + (box.width / 2)),
-             static_cast<int>(box.y + (box.height / 2))) &
-         0xffffffU;
-}
-
-std::uint32_t ThemeColor(Rig &rig, ColourRole role) {
-  const auto color = Resolve(rig.Worker().ThemeOf(), Variant::kLight).At(role);
-  return Rgb(color.red, color.green, color.blue);
 }
 
 // Covers: canvas-slider R19
