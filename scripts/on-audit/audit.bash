@@ -245,6 +245,13 @@ slider_speed() {
   timed_run slider-speed _slider-speed
 }
 
+# Runs the measurement of the controls whose state the app holds
+# (controls-state-in-app-part-1 Q1), as the sheet's.
+controls_speed() {
+  build_for_timing _controls-speed-build || return
+  timed_run controls-speed _controls-speed
+}
+
 # Runs the image pieces measurement (canvas-slider Q2), as the sheet's.
 image_pieces_speed() {
   build_for_timing _image-pieces-speed-build || return
@@ -1154,6 +1161,7 @@ audit_checks() {
   check 'text area speed' text_area_speed
   check 'sheet speed' sheet_speed
   check 'slider speed' slider_speed
+  check 'controls speed' controls_speed
   check 'image pieces speed' image_pieces_speed
   check 'disk manifest' disk_manifest
   check 'amd64 image' build_amd64_image

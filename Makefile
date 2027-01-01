@@ -4124,6 +4124,29 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     _slider-speed: $(call stamped,speed-slider-speed).key
 	$(SPEED_ENV) $(SPEED_OBJ)/slider-speed
 
+    # ── controls-speed (controls-state-in-app-part-1 Q1) ──────────────────────
+    # The toolkit and the worker as text-app-speed builds them, timing a click
+    # of a switch whose state the app holds; the audit runs it through
+    # `make _controls-speed`. Nothing here is in the gate.
+    CONTROLS_SPEED_SOURCES = $(filter-out %/text_app_speed.cc, \
+        $(TEXT_APP_SPEED_SOURCES)) \
+        $(DISPLAY_SRC_DIR)/tests/speed/controls_speed.cc
+    CONTROLS_SPEED_UNITS = \
+        $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(CONTROLS_SPEED_SOURCES))
+
+    $(call stamped,speed-controls-speed).key: $(CONTROLS_SPEED_UNITS) \
+        $(call missing,$(SPEED_OBJ)/controls-speed)
+	$(call program_link,$@,$(SPEED_OBJ)/controls-speed) $(TEST_CXX) \
+		$(SPEED_FLAGS) $(CONTROLS_SPEED_UNITS) $(NATIVE_UNICODE_LIBS) \
+		$(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
+
+    .PHONY: _controls-speed-build
+    _controls-speed-build: $(call stamped,speed-controls-speed).key
+
+    .PHONY: _controls-speed
+    _controls-speed: $(call stamped,speed-controls-speed).key
+	$(SPEED_ENV) $(SPEED_OBJ)/controls-speed
+
     # ── image-pieces-speed (canvas-slider Q2) ─────────────────────────────────
     # The worker's core alone, as text-area-speed builds it, timing scrolled
     # frames of an image of pieces; the audit runs it through

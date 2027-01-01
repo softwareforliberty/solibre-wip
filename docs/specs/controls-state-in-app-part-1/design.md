@@ -265,11 +265,12 @@ None new.
   app's messages back and read the worker's frame before and after.
 - **Images:** every reference is compared unchanged (R18).
 - **Smoke:** only `step_settings_hung` and its reference change (R19).
-- **Timed (Q1, Q2):** each click or drag is timed to the first frame made
-  after the app's `set-` message is committed, not to the end of the switch's
-  animation. The fake clock's wait for that frame is added to the real time,
-  so the worker's 16 ms pacing can't hide. Each press is held, and each click
-  followed by a pause, until the looks it changed have settled.
+- **Timed (Q1, Q2):** each click or drag is timed to the first frame actually
+  drawn that looks different because of the state the app sent, not to the end
+  of the switch's animation. The frame made at the commit draws nothing new,
+  so it isn't it. Every fake-clock wait for that frame is added to the real
+  time, so the worker's 16 ms pacing can't hide. Each press is held, and each
+  click followed by a pause, until the looks it changed have settled.
 - **Q3:** the public headers' diff holds comments only, and the exported names
   of the two builds are compared by hand once, as the audit may not grow.
 
@@ -327,3 +328,5 @@ No gate rule or breach is added or changed.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2027-01-01 | Testing | The timed check stops at the first frame drawn that looks different because of the app's state | The frame made at the commit draws nothing new, and Q1 speaks of what is drawn |
+| 2027-01-01 | Approach | The decision record is 0048, not 0047 | master's 0047 is now the record about Files |

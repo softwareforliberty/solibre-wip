@@ -170,12 +170,17 @@ class Stage {
     return did;
   }
 
+  /// What runs after each frame `KeepFrames` keeps, given the buffer's pixels.
+  using FrameHook = std::function<void(const display::testing::Image &frame)>;
+
   /// Keeps what the worker draws into each buffer, from here on, so that
-  /// `Frame` can give a window as the worker showed it.
-  void KeepFrames() {
-    output_.OnDraw([this](display::BufferId buffer, int width, int height,
-                          const display::DrawList &list,
-                          const display::Region &region) {
+  /// `Frame` can give a window as the worker showed it, and gives each frame
+  /// to `drawn`.
+  void KeepFrames(FrameHook drawn = {}) {
+    output_.OnDraw([this, drawn = std::move(drawn)](
+                       display::BufferId buffer, int width, int height,
+                       const display::DrawList &list,
+                       const display::Region &region) {
       auto found = frames_.find(buffer);
       if (found == frames_.end()) {
         found =
@@ -186,6 +191,9 @@ class Stage {
       display::PixelTarget target = found->second.Target();
       renderer.Render(list, region, target);
       shown_[output_.WindowOf(buffer)] = buffer;
+      if (drawn) {
+        drawn(found->second);
+      }
     });
   }
   /// The window as the worker last drew it, whole: what a frame holds that the
