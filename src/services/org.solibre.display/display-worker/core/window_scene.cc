@@ -69,6 +69,11 @@ std::uint8_t ButtonsHeldOn(const Tree &tree, const ChangedWindow &changed,
   if (node == nullptr || changed.removed.contains(id)) {
     return 0;
   }
+  // A divider takes the left button while it is enabled, which `StateOf`
+  // says.
+  if (std::holds_alternative<DividerProps>(node->props)) {
+    return 1;
+  }
   const auto *box = std::get_if<BoxProps>(&node->props);
   return box == nullptr ? 0 : box->pointer_buttons;
 }
@@ -226,9 +231,6 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
     events_.push_back(region);
   }
   flips_.insert(flips_.end(), effects.flips.begin(), effects.flips.end());
-  dividers_.insert(dividers_.end(), effects.dividers.begin(),
-                   effects.dividers.end());
-  stale_ = stale_ || !effects.dividers.empty();
   for (const FieldFocus &change : effects.field_focus) {
     if (change.area) {
       area_focus_.push_back(
@@ -633,8 +635,14 @@ bool WindowScene::CaretDue(std::int64_t now) const {
 
 std::optional<protocol::worker::CursorShape> WindowScene::TakeCursor() {
   using Shape = protocol::worker::CursorShape;
-  const std::optional<NodeId> hovered = interaction_.Hovered();
-  const ResolvedNode *node = hovered ? ShownNode(shown_, *hovered) : nullptr;
+  // A held divider keeps its resize cursor wherever the pointer goes
+  // (controls-state-in-app-part-1 R3).
+  const std::optional<NodeId> held = interaction_.HeldBox();
+  const ResolvedNode *node = held ? ShownNode(shown_, *held) : nullptr;
+  if (node == nullptr || node->kind != protocol::app::NodeKind::kDivider) {
+    const std::optional<NodeId> hovered = interaction_.Hovered();
+    node = hovered ? ShownNode(shown_, *hovered) : nullptr;
+  }
   const Shape shape = CursorOver(node);
   if (shape == cursor_) {
     return std::nullopt;
@@ -720,10 +728,6 @@ void WindowScene::ForgetPresses(std::int64_t now, const Styling &styling) {
 
 std::vector<NodeId> WindowScene::TakeFlips() {
   return std::exchange(flips_, {});
-}
-
-std::vector<DividerMove> WindowScene::TakeDividers() {
-  return std::exchange(dividers_, {});
 }
 
 std::vector<protocol::app::Region> WindowScene::TakeEvents() {

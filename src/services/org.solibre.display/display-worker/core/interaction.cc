@@ -489,11 +489,6 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
   press_time_ = time;
   pressed_over_ = true;
   effects.redraw = Visual(frame, hit);
-  if (node->kind == NodeKind::kDivider) {
-    grab_ = DividerGrab{
-        .x = x, .width = node->divider_width, .last = node->divider_width};
-    return effects;
-  }
   if (PressGridPart(*node, x, y, effects)) {
     return effects;
   }
@@ -528,7 +523,6 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
   }
   const NodeId id = *pressed_;
   pressed_.reset();
-  grab_.reset();
   pressed_over_ = false;
   effects.redraw = Visual(frame, id);
   const ResolvedNode *node = FindEnabled(frame, id);
@@ -659,9 +653,7 @@ void Interaction::Drag(const ResolvedFrame &frame, NodeId pressed, double x,
   effects.redraw =
       effects.redraw || (over != pressed_over_ && Visual(frame, pressed));
   pressed_over_ = over;
-  if (node != nullptr && node->kind == NodeKind::kDivider) {
-    DragDivider(*node, x, frame.scale, effects);
-  } else if (node != nullptr) {
+  if (node != nullptr) {
     DragText(*node, x, y, effects);
   }
 }
@@ -683,26 +675,6 @@ void Interaction::DragText(const ResolvedNode &node, double x, double y,
     drag.modifiers = HeldModifiers();
     effects.area_edits.push_back(drag);
   }
-}
-
-// R9: the grabbed divider's pane takes the width it had at the grab plus the
-// pointer's move in units, held within the divider's range before it is
-// rounded, so no move can overflow; a width the drag already gave is not sent
-// again.
-void Interaction::DragDivider(const ResolvedNode &node, double x, double scale,
-                              Effects &effects) {
-  if (!grab_) {
-    return;
-  }
-  const double units = grab_->width + ((x - grab_->x) / scale);
-  const double held = std::clamp(units, static_cast<double>(node.divider_min),
-                                 static_cast<double>(node.divider_max));
-  const int width = static_cast<int>(std::lround(held));
-  if (width == grab_->last) {
-    return;
-  }
-  grab_->last = width;
-  effects.dividers.push_back({.node = node.id, .width = width});
 }
 
 Effects Interaction::Leave(const ResolvedFrame &frame, double y) {
@@ -771,7 +743,10 @@ const ResolvedNode *Interaction::PressBoxAt(const ResolvedFrame &frame,
                                             double x, double y) {
   const std::optional<NodeId> hit = Hit(frame, x, y);
   const ResolvedNode *node = hit ? Find(frame, *hit) : nullptr;
-  return node != nullptr && IsPressBox(*node) ? node : nullptr;
+  // A divider takes its presses as a box does
+  // (controls-state-in-app-part-1 R14).
+  return node != nullptr && (IsPressBox(*node) || IsGrabbable(*node)) ? node
+                                                                      : nullptr;
 }
 
 Effects Interaction::ForgetPresses(const ResolvedFrame &frame) {
@@ -789,7 +764,6 @@ Effects Interaction::ForgetPresses(const ResolvedFrame &frame) {
   effects.redraw = effects.redraw || !key_presses_.empty();
   key_presses_.clear();
   taken_.clear();
-  grab_.reset();
   pressed_over_ = false;
   held_ = 0;
   outside_ = false;

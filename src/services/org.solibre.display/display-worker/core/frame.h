@@ -162,6 +162,8 @@ struct ResolvedNode {
   bool grid_edit = false;
   bool grid_linked = false;
   bool hidden = false;
+  /// Whether the node has a tooltip (toolkit-showcase R47).
+  bool has_tooltip = false;
   /// The control that is the one Tab stop of the nearest box above that names
   /// one, or -1 (toolkit-showcase R4).
   std::int64_t tab_stop = -1;
@@ -187,14 +189,8 @@ struct ResolvedNode {
     return &RingBox() == &choice_box ? choice_radius : radius;
   }
   /// A divider's grab zone, its box 3 units wider each side in device pixels
-  /// cut to the clip, which takes the pointer; and its pane's width and the
-  /// range of it, in units (toolkit-showcase R9).
+  /// cut to the clip, which takes the pointer (toolkit-showcase R9).
   PixelRect grab;
-  int divider_width = 0;
-  int divider_min = 0;
-  int divider_max = 0;
-  /// Whether the node has a tooltip (toolkit-showcase R47).
-  bool has_tooltip = false;
   /// A switch's knob in device pixels cut to the clip, its colour, and its
   /// radius (system-settings R11); the track is the node's fill and radius.
   PixelRect knob;

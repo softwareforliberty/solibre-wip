@@ -428,6 +428,11 @@ class Resolver {
       out.focusable = box->focusable;
       out.pointer_buttons = box->pointer_buttons;
     }
+    // An enabled divider takes the left button
+    // (controls-state-in-app-part-1 R14).
+    if (std::holds_alternative<DividerProps>(node.props) && enabled) {
+      out.pointer_buttons = 1;
+    }
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       out.first_focus = field->first_focus;
     }
@@ -924,24 +929,19 @@ class Resolver {
     if (const auto *choice = std::get_if<ChoiceProps>(&node.props)) {
       ResolveChoice(*choice, out);
     }
-    if (const auto *divider = std::get_if<DividerProps>(&node.props)) {
-      ResolveDivider(*divider, node, out);
+    if (std::holds_alternative<DividerProps>(node.props)) {
+      ResolveDivider(node, out);
     }
     out.has_tooltip = node.tooltip.has_value();
   }
 
   // A divider is a line of the `separator` color, over whose box and 3 units
-  // each side the pointer grabs it; its pane's width and range are the
-  // frame's, for a drag to start from (toolkit-showcase R9).
-  void ResolveDivider(const DividerProps &props, const Node &node,
-                      ResolvedNode &out) const {
+  // each side the pointer grabs it (toolkit-showcase R9).
+  void ResolveDivider(const Node &node, ResolvedNode &out) const {
     constexpr double kGrab = 3;
     Container line;
     line.fill = "separator";
     ResolveContainer(line, node, out);
-    out.divider_width = props.width;
-    out.divider_min = props.min;
-    out.divider_max = props.max;
     out.grab = Intersect(DeviceOf({.x = out.box.x - kGrab,
                                    .y = out.box.y,
                                    .width = out.box.width + (2 * kGrab),

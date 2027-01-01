@@ -132,7 +132,8 @@ class WindowScene {
 
   /// The cursor shape the pointer is over, when it is not the one given the
   /// last time: `text` over an enabled field, `pointer` over an enabled link,
-  /// `arrow` elsewhere (R50). The window starts with the arrow.
+  /// `arrow` elsewhere (R50). A held divider's resize cursor stays wherever the
+  /// pointer goes. The window starts with the arrow.
   [[nodiscard]] std::optional<protocol::worker::CursorShape> TakeCursor();
 
   /// The core knows no shape, as after a new core channel: the next
@@ -158,10 +159,6 @@ class WindowScene {
   /// a key, in order, which the owner tells the app
   /// (controls-state-in-app-part-1 R6).
   [[nodiscard]] std::vector<NodeId> TakeFlips();
-
-  /// The dividers a drag moved since the last call, in order, which the owner
-  /// sets in the trees and tells the app (toolkit-showcase R9).
-  [[nodiscard]] std::vector<DividerMove> TakeDividers();
 
   /// The rows its lists want from the app, which the frames since the last
   /// call found due (R42).
@@ -543,7 +540,6 @@ class WindowScene {
   std::vector<protocol::app::TextFocus> area_focus_;
   std::vector<protocol::app::Region> events_;
   std::vector<NodeId> flips_;
-  std::vector<DividerMove> dividers_;
   /// The scrolls asked to scroll to a node, the last of each (R12).
   std::vector<std::pair<NodeId, NodeId>> scroll_to_nodes_;
   /// When the tooltip of the node under the pointer shows and goes (R47).

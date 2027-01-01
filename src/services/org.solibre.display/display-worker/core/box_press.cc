@@ -48,20 +48,26 @@ std::optional<app::BoxButton> ButtonOf(worker::Button button) {
   return std::nullopt;
 }
 
-// The message of `event` over `box`, for the press `message` is of. The
-// event and the box are both measured from the window's content box,
-// whatever the scale, and the box counts its scrolling.
+// The message of `event` over `box`, for the press `message` is of, its place
+// from `corner`. The event and the corner are both measured from the window's
+// content box, whatever the scale, and the box counts its scrolling.
 app::BoxPointer At(app::BoxPointer message, const ResolvedNode &box,
-                   app::BoxPointerKind kind, const worker::Pointer &event) {
+                   PointF corner, app::BoxPointerKind kind,
+                   const worker::Pointer &event) {
   message.node = box.id;
   message.kind = kind;
-  message.x = Held(event.x - box.box.x * kPointsPerUnit);
-  message.y = Held(event.y - box.box.y * kPointsPerUnit);
+  message.x = Held(event.x - corner.x * kPointsPerUnit);
+  message.y = Held(event.y - corner.y * kPointsPerUnit);
   message.width = Held(box.box.width * kPointsPerUnit);
   message.height = Held(box.box.height * kPointsPerUnit);
   message.modifiers = event.modifiers;
   message.time = event.time / kMicrosPerMilli;
   return message;
+}
+
+// Where the box is shown now.
+PointF CornerOf(const ResolvedNode &box) {
+  return {.x = box.box.x, .y = box.box.y};
 }
 
 }  // namespace
@@ -73,7 +79,11 @@ std::optional<app::BoxPointer> BoxPress::Press(const ResolvedNode &box,
       !Takes(box.pointer_buttons, *button)) {
     return std::nullopt;
   }
-  held_ = At({.window = window_, .button = *button}, box,
+  divider_was_at_.reset();
+  if (box.kind == protocol::app::NodeKind::kDivider) {
+    divider_was_at_ = CornerOf(box);
+  }
+  held_ = At({.window = window_, .button = *button}, box, CornerOf(box),
              app::BoxPointerKind::kPress, event);
   return held_;
 }
@@ -83,7 +93,8 @@ std::optional<app::BoxPointer> BoxPress::Drag(const ResolvedNode &box,
   if (!held_) {
     return std::nullopt;
   }
-  held_ = At(*held_, box, app::BoxPointerKind::kDrag, event);
+  held_ = At(*held_, box, divider_was_at_.value_or(CornerOf(box)),
+             app::BoxPointerKind::kDrag, event);
   return held_;
 }
 
@@ -93,7 +104,8 @@ std::optional<app::BoxPointer> BoxPress::Release(const ResolvedNode &box,
     return std::nullopt;
   }
   const app::BoxPointer released =
-      At(*held_, box, app::BoxPointerKind::kRelease, event);
+      At(*held_, box, divider_was_at_.value_or(CornerOf(box)),
+         app::BoxPointerKind::kRelease, event);
   held_.reset();
   return released;
 }

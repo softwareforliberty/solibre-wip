@@ -880,10 +880,13 @@ interface "app" version=14 max-size=16384 {
     field "target" "u32" max=7
     field "list" "u32" max=2147483647
   }
-  // A press, a drag, a release or a cancel on a box that takes the button: the
-  // place from the box's top left and the box's size as shown, in 1/256 units,
-  // the modifier keys held (1 Super, 2 Shift, 4 Alt, 8 Ctrl) and the event's
-  // time in milliseconds. The place is held within 1,048,576 units either way.
+  // A press, a drag, a release or a cancel on a box that takes the button, or
+  // on an enabled divider with the left one: the place from the box's top left
+  // and the box's size as shown, in 1/256 units, the modifier keys held (1
+  // Super, 2 Shift, 4 Alt, 8 Ctrl) and the event's time in milliseconds. The
+  // place is held within 1,048,576 units either way. A divider moves under its
+  // own drag, so its place is from its top left as it was at the press; its
+  // size is as shown now, as a box's is.
   message "box-pointer" id=104 from="worker" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647

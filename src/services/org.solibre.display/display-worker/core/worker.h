@@ -215,9 +215,6 @@ class Worker {
   /// as a kept `clicked`; the app holds their state
   /// (controls-state-in-app-part-1 R1, R6, R8).
   void SendFlips(WindowId window, WindowScene &scene);
-  /// Sets the widths the scene's dragged dividers took in the trees and tells
-  /// the app each as `divided` (toolkit-showcase R9).
-  void SendDividers(WindowId window, WindowScene &scene);
   /// Sends the `text-viewport` of each text area whose shown part changed
   /// (file-tracking R45).
   void SendTextViewports(WindowScene &scene);

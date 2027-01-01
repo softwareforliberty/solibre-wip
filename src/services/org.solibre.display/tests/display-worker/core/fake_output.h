@@ -346,6 +346,8 @@ class FakeWorkerOutput final : public WorkerOutput {
         shape = " text";
       } else if (cursor->shape == worker::CursorShape::kPointer) {
         shape = " pointer";
+      } else if (cursor->shape == worker::CursorShape::kAcross) {
+        shape = " across";
       }
       return "cursor " + std::to_string(cursor->window) + shape;
     }

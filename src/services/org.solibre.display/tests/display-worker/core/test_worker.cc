@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -1467,9 +1468,20 @@ void TestTheKeptClicksOfAClosedWindowAreDropped() {
   Expect(rig.output.Count("app region") == 0);
 }
 
+// The divider 22 of `AddSplit`, at its pane's `width`.
+app::SetDivider SplitDivider(int width) {
+  auto divider = Placed<app::SetDivider>(22, 0, 0, 1, 80);
+  divider.pane = 21;
+  divider.width = width;
+  divider.min = 10;
+  divider.max = 60;
+  divider.item.enabled = true;
+  return divider;
+}
+
 // A window of a row 20 holding a pane 21 (30 wide), a divider 22 (1 wide, its
 // pane's width 30 within 10 and 60) and a box 23.
-void AddSplit(Rig &rig, int seen = 0, int width = 30) {
+void AddSplit(Rig &rig) {
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(20, app::NodeKind::kBox));
   auto row = Placed<app::SetBox>(20, 0, 0, 100, 80);
@@ -1478,14 +1490,7 @@ void AddSplit(Rig &rig, int seen = 0, int width = 30) {
   Apply(rig.worker, Added(21, app::NodeKind::kBox, 20));
   Apply(rig.worker, Placed<app::SetBox>(21, 0, 0, 30, 80));
   Apply(rig.worker, Added(22, app::NodeKind::kDivider, 20));
-  auto divider = Placed<app::SetDivider>(22, 0, 0, 1, 80);
-  divider.pane = 21;
-  divider.width = width;
-  divider.min = 10;
-  divider.max = 60;
-  divider.item.enabled = true;
-  divider.seen = static_cast<std::uint32_t>(seen);
-  Apply(rig.worker, divider);
+  Apply(rig.worker, SplitDivider(30));
   Apply(rig.worker, Added(23, app::NodeKind::kBox, 20));
   Apply(rig.worker, Placed<app::SetBox>(23, 0, 0, 40, 80));
   Apply(rig.worker, app::Commit{});
@@ -1497,42 +1502,96 @@ void PointerAt(Rig &rig, worker::PointerKind kind, int x) {
   CorePointer(rig.worker, 1, kind, worker::Button::kLeft, x, 40);
 }
 
-// Covers: toolkit-showcase R9: a drag of the divider tells the app the new
-// width with the divider's serial, at once and with no region event.
-void TestADragOfTheDividerTellsTheAppItsWidth() {
-  Rig rig;
-  AddSplit(rig);
+void MovePointer(Rig &rig, int x, int y) {
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kNone, x, y);
+}
+
+// A drag of `AddSplit`'s divider from its place to 42, let go at `released`.
+void DragTheDivider(Rig &rig, int released) {
   PointerAt(rig, worker::PointerKind::kPress, 32);
   PointerAt(rig, worker::PointerKind::kMotion, 42);
-  Expect(rig.output.Count("app divided 1 22 serial 1 width 40") == 1);
-  PointerAt(rig, worker::PointerKind::kMotion, 52);
-  Expect(rig.output.Count("app divided 1 22 serial 2 width 50") == 1);
-  PointerAt(rig, worker::PointerKind::kRelease, 52);
+  PointerAt(rig, worker::PointerKind::kRelease, released);
+}
+
+// Covers: controls-state-in-app-part-1 R1, R14: a press, a drag and a release
+// on the divider reach the app as a box's do, with no width and no region.
+void TestADragOfTheDividerReachesTheAppAsABoxs() {
+  Rig rig;
+  AddSplit(rig);
+  DragTheDivider(rig, 52);
+  const std::string size = ",10240 of 256x20480 at 0";
+  Expect(rig.output.Count("app box-pointer 1 22 press left 512" + size) == 1);
+  Expect(rig.output.Count("app box-pointer 1 22 drag left 3072" + size) == 1);
+  Expect(rig.output.Count("app box-pointer 1 22 release left 5632" + size) ==
+         1);
+  Expect(rig.output.Count("app divided") == 0);
   Expect(rig.output.Count("app region") == 0);
 }
 
-// Covers: toolkit-showcase R9: the app's set of a divider that has not seen
-// the latest change keeps the worker's width, so a later drag goes on from it.
-void TestASetOfADividerThatHasNotSeenTheChangeKeepsItsWidth() {
+// Covers: controls-state-in-app-part-1 R1: a drag leaves the width as the app
+// set it, so the app's set of another is what changes what is shown.
+void TestADragLeavesTheDividersWidthToTheApp() {
+  Rig rig;
+  AddSplit(rig);
+  DragTheDivider(rig, 42);
+  LetTheLooksSettle(rig);
+  Expect(Redraws(rig, SplitDivider(40)));
+}
+
+// Covers: controls-state-in-app-part-1 R15: a commit that leaves the divider
+// as it is keeps its drag, whose places stay from where the press found it.
+void TestACommitKeepsADividersDrag() {
   Rig rig;
   AddSplit(rig);
   PointerAt(rig, worker::PointerKind::kPress, 32);
-  PointerAt(rig, worker::PointerKind::kMotion, 42);
-  PointerAt(rig, worker::PointerKind::kRelease, 42);
-  LetTheFramesGo(rig);
-  auto set = Placed<app::SetDivider>(22, 0, 0, 1, 80);
-  set.pane = 21;
-  set.width = 30;
-  set.min = 10;
-  set.max = 60;
-  set.item.enabled = true;
-  set.seen = 0;
-  Apply(rig.worker, set);
+  Apply(rig.worker, SplitDivider(40));
   Apply(rig.worker, app::Commit{});
-  rig.output.ForgetLog();
-  PointerAt(rig, worker::PointerKind::kPress, 42);
-  PointerAt(rig, worker::PointerKind::kMotion, 47);
-  Expect(rig.output.Count("app divided 1 22 serial 2 width 45") == 1);
+  PointerAt(rig, worker::PointerKind::kMotion, 42);
+  Expect(rig.output.Count("app box-pointer 1 22 cancel") == 0);
+  Expect(rig.output.Count("app box-pointer 1 22 drag left 3072,") == 1);
+}
+
+// Covers: controls-state-in-app-part-1 R15: a commit that disables, hides or
+// removes a held divider cancels its press, once.
+void TestACommitThatTakesAHeldDividerAwayCancelsItsPress() {
+  auto disabled = SplitDivider(30);
+  disabled.item.enabled = false;
+  // The row that holds the divider.
+  auto hidden = Placed<app::SetBox>(20, 0, 0, 100, 80);
+  hidden.direction = app::Direction::kRow;
+  hidden.hidden = true;
+  const std::array<std::function<void(Rig &)>, 3> takes_away{
+      {[&](Rig &rig) { Apply(rig.worker, disabled); },
+       [&](Rig &rig) { Apply(rig.worker, hidden); },
+       [](Rig &rig) {
+         Apply(rig.worker, app::NodeRemove{.window = 1, .node = 22});
+       }}};
+  for (const auto &take_away : takes_away) {
+    Rig rig;
+    AddSplit(rig);
+    PointerAt(rig, worker::PointerKind::kPress, 32);
+    take_away(rig);
+    Apply(rig.worker, app::Commit{});
+    PointerAt(rig, worker::PointerKind::kMotion, 42);
+    PointerAt(rig, worker::PointerKind::kRelease, 42);
+    Expect(rig.output.Count("app box-pointer 1 22 cancel") == 1);
+    Expect(rig.output.Count("app box-pointer 1 22 drag") == 0);
+  }
+}
+
+// Covers: controls-state-in-app-part-1 R3: the resize cursor stays while a
+// divider's press holds, wherever the pointer is.
+void TestTheResizeCursorStaysWhileADividerIsHeld() {
+  Rig rig;
+  AddSplit(rig);
+  MovePointer(rig, 32, 40);
+  Expect(rig.output.Count("core cursor 1 across") == 1);
+  PointerAt(rig, worker::PointerKind::kPress, 32);
+  MovePointer(rig, 60, 40);
+  Expect(rig.output.Count("core cursor") == 1);
+  PointerAt(rig, worker::PointerKind::kRelease, 60);
+  Expect(rig.output.Count("core cursor 1 arrow") == 1);
 }
 
 // Covers: toolkit-showcase R47: the pointer resting on a widget with a tooltip
@@ -1603,11 +1662,6 @@ void TestRepeatsAreRoutedAsPressesByWhoTookTheKey() {
   Expect(rig.output.Count("app key") == 1);
   // Covers: desktop R68: the app is told it is a repeat (`Window::OnKey`).
   Expect(rig.output.Count("app key 1  down repeat") == 1);
-}
-
-void MovePointer(Rig &rig, int x, int y) {
-  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
-              worker::Button::kNone, x, y);
 }
 
 // Covers: toolkit-parts R3: a `key` carries the modifiers held as it is sent.
@@ -4284,8 +4338,11 @@ int main() {
   TestAClickLeavesACheckboxsStateToTheApp();
   TestAnArrowOnARadioOptionGoesToTheAppAsAKey();
   TestSpaceOnARadioOptionSendsNothing();
-  TestADragOfTheDividerTellsTheAppItsWidth();
-  TestASetOfADividerThatHasNotSeenTheChangeKeepsItsWidth();
+  TestADragOfTheDividerReachesTheAppAsABoxs();
+  TestADragLeavesTheDividersWidthToTheApp();
+  TestACommitKeepsADividersDrag();
+  TestACommitThatTakesAHeldDividerAwayCancelsItsPress();
+  TestTheResizeCursorStaysWhileADividerIsHeld();
   TestATooltipShowsWithNothingFromTheApp();
   TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
   TestEveryClickIsKeptWhileTheAppCannotTakeMessages();

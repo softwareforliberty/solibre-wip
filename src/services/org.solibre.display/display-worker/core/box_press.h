@@ -1,6 +1,7 @@
 // A window's one press on a box that takes the button: what is under way, and
 // the `box-pointer` each of its events gives, in 1/256 units from the box in
-// the frame shown. It reads no value and keeps none, only where the press is.
+// the frame shown, or, for a divider, which its own drag moves, from where it
+// was at the press. It reads no value and keeps none, only where the press is.
 // Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_BOX_PRESS_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_BOX_PRESS_H_
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "drawing/geometry.h"
 #include "frame.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -54,6 +56,9 @@ class BoxPress {
   std::uint32_t window_;
   // The last message of the press that holds.
   std::optional<protocol::app::BoxPointer> held_;
+  // Where a pressed divider's top left was at the press, in units; none for a
+  // box, whose places are from where it is shown now.
+  std::optional<PointF> divider_was_at_;
 };
 
 }  // namespace solibre::display

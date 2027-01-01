@@ -895,17 +895,17 @@ ResolvedFrame WithADivider(double scale = 1, bool enabled = true) {
   return scene.Resolved();
 }
 
-// Covers: toolkit-showcase R9, Stock widgets: a divider is a 1-unit line in
-// the `separator` color, and its pane's width and range are in the frame.
-void TestADividerIsASeparatorLineWithItsPaneWidthAndRange() {
+// Covers: toolkit-showcase R9, Stock widgets, controls-state-in-app-part-1
+// R14: a divider is a 1-unit line in the `separator` color, which takes the
+// left button while it is enabled.
+void TestADividerIsASeparatorLineThatTakesTheLeftButton() {
   const ResolvedNode divider = Node(WithADivider(), 3);
   Expect(divider.kind == NodeKind::kDivider);
   Expect(Is(divider.device, {.x = 50, .y = 0, .width = 1, .height = 100}));
   Expect(divider.fill == Light(ColourRole::kSeparator));
-  Expect(divider.divider_width == 50);
-  Expect(divider.divider_min == 20 && divider.divider_max == 120);
-  Expect(divider.enabled);
-  Expect(!Node(WithADivider(1, false), 3).enabled);
+  Expect(divider.enabled && divider.pointer_buttons == 1);
+  const ResolvedNode off = Node(WithADivider(1, false), 3);
+  Expect(!off.enabled && off.pointer_buttons == 0);
 }
 
 // Covers: toolkit-showcase R9: a divider takes the pointer within 3 units of
@@ -2284,7 +2284,7 @@ int main() {
   TestARadioGroupWithNoOptionOnStopsAtTheFirstEnabledOne();
   TestAChoicesMarkBoxIsItsLeading16UnitsCenteredOnItsHeight();
   TestACheckboxFillsAndBordersByItsState();
-  TestADividerIsASeparatorLineWithItsPaneWidthAndRange();
+  TestADividerIsASeparatorLineThatTakesTheLeftButton();
   TestADividersGrabZoneIsThreeUnitsEachSide();
   TestAFrameSaysWhetherItHasADivider();
   TestARadioOptionKeepsItsWhiteAndShowsAnAccentDot();

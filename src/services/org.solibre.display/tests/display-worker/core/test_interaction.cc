@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
-#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -2770,118 +2769,122 @@ void TestAnArrowOnACheckboxIsNotTaken() {
   Expect(!arrow.taken && arrow.flips.empty());
 }
 
-// ---- A divider (toolkit-showcase R9) -------------------------------------
-
-using solibre::display::DividerMove;
-using Moves = std::vector<DividerMove>;
+// ---- A divider (controls-state-in-app-part-1 R14, R15) -------------------
 
 constexpr std::uint32_t kDivider = 22;
 
-// The moves of a drag: a left press at `from`, then motion to each of `to`.
-Moves DragFrom(Interaction &interaction, const ResolvedFrame &frame, int from,
-               const std::vector<int> &to) {
-  Moves moves;
-  (void)interaction.OnPointer(At(worker::PointerKind::kPress, from, 50), frame);
-  for (const int x : to) {
-    const Effects effects =
-        interaction.OnPointer(At(worker::PointerKind::kMotion, x, 50), frame);
-    moves.insert(moves.end(), effects.dividers.begin(), effects.dividers.end());
+// The place across of the first `box-pointer` the effects ask for, in units.
+std::optional<int> AcrossOf(const Effects &effects) {
+  if (effects.box_pointers.empty()) {
+    return std::nullopt;
   }
-  return moves;
+  return effects.box_pointers.front().x / kPointsPerUnit;
 }
 
-// Covers: toolkit-showcase R9: a left press within 3 units of an enabled
-// divider grabs it, and motion sets the width by the pointer's move.
-void TestADragOfTheDividerSetsTheWidthByThePointersMove() {
+// Covers: controls-state-in-app-part-1 R14, R15: a left press within 3 units
+// of an enabled divider is a box press on it, with its drags and its release.
+void TestAPressOnADividerIsReportedAsABoxsUntilItsRelease() {
   Fixture fixture(true);
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
-  const Moves moves = DragFrom(interaction, frame, 52, {62, 42});
-  const Moves expected{{.node = kDivider, .width = 60},
-                       {.node = kDivider, .width = 40}};
-  Expect(moves == expected);
+  const Effects down = Press(interaction, frame, 52, 50);
+  Expect(BoxesOf(down) == Sent{{kDivider, BoxKind::kPress}});
+  Expect(AcrossOf(down) == 2 && down.redraw);
+  const Effects away = Move(interaction, frame, 62, 50);
+  Expect(BoxesOf(away) == Sent{{kDivider, BoxKind::kDrag}});
+  Expect(AcrossOf(away) == 12);
+  const Effects up = Release(interaction, frame, 90, 50);
+  Expect(BoxesOf(up) == Sent{{kDivider, BoxKind::kRelease}});
+  Expect(AcrossOf(up) == 40);
+  Expect(Move(interaction, frame, 95, 50).box_pointers.empty());
 }
 
-// Covers: toolkit-showcase R9: the grab zone is 3 units each side of the
-// divider's 1-unit box: a press outside it grabs nothing.
-void TestAPressOutsideThreeUnitsOfTheDividerGrabsNothing() {
+// Covers: controls-state-in-app-part-1 R14: the zone is 3 units each side of
+// the divider's 1-unit box: a press outside it reaches no divider.
+void TestAPressOutsideThreeUnitsOfTheDividerIsNotItsOwn() {
   Fixture fixture(true);
   const ResolvedFrame frame = fixture.Frame();
   for (const int at : {46, 54}) {
     Interaction interaction(1);
-    Expect(DragFrom(interaction, frame, at, {80}).empty());
+    Expect(Press(interaction, frame, at, 50).box_pointers.empty());
   }
   for (const int at : {47, 53}) {
     Interaction interaction(1);
-    Expect(DragFrom(interaction, frame, at, {80}).size() == 1);
+    Expect(BoxesOf(Press(interaction, frame, at, 50)) ==
+           Sent{{kDivider, BoxKind::kPress}});
   }
 }
 
-// Covers: toolkit-showcase R9: the width is held within the divider's range,
-// and a move that leaves it where it is gives nothing.
-void TestTheDragHoldsTheWidthWithinTheRangeAndRepeatsNothing() {
+// Covers: controls-state-in-app-part-1 R14: the places are from where the
+// divider was at the press, so its moving under the app changes none.
+void TestADragsPlacesDoNotMoveWithTheDivider() {
   Fixture fixture(true);
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
-  const Moves moves = DragFrom(interaction, frame, 52, {500, 600, -400, -500});
-  const Moves expected{{.node = kDivider, .width = 120},
-                       {.node = kDivider, .width = 20}};
-  Expect(moves == expected);
+  (void)Press(interaction, frame, 52, 50);
+  fixture.SetDivider(true, 70);
+  const ResolvedFrame moved = fixture.Frame();
+  Expect(AcrossOf(Move(interaction, moved, 62, 50)) == 12);
+  Expect(AcrossOf(Release(interaction, moved, 62, 50)) == 12);
 }
 
-// Covers: toolkit-showcase R9: a huge pointer move is held within the range
-// before it is rounded, so it never overflows.
-void TestAHugeMoveIsHeldBeforeItIsRounded() {
+// Covers: controls-state-in-app-part-1 R14: the drag goes on outside the
+// window.
+void TestADividersDragGoesOnOutsideTheWindow() {
   Fixture fixture(true);
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
-  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 52, 50), frame);
-  worker::Pointer far = At(worker::PointerKind::kMotion, 0, 50);
-  far.x = std::numeric_limits<std::int32_t>::max();
-  const Effects effects = interaction.OnPointer(far, frame);
-  const Moves held{{.node = kDivider, .width = 120}};
-  Expect(effects.dividers == held);
+  (void)Press(interaction, frame, 52, 50);
+  Expect(AcrossOf(Move(interaction, frame, -400, 50)) == -450);
+  Expect(AcrossOf(Move(interaction, frame, 500, 50)) == 450);
 }
 
-// Covers: toolkit-showcase R9: the release ends the drag, and a disabled
-// divider is never grabbed.
-void TestTheReleaseEndsTheDragAndADisabledDividerIsNotGrabbed() {
+// Covers: controls-state-in-app-part-1 R14: a disabled divider takes no
+// press, nor does one pressed while another button is held.
+void TestADisabledDividerOrASecondButtonStartsNoDrag() {
   Fixture fixture(true);
   const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  Expect(DragFrom(interaction, frame, 52, {60}).size() == 1);
-  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 60, 50), frame);
-  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 90, 50), frame)
-             .dividers.empty());
+  Interaction held(1);
+  (void)Press(held, frame, 150, 50, worker::Button::kRight);
+  Expect(Press(held, frame, 52, 50).box_pointers.empty());
+  Expect(Move(held, frame, 62, 50).box_pointers.empty());
   fixture.SetDivider(false);
   const ResolvedFrame off = fixture.Frame();
   Interaction other(1);
-  Expect(DragFrom(other, off, 52, {80}).empty());
+  Expect(Press(other, off, 52, 50).box_pointers.empty());
 }
 
-// Covers: toolkit-showcase R9: a drag starts from the width the divider has
-// when it is grabbed.
-void TestTheDragStartsFromTheWidthAtTheGrab() {
-  Fixture fixture(true);
-  fixture.SetDivider(true, 70);
-  const ResolvedFrame frame = fixture.Frame();
+// Covers: controls-state-in-app-part-1 R14: a scroll bar's band takes a press
+// before the divider beside it does.
+void TestAPressInAScrollBarsBandOverADividerGoesToTheBar() {
+  ResolvedFrame frame = BarFrame();
+  frame.nodes.push_back(
+      ShownNode(9, app::NodeKind::kDivider,
+                {.x = 104, .y = 10, .width = 1, .height = 85}));
+  frame.nodes.back().enabled = true;
+  frame.nodes.back().pointer_buttons = 1;
+  frame.nodes.back().grab = {.x = 101, .y = 10, .width = 7, .height = 85};
+  frame.has_dividers = true;
   Interaction interaction(1);
-  Expect(DragFrom(interaction, frame, 72, {82}) ==
-         (Moves{{.node = kDivider, .width = 80}}));
+  const Effects band = Press(interaction, frame, 104, 75);
+  Expect(band.box_pointers.empty() && !band.bars.empty());
+  (void)Release(interaction, frame, 104, 75);
+  Expect(BoxesOf(Press(interaction, frame, 104, 92)) ==
+         Sent{{9, BoxKind::kPress}});
 }
 
-// Covers: canvas-slider R9: a core that restarts loses the release, so a held
-// divider is let go.
-void TestForgottenPressesLetGoOfADivider() {
+// Covers: controls-state-in-app-part-1 R15: a core that restarts loses the
+// release, so a held divider's press ends in `cancel`.
+void TestForgottenPressesCancelADividersPress() {
   Fixture fixture(true);
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
-  (void)DragFrom(interaction, frame, 52, {});
+  (void)Press(interaction, frame, 52, 50);
 
-  (void)interaction.ForgetPresses(frame);
+  const Effects forgotten = interaction.ForgetPresses(frame);
 
-  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 90, 50), frame)
-             .dividers.empty());
+  Expect(BoxesOf(forgotten) == Sent{{kDivider, BoxKind::kCancel}});
+  Expect(Move(interaction, frame, 90, 50).box_pointers.empty());
 }
 
 // Covers: canvas-slider R9: a core that restarts loses the release, so a button
@@ -3448,13 +3451,13 @@ int main() {
   TestSpaceOnARadioOptionShowsItPressedAndGivesNothing();
   TestAnArrowOnARadioOptionIsNotTaken();
   TestAnArrowOnACheckboxIsNotTaken();
-  TestADragOfTheDividerSetsTheWidthByThePointersMove();
-  TestAPressOutsideThreeUnitsOfTheDividerGrabsNothing();
-  TestTheDragHoldsTheWidthWithinTheRangeAndRepeatsNothing();
-  TestAHugeMoveIsHeldBeforeItIsRounded();
-  TestTheReleaseEndsTheDragAndADisabledDividerIsNotGrabbed();
-  TestTheDragStartsFromTheWidthAtTheGrab();
-  TestForgottenPressesLetGoOfADivider();
+  TestAPressOnADividerIsReportedAsABoxsUntilItsRelease();
+  TestAPressOutsideThreeUnitsOfTheDividerIsNotItsOwn();
+  TestADragsPlacesDoNotMoveWithTheDivider();
+  TestADividersDragGoesOnOutsideTheWindow();
+  TestADisabledDividerOrASecondButtonStartsNoDrag();
+  TestAPressInAScrollBarsBandOverADividerGoesToTheBar();
+  TestForgottenPressesCancelADividersPress();
   TestForgottenPressesLetGoOfAButtonHeldBySpace();
   TestTheCursorOverADividerIsAcross();
   TestTheFirstFocusIsTheGrid();

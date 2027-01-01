@@ -20,7 +20,6 @@
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
-#include "interaction.h"
 #include "layout.h"
 #include "menu_item_copy.h"
 #include "menu_list.h"
@@ -608,20 +607,6 @@ void Worker::SendFlips(WindowId window, WindowScene &scene) {
   }
 }
 
-// R9: a drag's width is written into the trees, which hold it within the
-// divider's range and give the serial, and the app is told as `divided`.
-void Worker::SendDividers(WindowId window, WindowScene &scene) {
-  for (const DividerMove &move : scene.TakeDividers()) {
-    const auto change = trees_.Divide(window, move.node, move.width);
-    if (change && !app_gone_) {
-      ToApp(app::Divided{.window = window,
-                         .node = move.node,
-                         .serial = change->serial,
-                         .width = change->width});
-    }
-  }
-}
-
 // File-tracking R45: the shown size and the top shown paragraph of each text
 // area whose view changed, which the toolkit places presses and the caret's
 // vertical moves by.
@@ -639,7 +624,6 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendTextPointers(scene);
   SendBoxPointers(scene);
   SendFlips(window, scene);
-  SendDividers(window, scene);
   SendTextViewports(scene);
   const PopUpMenu *menu = trees_.MenuOf(window);
   for (const app::Region &event : scene.TakeEvents()) {
