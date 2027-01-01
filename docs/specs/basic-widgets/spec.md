@@ -206,8 +206,10 @@ the specs in `docs/specs/<name>/spec.md`.
 - **R32:** The app may give a check, a function of the field's text that says
   whether it is acceptable. It runs for the starting text and after each
   edit. While it says no, the default button is disabled and Enter answers
-  nothing, wherever the focus is but on the cancel button. With no check every text is acceptable, an empty one
-  included.
+  nothing, wherever the focus is but on the cancel button. Nor does a click
+  on the default button the display sent before it was disabled, or one on a
+  button the turn had no room to draw disabled. With no check every text is
+  acceptable, an empty one included.
 - **R33:** The default button, or Enter, answers with the field's text. The
   field passes its own Enter, keypad Enter included, to the dialog, since a
   field's Enter never reaches the window's `OnKey` (source:
@@ -448,3 +450,4 @@ None.
 | 2027-01-01 | R43 | Smoke `demo-slider-open.png` retaken | Controls lists the Number field section: its sidebar row moves `Tooltip` and what follows it down |
 | 2027-01-01 | R43 | Smoke `demo-slider-before.png` and `demo-slider.png` retaken | The Number field row in the sidebar, and the Progress bar section's new bars, which take the place of the Tooltip section in view below Pop-up menu |
 | 2027-01-01 | R43 | Smoke `demo-slider-closed.png` and `demo-pointer-open.png` retaken | The Progress bar section's new bars show below Pop-up menu in place of the Tooltip section; the running bar, which the smoke test leaves out (R42), is elsewhere in its run |
+| 2027-01-01 | R32 | A click on the disabled default button answers nothing, also one already on its way | The button's hook answered with the text the app's own check had refused |

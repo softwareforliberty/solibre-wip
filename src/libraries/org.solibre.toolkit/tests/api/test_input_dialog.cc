@@ -5,6 +5,7 @@
 // what it refuses.
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -15,6 +16,8 @@
 #include "harness.h"
 #include "in_turns.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/box.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/input_dialog.h"
 #include "solibre/toolkit/window.h"
@@ -23,15 +26,18 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each test names the symbols it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Box;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
 using solibre::toolkit::InputDialog;
 using solibre::toolkit::InputDialogOptions;
 using solibre::toolkit::Window;
-// jscpd:ignore-start (each test names the symbols it uses)
 using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::ChildrenOf;
+using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::EditField;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
@@ -362,6 +368,52 @@ void TestWhileTheCheckSaysNoEnterAnswersNothing() {
   Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
 }
 
+// A click the worker had sent before OK went disabled still arrives.
+void TestAClickOnOkAfterARefusedEditAnswersNothing() {
+  Harness harness;
+  Answers answers;
+  std::vector<std::string> seen;
+  InputDialogOptions options = CsvOnly(seen);
+  options.start = "a.csv";
+  Ask(harness, answers, options);
+
+  InTurns(harness,
+          {[] {}, [&] { EditField(harness, 1, kField, "a.csv", "a"); }, [] {}},
+          {Messages(), Messages(Click(kOk))});
+
+  Expect(answers.empty());
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
+}
+
+// Fills the turn's changes with the boxes of a column in a window of its own.
+void FillTheTurn(Column &column) {
+  while (column.Add(std::make_unique<Box>()).has_value()) {
+  }
+}
+
+// OK can't be drawn disabled in a full turn, and still answers nothing.
+void TestOkTheDialogCouldNotDisableAnswersNothing() {
+  Harness harness;
+  Answers answers;
+  std::vector<std::string> seen;
+  InputDialogOptions options = CsvOnly(seen);
+  options.start = "a.csv";
+  Ask(harness, answers, options);
+  auto &column = ContentOf<Column>(harness);
+
+  InTurns(harness,
+          {[] {},
+           [&] {
+             FillTheTurn(column);
+             EditField(harness, 1, kField, "a.csv", "a");
+           },
+           [&] { SubmitField(harness, 1, kField); }, [] {}},
+          {Messages(), Messages(), Messages(Click(kOk))});
+
+  Expect(OkIsEnabled(harness));
+  Expect(answers.empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -386,5 +438,7 @@ int main() {
   TestTheCheckRunsForTheStartingTextAndDisablesOk();
   TestTheCheckRunsAfterEachEdit();
   TestWhileTheCheckSaysNoEnterAnswersNothing();
+  TestAClickOnOkAfterARefusedEditAnswersNothing();
+  TestOkTheDialogCouldNotDisableAnswersNothing();
   return check_status();
 }

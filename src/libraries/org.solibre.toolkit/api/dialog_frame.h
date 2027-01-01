@@ -75,15 +75,18 @@ class DialogState {
     return text_->SetText(text);
   }
 
-  /// Enables or disables the button at `index` from the start of the row.
+  /// Enables or disables the button at `index` from the start of the row. A
+  /// disabled one answers no press from here on, whether or not a full turn
+  /// let it be drawn disabled.
   void EnableButton(std::size_t index, bool enabled) {
-    Ignore(buttons_.at(index).get().SetEnabled(enabled));
+    buttons_.at(index).takes_presses = enabled;
+    Ignore(buttons_.at(index).button.get().SetEnabled(enabled));
   }
 
   /// Keeps the card's label of the text, which `SetText` sets.
   void Keep(Label &text) { text_ = &text; }
   /// Keeps the next button of the row, which `EnableButton` sets.
-  void Keep(Button &button) { buttons_.emplace_back(button); }
+  void Keep(Button &button) { buttons_.push_back({.button = button}); }
 
   /// An answer: closes the window, then, in a later turn, calls the handler.
   void Answer(std::optional<std::size_t> index) {
@@ -108,9 +111,11 @@ class DialogState {
     }
   }
 
-  /// A press of the button at `index`: its hook's, or its answer.
+  /// A press of the button at `index`, while it is enabled: its hook's, or
+  /// its answer. A click the worker sent before the button was disabled still
+  /// arrives.
   void Pressed(std::size_t index) {
-    if (done_) {
+    if (done_ || !buttons_.at(index).takes_presses) {
       return;
     }
     if (on_button_) {
@@ -120,9 +125,9 @@ class DialogState {
     }
   }
 
-  /// Enter: a press of the default button while it is enabled, or nothing.
+  /// Enter: a press of the default button, if there is one.
   void Entered() {
-    if (default_ && buttons_.at(*default_).get().IsEnabled()) {
+    if (default_) {
       Pressed(*default_);
     }
   }
@@ -137,8 +142,14 @@ class DialogState {
   }
 
  private:
+  /// A button of the row, and whether a press of it counts.
+  struct RowButton {
+    std::reference_wrapper<Button> button;
+    bool takes_presses = true;
+  };
+
   Label *text_ = nullptr;
-  std::vector<std::reference_wrapper<Button>> buttons_;
+  std::vector<RowButton> buttons_;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

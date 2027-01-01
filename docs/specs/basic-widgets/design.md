@@ -198,8 +198,9 @@ the field stays. Only the number field calls it.
 160 high, a close button. `DialogState` gains two optional hooks, one for a
 button press and one for a way out, which `PromptDialog` and `MessageDialog`
 leave unset, so theirs behave as today (R40). It also gains `Finish(then)`:
-close once, then run `then` in a later turn, which `Answer` now uses. Enter
-presses the default button only while that is enabled (R32). The progress
+close once, then run `then` in a later turn, which `Answer` now uses. A
+button that `EnableButton` disabled takes no press, by a click or by Enter
+(R32), whether or not it could be drawn disabled. The progress
 dialog's exceptions are thus its own hooks and shape, never a branch on the
 kind of dialog in the frame.
 
