@@ -26,6 +26,7 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/api/in_turns.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/menu_lists.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/region_click.h"
 #include "config_watch.h"
 #include "core/pages.h"
 #include "demo_probes.h"
@@ -68,6 +69,7 @@ using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::RegionClicked;
 using solibre::toolkit::testing::SentOf;
 using solibre::toolkit::testing::SubmitField;
 using std::chrono::seconds;
@@ -522,11 +524,9 @@ void TestAllFruitTicksTheFruitAndTheCaptionNamesThem() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kControls).has_value());
-  Expect(demo.harness.Run(
-             {Messages(app::Chosen{.window = kWindow,
-                                   .node = all,
-                                   .serial = 1,
-                                   .state = app::ChoiceState::kOn})}) == 1);
+  // A click, which the toolkit ticks itself: the demo's set of the state the
+  // box then has sends nothing (controls-state-in-app-part-1 R6, R10).
+  Expect(demo.harness.Run({Messages(RegionClicked(kWindow, all))}) == 1);
   const FakePlatform &platform = demo.harness.Platform();
   for (const std::uint32_t node : fruit) {
     Expect(LastStateOf(platform, node) == app::ChoiceState::kOn);

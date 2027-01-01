@@ -416,6 +416,9 @@ ChoiceState WireOf(ChoiceMark mark) {
 }  // namespace
 
 Result SetChoiceMark(NodeState &node, ChoiceMark mark) {
+  if (node.Props().choice_state == WireOf(mark)) {
+    return {};
+  }
   return node.Edit(
       [&](Properties &record) { record.choice_state = WireOf(mark); });
 }

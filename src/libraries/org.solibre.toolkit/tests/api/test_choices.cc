@@ -15,9 +15,13 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "../region_click.h"
 #include "api/testing.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/box.h"
+#include "solibre/toolkit/button.h"
 #include "solibre/toolkit/checkbox.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/radio_group.h"
@@ -30,6 +34,8 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Box;
+using solibre::toolkit::Button;
 using solibre::toolkit::Checkbox;
 using solibre::toolkit::CheckState;
 using solibre::toolkit::Error;
@@ -37,9 +43,11 @@ using solibre::toolkit::RadioGroup;
 using solibre::toolkit::detail::ClassesIn;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::RegionClicked;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
@@ -251,10 +259,13 @@ void TestAnAppSetAfterAChosenCarriesTheGroupsSerialOnEveryOption() {
                                            .state = app::ChoiceState::kOn})}) ==
          1);
 
-  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 6);
-  for (const std::uint32_t option : {kFirst, kSecond, kThird}) {
+  // The third option never changes, so it is not sent again
+  // (controls-state-in-app-part-1 R10).
+  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 5);
+  for (const std::uint32_t option : {kFirst, kSecond}) {
     Expect(LastFor<app::SetChoice>(harness.Platform(), option).seen == 9);
   }
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kThird).seen == 0);
   Expect(LastFor<app::SetChoice>(harness.Platform(), kFirst).state ==
          app::ChoiceState::kOn);
 }
@@ -298,10 +309,84 @@ void TestACheckboxTakesTheFocusRingSettingOnItsOwnNode() {
 
   Expect(!LastFor<app::SetChoice>(harness.Platform(), kBox).item.focus_ring);
 }
+// The state a click leaves a checkbox in that was `before`.
+CheckState ClickedFrom(CheckState before) {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  Expect(box.SetState(before).has_value());
+
+  Expect(harness.Run({Messages(RegionClicked(1, kBox))}) == 1);
+
+  return box.State();
+}
+
+// Covers: controls-state-in-app-part-1 R6
+void TestAClickTicksAnUntickedOrMixedCheckboxAndUnticksATickedOne() {
+  Expect(ClickedFrom(CheckState::kOff) == CheckState::kOn);
+  Expect(ClickedFrom(CheckState::kMixed) == CheckState::kOn);
+  Expect(ClickedFrom(CheckState::kOn) == CheckState::kOff);
+}
+
+// Covers: controls-state-in-app-part-1 R9: the state is right in another
+// control's handler between two clicks, and the checkbox's own handler runs
+// once, after the last. The checkbox is node 2, and the button node 4.
+void TestACheckboxsStateIsRightBetweenItsClicksAndItsHandlerRunsOnce() {
+  Harness harness;
+  auto &column = ContentOf<Box>(harness);
+  auto box = column.Add(std::make_unique<Checkbox>("Tick me"));
+  auto button = column.Add(std::make_unique<Button>("Look"));
+  Expect(box.has_value() && button.has_value());
+  auto &checkbox = static_cast<Checkbox &>(box->get());
+  std::vector<CheckState> looked;
+  std::vector<CheckState> heard;
+  static_cast<Button &>(button->get()).OnClicked([&checkbox, &looked] {
+    looked.push_back(checkbox.State());
+  });
+  checkbox.OnToggled([&heard](CheckState state) { heard.push_back(state); });
+
+  Expect(harness.Run({Messages(RegionClicked(1, 2), RegionClicked(1, 4),
+                               RegionClicked(1, 2), RegionClicked(1, 4),
+                               RegionClicked(1, 2))}) == 1);
+
+  Expect(looked ==
+         (std::vector<CheckState>{CheckState::kOn, CheckState::kOff}));
+  Expect(heard == std::vector<CheckState>{CheckState::kOn});
+}
+
+// Covers: controls-state-in-app-part-1 R10: the state the app sets is the one
+// it knows, so a click back from it runs the handler.
+void TestAClickAfterTheAppTicksACheckboxRunsItsHandler() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  std::vector<CheckState> heard;
+  box.OnToggled([&heard](CheckState state) { heard.push_back(state); });
+  Expect(box.SetState(CheckState::kOn).has_value());
+
+  Expect(harness.Run({Messages(RegionClicked(1, kBox))}) == 1);
+
+  Expect(heard == std::vector<CheckState>{CheckState::kOff});
+}
+
+// Covers: controls-state-in-app-part-1 R10
+void TestASetOfTheStateACheckboxHasSendsNothing() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+
+  InTurns(
+      harness,
+      {[] {}, [&box] { Expect(box.SetState(CheckState::kOff).has_value()); }});
+
+  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 1);
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 }  // namespace
 
 int main() {
+  TestASetOfTheStateACheckboxHasSendsNothing();
+  TestAClickAfterTheAppTicksACheckboxRunsItsHandler();
+  TestACheckboxsStateIsRightBetweenItsClicksAndItsHandlerRunsOnce();
+  TestAClickTicksAnUntickedOrMixedCheckboxAndUnticksATickedOne();
   TestTheFocusRingSettingIsSentOnEveryOption();
   TestACheckboxTakesTheFocusRingSettingOnItsOwnNode();
   TestACheckboxIsAChoiceNodeOfItsTextWithTheCheckboxRole();

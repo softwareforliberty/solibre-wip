@@ -477,6 +477,13 @@ void NodeState::Choose(display::protocol::app::ChoiceState state,
   props_.seen = serial;
 }
 
+void NodeState::Choose(display::protocol::app::ChoiceState state) {
+  props_.choice_state = state;
+  if (window_ != nullptr) {
+    window_->RecordChanged(*this);
+  }
+}
+
 void NodeState::AreaSetQueued() {
   if (window_ != nullptr) {
     window_->AreaQueued(*this);

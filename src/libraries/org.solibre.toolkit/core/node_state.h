@@ -341,6 +341,9 @@ class NodeState {
   /// Keeps the state of a choice the worker made, with its serial, without
   /// sending it back (toolkit-showcase R22, R23). Of a choice.
   void Choose(display::protocol::app::ChoiceState state, std::uint32_t serial);
+  /// As above, for a choice the app's own input makes, which the worker is
+  /// then sent. It is never refused (controls-state-in-app-part-1 R1).
+  void Choose(display::protocol::app::ChoiceState state);
 
   /// Keeps the width of a drag the worker made, with its serial, without
   /// sending it back (toolkit-showcase R9). Of a divider.

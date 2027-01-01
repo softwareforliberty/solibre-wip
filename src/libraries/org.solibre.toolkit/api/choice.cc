@@ -89,6 +89,7 @@ Checkbox::Checkbox(const std::string &text)
       text_(std::make_unique<Label>(text)) {
   NameClass("Checkbox");
   AdoptText(Node(), *text_, text);
+  Node().ReadState([this] { return static_cast<std::size_t>(State()); });
 }
 
 Checkbox::~Checkbox() { LeaveParent(); }
@@ -104,7 +105,11 @@ std::expected<void, Error> Checkbox::SetText(std::string text) {
 }
 
 std::expected<void, Error> Checkbox::SetState(CheckState state) {
-  return detail::edit::SetChoiceMark(Node().State(), MarkOf(state));
+  const auto set = detail::edit::SetChoiceMark(Node().State(), MarkOf(state));
+  if (set) {
+    Node().NoteKnown(static_cast<std::size_t>(state));
+  }
+  return set;
 }
 
 CheckState Checkbox::State() const {
