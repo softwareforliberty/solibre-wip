@@ -1125,6 +1125,20 @@ void TestAChangedFillIsReportedAsPaintAlone() {
          !change->text);
 }
 
+// Covers: controls-state-in-app-part-1 R15: a commit that only hides a box
+// changes what is shown, so it is reported.
+void TestABoxHiddenAloneIsReportedAsLayout() {
+  SceneTrees trees = WithABox();
+  (void)trees.Commit();
+  app::SetBox hidden = Box(1, 5, 10, 20, 50, 40);
+  hidden.hidden = true;
+  Expect(Takes(trees, hidden));
+  const CommitResult result = trees.Commit();
+  Expect(NodesChanged(result, 1) == 1);
+  const NodeChange *change = NodeOf(result, 1, 5);
+  Expect(change != nullptr && change->layout);
+}
+
 void TestAChangedTextIsReportedAsText() {
   SceneTrees trees = WithABoxHoldingAText();
   Expect(Takes(trees, Text(1, 6, "changed")));
@@ -3900,6 +3914,7 @@ int main() {
   TestAMovedOrResizedNodeIsReportedAsLayout();
   TestANodeSetToItsOwnValuesOrChangedOnlyInItsRoleIsNotReported();
   TestAChangedFillIsReportedAsPaintAlone();
+  TestABoxHiddenAloneIsReportedAsLayout();
   TestAChangedTextIsReportedAsText();
   TestARemovedNodeIsReportedWithEverythingBelowIt();
   TestANodeAddedAndRemovedInOneTransactionIsNotReported();

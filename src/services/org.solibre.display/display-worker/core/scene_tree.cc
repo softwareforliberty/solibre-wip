@@ -2355,6 +2355,8 @@ struct LayoutKey {
   protocol::app::Overflow overflow = protocol::app::Overflow::kClip;
   /// Which ways a scroll scrolls, which sets how wide its content is.
   protocol::app::ScrollAxes axes = protocol::app::ScrollAxes::kVertical;
+  /// A box that is hidden takes no room.
+  bool hidden = false;
   friend bool operator==(const LayoutKey &, const LayoutKey &) = default;
 };
 
@@ -2415,6 +2417,7 @@ void AddFlexProps(Keys &keys, const Container &container, const Flex &flex) {
 // What a kind's properties add to a node's keys.
 void AddProps(Keys &keys, const BoxProps &p) {
   AddFlexProps(keys, p.container, p.flex);
+  keys.layout.hidden = p.hidden;
   keys.paint.pointer_buttons = p.pointer_buttons;
   keys.paint.keep_drags = p.keep_drags;
   keys.paint.focusable = p.focusable;
