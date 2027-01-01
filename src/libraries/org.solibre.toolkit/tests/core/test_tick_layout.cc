@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -140,6 +141,45 @@ void TestAnUnevenIntervalShowsNoMoreThanAHundredAndOneMarks() {
   Expect(fine.size() > 90 && fine.size() <= 101);
 }
 
+// The marks of an uneven `interval` on 0 to 100, found by trying every k from
+// 1 up against R8's two limits.
+std::vector<double> BySearch(double interval, double track, double distance) {
+  const double multiples = std::floor(100 / interval);
+  const auto far = [&](double apart) {
+    return apart / 100 * track >= distance - 1e-6;
+  };
+  for (int k = 1;; ++k) {
+    double count = std::floor(multiples / k);
+    if (count > 0 && !far(100 - (count * k * interval))) {
+      --count;
+    }
+    if (count > 99 || !far(k * interval)) {
+      continue;
+    }
+    std::vector<double> marks = {0};
+    for (int i = 1; i <= static_cast<int>(count); ++i) {
+      marks.push_back(i * k * interval);
+    }
+    marks.push_back(100);
+    return marks;
+  }
+}
+
+// Covers: slider-follow-ups R8
+void TestAnUnevenIntervalShowsTheSmallestKThatKeepsBothLimits() {
+  for (const double interval :
+       {0.07, 0.3, 0.55, 0.99, 1.7, 3.0, 7.0, 13.0, 30.0, 45.0, 70.0}) {
+    for (const double track : {40.0, 104.0, 144.0, 500.0, 1000.0, 3000.0}) {
+      for (const double distance : {0.0, 6.0, 8.0, 12.0}) {
+        Expect(Near(Shown(MarkInterval{interval}, track, distance),
+                    BySearch(interval, track, distance)),
+               std::to_string(interval) + " " + std::to_string(track) + " " +
+                   std::to_string(distance) + "\n");
+      }
+    }
+  }
+}
+
 // Covers: slider-follow-ups R9
 void TestATrackUnderTheClosestDistanceShowsNoMarks() {
   Expect(Shown(MarkInterval{50}, 5).empty());
@@ -155,7 +195,7 @@ void TestAListsMarksStayInTheOrderEndsMiddleAndFromTheLowestUp() {
   Expect(Near(Shown(MarkList{{0, 2, 50, 100}}, kTrackOf160), {0, 50, 100}));
   Expect(
       Near(Shown(MarkList{{0, 2, 50, 100}}, kTrackOf160, 0), {0, 2, 50, 100}));
-  // 97 stays as the highest, and 48 as the middle, before 45 from below.
+  // 97 stays as the highest, and 50 as the middle, before 45 from below.
   Expect(Near(Shown(MarkList{{3, 45, 50, 53, 97}}, 100, 6), {3, 50, 97}));
   // Neighbors are taken from the lowest up.
   Expect(Near(Shown(MarkList{{10, 20, 24, 28, 90}}, 100, 6), {10, 20, 28, 90}));
@@ -330,6 +370,7 @@ int main() {
   TestEachMarkSaysWhetherItIsTheMiddleOrAnEnd();
   TestAnUnevenIntervalKeepsTheEndsAndDropsAMarkTooCloseToTheMaximum();
   TestAnUnevenIntervalShowsNoMoreThanAHundredAndOneMarks();
+  TestAnUnevenIntervalShowsTheSmallestKThatKeepsBothLimits();
   TestATrackUnderTheClosestDistanceShowsNoMarks();
   TestAListsMarksStayInTheOrderEndsMiddleAndFromTheLowestUp();
   TestAListsEndsAndMiddleAreItsValuesAtTheRangesEndsAndHalf();
