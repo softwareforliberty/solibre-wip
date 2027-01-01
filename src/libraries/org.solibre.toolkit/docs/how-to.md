@@ -112,6 +112,37 @@ applied in order. To keep a value your app decides, call `SetValue` in the
 handler: that value is the one drawn. For a vertical slider, pass
 `Orientation::kVertical` to `Make` and give it a height.
 
+For tick marks, call `SetTickMarks()`, which gives one every 10 percent of the
+range, or say where they go:
+
+```cpp
+(void)volume.SetTickMarkInterval(25);     // every 25 of the slider's values
+(void)volume.SetTickMarkPercentage(20);   // every fifth of the range
+(void)volume.SetTickMarkCount(5);         // five, both ends counted
+(void)volume.SetTickMarkValues({0, 10, 50, 100});
+```
+
+Each replaces the one before, and `RemoveTickMarks` takes them away. Change how
+they look with these, each starting at its first value:
+
+| Call | Values |
+| --- | --- |
+| `SetTickMarkSides` | `kOne` (below, or to the right), `kBoth` |
+| `SetTickMarkLonger` | `kMiddleAndEnds`, `kMiddle`, `kNone` |
+| `SetTickMarkDistance` | `k6`, `k8`, `k12`, `kNone` |
+| `SetTickMarkBar` | `kCentered`, `kNotCentered` |
+| `SetTickMarkColor` | `kStrong`, `kMedium`, `kFaint` |
+| `SetTickMarkSize` | `kRegular`, `kCompact`, `kAiry` |
+| `SetTickMarkThickness` | `k1`, `k2` |
+
+A slider with marks is thicker than one without: 44 units by default, and from
+26 to 52 with the choices (see the reference). A slider too short to hold marks
+the closest distance apart leaves some out.
+
+`SetLocksToTickMarks(true)` stops the knob at the marks' values only. Take care:
+it also stops where a mark is left out for being close, so on a short slider the
+knob can stop where no mark shows.
+
 ## Draw or drag with a pointer area
 
 A `PointerArea` tells your app where it is pressed and dragged. Put what you

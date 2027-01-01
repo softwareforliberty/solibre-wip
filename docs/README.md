@@ -195,6 +195,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [seat-helper-split](specs/seat-helper-split/)
 - [shared-store](specs/shared-store/)
 - [shared-tidy-cache](specs/shared-tidy-cache/)
+- [slider-follow-ups](specs/slider-follow-ups/)
 - [smoke-speed](specs/smoke-speed/)
 - [smoke-until](specs/smoke-until/)
 - [source-layout](specs/source-layout/)
