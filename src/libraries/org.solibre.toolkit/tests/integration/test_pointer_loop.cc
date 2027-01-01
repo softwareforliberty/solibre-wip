@@ -15,6 +15,8 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../app_rig.h"
 #include "../loopback_platform.h"
+#include "api/core_access.h"
+#include "core/node_state.h"
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
 #include "protocol/worker.h"
@@ -47,6 +49,7 @@ using solibre::toolkit::PointerEvent;
 using solibre::toolkit::PointerPhase;
 using solibre::toolkit::Slider;
 using solibre::toolkit::Widget;
+using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::testing::At;
 using solibre::toolkit::testing::BoxesOf;
 using solibre::toolkit::testing::ColorAt;
@@ -367,11 +370,23 @@ void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
   CheckRightWaitsForTheAppAndGivesSeventyFive(rig, slider);
 }
 
-// A slider at 50, locked to marks every 25.
-Slider &LockedSliderIn(const Rig &rig) {
+// A slider at 50, locked to marks every 25, which show by the next step: a
+// window reports no size before the app commits again.
+Slider &LockedSliderIn(Rig &rig) {
   Slider &slider = SliderIn(rig, 50);
   Expect(slider.SetTickMarkInterval(25).has_value());
   Expect(slider.SetLocksToTickMarks(true).has_value());
+  for (const double value : {75.0, 50.0}) {
+    rig.Loop().Then([&rig, &slider, value] {
+      rig.joined.application.Post(
+          [&slider, value] { Expect(slider.SetValue(value).has_value()); });
+    });
+  }
+  rig.Loop().Then([&slider] {
+    // The marks' line holds a cell before its first mark and one for each.
+    const auto &lines = CoreAccess::StateOf(slider).Children();
+    Expect(lines.size() == 3 && lines.at(2)->Children().size() == 6);
+  });
   return slider;
 }
 
