@@ -57,8 +57,17 @@ void TestAKeyWithOtherModifiersIsNoNavigationKey() {
   Expect(NavigationKeyOf(kCapitalG, kAllFour) == NavigationKey::kNone);
 }
 
+// Covers: files-whole-filesystem R7: Super+Up is the Enclosing Folder key
+// under the modifier rule of the others.
+void TestSuperUpIsEnclosingAndNoOtherUpIs() {
+  Expect(NavigationKeyOf(kUp, kSuper) == NavigationKey::kEnclosing);
+  Expect(NavigationKeyOf(kUp, kNone) == NavigationKey::kNone);
+  Expect(NavigationKeyOf(kUp, kSuperShift) == NavigationKey::kNone);
+  Expect(NavigationKeyOf(kUp, kSuperAndCtrl) == NavigationKey::kNone);
+  Expect(NavigationKeyOf(kUp, kSuperAndAlt) == NavigationKey::kNone);
+}
+
 void TestAnyOtherKeyIsNoNavigationKey() {
-  Expect(NavigationKeyOf(kUp, kSuper) == NavigationKey::kNone);
   Expect(NavigationKeyOf(kLetterA, kSuperShift) == NavigationKey::kNone);
 }
 
@@ -69,6 +78,7 @@ int main() {
   TestSuperLeftIsBackAndSuperRightIsForward();
   TestSuperShiftGIsGoToFolderWhicheverCaseTheKeysymIs();
   TestAKeyWithOtherModifiersIsNoNavigationKey();
+  TestSuperUpIsEnclosingAndNoOtherUpIs();
   TestAnyOtherKeyIsNoNavigationKey();
   return check_status();
 }

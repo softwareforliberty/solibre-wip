@@ -221,6 +221,7 @@ class ChooserWindow final : public FileChooser, public OpenWindows::Window {
         return;
       case NavigationKey::kBack:
       case NavigationKey::kForward:
+      case NavigationKey::kEnclosing:
         return;
       case NavigationKey::kNone:
         break;

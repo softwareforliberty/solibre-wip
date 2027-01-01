@@ -78,6 +78,23 @@ KeyCommand EscapeCommand(bool open_field) {
   return open_field ? KeyCommand::kCloseField : KeyCommand::kNone;
 }
 
+// What the chooser's navigation keys that Files binds do: Back and Forward.
+// Go to Folder and the enclosing folder are Files' own menu items until their
+// keys are bound.
+KeyCommand HistoryCommand(std::uint32_t keysym, toolkit::Modifiers held) {
+  switch (filechooser::NavigationKeyOf(keysym, held)) {
+    case filechooser::NavigationKey::kBack:
+      return KeyCommand::kBack;
+    case filechooser::NavigationKey::kForward:
+      return KeyCommand::kForward;
+    case filechooser::NavigationKey::kGoTo:
+    case filechooser::NavigationKey::kEnclosing:
+    case filechooser::NavigationKey::kNone:
+      break;
+  }
+  return KeyCommand::kNone;
+}
+
 }  // namespace
 
 KeyCommand KeyCommandOf(std::uint32_t keysym, toolkit::Modifiers held,
@@ -88,14 +105,9 @@ KeyCommand KeyCommandOf(std::uint32_t keysym, toolkit::Modifiers held,
   if (open_field || filter_focused) {
     return KeyCommand::kNone;
   }
-  switch (filechooser::NavigationKeyOf(keysym, held)) {
-    case filechooser::NavigationKey::kBack:
-      return KeyCommand::kBack;
-    case filechooser::NavigationKey::kForward:
-      return KeyCommand::kForward;
-    case filechooser::NavigationKey::kGoTo:
-    case filechooser::NavigationKey::kNone:
-      break;
+  if (const KeyCommand history = HistoryCommand(keysym, held);
+      history != KeyCommand::kNone) {
+    return history;
   }
   const auto *const binding =
       std::ranges::find(kBindings, keysym, &Binding::keysym);
