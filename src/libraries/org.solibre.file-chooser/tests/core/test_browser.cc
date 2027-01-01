@@ -363,6 +363,17 @@ void TestEnterOnTheSelectedDocumentGivesItsPath() {
   Expect(browser.Path() == kHome);
 }
 
+// Each of the first two rows, clicked once and twice and entered, does nothing
+// and gives no document.
+void ExpectTheFirstTwoRowsNeverActivate(Browser &browser) {
+  for (const std::size_t row : {std::size_t{0}, std::size_t{1}}) {
+    Expect(browser.Click(row, 1).kind == Activation::Kind::kNone);
+    Expect(browser.Click(row, 2).kind == Activation::Kind::kNone);
+    Expect(browser.Enter().kind == Activation::Kind::kNone);
+    Expect(!browser.SelectedDocument());
+  }
+}
+
 void TestALinkOrOtherRowIsNeverActivated() {
   Tree source;
   source.Set(kHome + "/pics", {Entry{.name = "ln", .kind = Kind::kLink},
@@ -370,11 +381,23 @@ void TestALinkOrOtherRowIsNeverActivated() {
   Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
   OpenByClicks(browser, kPics);
 
-  for (const std::size_t row : {std::size_t{0}, std::size_t{1}}) {
-    Expect(browser.Click(row, 1).kind == Activation::Kind::kNone);
-    Expect(browser.Click(row, 2).kind == Activation::Kind::kNone);
-    Expect(browser.Enter().kind == Activation::Kind::kNone);
-  }
+  ExpectTheFirstTwoRowsNeverActivate(browser);
+}
+
+// Covers: files-whole-filesystem R13: in a folder outside the home folder only
+// a folder or a document opens; a device node or a link does nothing and gives
+// no document (passes at once: Enter and SelectedDocument already open only
+// those two).
+void TestOnlyFoldersAndDocumentsOpenOutsideHome() {
+  Tree source;
+  source.Set("/virtual/devices", {Entry{.name = "zero", .kind = Kind::kOther},
+                                  Entry{.name = "link", .kind = Kind::kLink}});
+  Browser browser(PlacesOf(kHome), source, source.selection,
+                  {.extent = Extent::kWhole, .with_trash = true});
+  Expect(browser.ShowFolder("/virtual/devices"));
+
+  ExpectTheFirstTwoRowsNeverActivate(browser);
+  Expect(browser.Path() == "/virtual/devices");
 }
 
 // The test is of the joined path: a name that isn't valid UTF-8 gives none,
@@ -988,6 +1011,7 @@ int main() {
   TestACountOfOneOnTheSelectedDocumentOnlySelectsIt();
   TestEnterOnTheSelectedDocumentGivesItsPath();
   TestALinkOrOtherRowIsNeverActivated();
+  TestOnlyFoldersAndDocumentsOpenOutsideHome();
   TestAPathThatIsNotValidUtf8IsNeverActivated();
   TestARowPastTheListIsNeverActivated();
   TestAClickOnNoRowChangesNothing();
