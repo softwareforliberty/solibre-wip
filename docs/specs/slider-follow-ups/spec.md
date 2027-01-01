@@ -384,7 +384,7 @@ std::expected<void, Error> RemoveTickMarks();
 std::expected<void, Error> SetTickMarkInterval(double interval);
 std::expected<void, Error> SetTickMarkPercentage(double percentage);
 std::expected<void, Error> SetTickMarkCount(int count);
-std::expected<void, Error> SetTickMarkValues(const std::vector<double> &values);
+std::expected<void, Error> SetTickMarkValues(std::vector<double> values);
 // R27: one for each choice.
 std::expected<void, Error> SetTickMarkSides(TickMarkSides sides);
 std::expected<void, Error> SetTickMarkLonger(TickMarkLonger longer);
@@ -510,3 +510,4 @@ None.
 | 2027-01-01 | R15 | "It covers no part of a mark" names its one exception; the meaning is unchanged | spec-3's spec-reviewer 1: the two sentences read as a contradiction |
 | 2027-01-01 | R35 (new) | A stack sidebar makes its compact strip only while it is compact | With R20's new sliders the demo's first turn wanted 4,147 changes, over the limit of 4,096: the toolkit stopped at 4,093 and the compact strip lost every row after `Controls`, with no error. After, the turn counts 3,737 |
 | 2027-01-01 | R20, A5 | The two upright sliders with tick marks are labeled `Vertical marks` and `Vertical marks, step` | The longer labels didn't fit two abreast in the 312 units of content at the least window width (R21) |
+| 2027-01-01 | Interfaces | `SetTickMarkValues` takes its list by value | It keeps the list it is given, so it takes it to move from; calls are written and behave the same |
