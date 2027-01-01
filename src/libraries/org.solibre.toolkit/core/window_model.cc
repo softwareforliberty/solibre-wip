@@ -738,7 +738,7 @@ Result WindowModel::CheckChange(const NodeState &node,
   if (const auto fits = Mapped(counts_.CheckText(added)); !fits) {
     return fits;
   }
-  if (node.announced_ && !node.props_dirty_) {
+  if (node.RecordRoom() > 0) {
     return pending_->Room(1);
   }
   return {};
@@ -750,7 +750,7 @@ void WindowModel::Recount(NodeState &node, std::size_t text_bytes) {
 }
 
 void WindowModel::RecordChanged(NodeState &node) {
-  if (node.announced_ && !node.props_dirty_) {
+  if (node.RecordRoom() > 0) {
     pending_->Add(1);
   }
   node.props_dirty_ = true;
