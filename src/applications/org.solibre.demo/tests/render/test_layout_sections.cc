@@ -74,8 +74,20 @@ std::size_t Fields(const FakePlatform &platform, std::uint32_t group) {
   return count;
 }
 
+// Whether the text field `group` holds stretches across its column, so it is
+// as wide as the inside of the box.
+bool FieldStretches(const FakePlatform &platform, std::uint32_t group) {
+  bool stretches = false;
+  for (const auto &set : SentOf<app::SetField>(platform)) {
+    if (Within(platform, set.node, group)) {
+      stretches = set.item.align_self == app::AlignSelf::kStretch;
+    }
+  }
+  return stretches;
+}
+
 // Covers: basic-widgets R41: the Group box section shows `Shipping`, which
-// holds a checkbox `Gift wrap` and a text field.
+// holds a checkbox `Gift wrap` and a text field, as wide as the box's inside.
 void TestTheShippingGroupHoldsACheckboxAndAField() {
   Shown probe(kLayout);
   const FakePlatform &seen = probe.Platform();
@@ -85,6 +97,7 @@ void TestTheShippingGroupHoldsACheckboxAndAField() {
   Expect(shipping != 0);
   Expect(Choices(seen, shipping, "Gift wrap") == 1);
   Expect(Fields(seen, shipping) == 1);
+  Expect(FieldStretches(seen, shipping));
 }
 
 // Covers: basic-widgets R41: after it comes `Billing`, which holds the same
@@ -98,6 +111,7 @@ void TestTheBillingGroupHoldsTheSameAndIsDisabled() {
   Expect(billing != 0);
   Expect(Choices(seen, billing, "Gift wrap") == 1);
   Expect(Fields(seen, billing) == 1);
+  Expect(FieldStretches(seen, billing));
   Expect(!LastFor<app::SetBox>(seen, billing).item.enabled);
   Expect(LastFor<app::SetBox>(seen, Group(seen, "Shipping")).item.enabled);
 }

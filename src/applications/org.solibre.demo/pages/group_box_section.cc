@@ -14,6 +14,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/group_box.h>
 #include <solibre/toolkit/text_field.h>
+#include <solibre/toolkit/types.h>
 
 #include "demo_result.h"
 // jscpd:ignore-end
@@ -22,6 +23,7 @@ namespace solibre::demo {
 namespace {
 
 using toolkit::AddTo;
+using toolkit::AlignSelf;
 using toolkit::Checkbox;
 using toolkit::Column;
 using toolkit::FirstError;
@@ -51,6 +53,11 @@ Result<std::reference_wrapper<GroupBox>> AddGroup(Column &section,
     return std::unexpected(*failed);
   }
   field->get().SetFirstFocus(false);
+  // A column leaves a field no width of its own unless it stretches.
+  if (const auto aligned = field->get().SetAlignSelf(AlignSelf::kStretch);
+      !aligned) {
+    return std::unexpected(aligned.error());
+  }
   return group;
 }
 
