@@ -495,6 +495,25 @@ void TestASetSelectedOfWaitingOptionsGoesThroughInAFullTurn() {
                         }});
 }
 
+// Covers: controls-state-in-app-part-1 R10: nor do options the window has not
+// announced yet, so a group just added takes its set in a full turn.
+void TestASetSelectedOfAGroupJustAddedGoesThroughInAFullTurn() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+  Application &app = harness.App();
+
+  InTurns(harness, {[] {},
+                    [&app, &column] {
+                      auto made = RadioGroup::Make({"A", "B"});
+                      Expect(made.has_value());
+                      RadioGroup &group = column.Add(std::move(*made))->get();
+                      while (app.OpenDocument("/home/user/a.txt")) {
+                      }
+                      Expect(group.SetSelected(1).has_value());
+                      Expect(group.Selected() == 1);
+                    }});
+}
+
 // Covers: controls-state-in-app-part-1 R9: a handler may destroy its group,
 // and keeps what it captured while it runs. The column is node 1, the group 2
 // and its second option 5.
@@ -801,6 +820,7 @@ int main() {
   TestTwoWaitingDownKeysSelectTheOptionTwoOn();
   TestASetSelectedRefusedForRoomChangesNothing();
   TestASetSelectedOfWaitingOptionsGoesThroughInAFullTurn();
+  TestASetSelectedOfAGroupJustAddedGoesThroughInAFullTurn();
   TestAHandlerMayDestroyItsGroup();
   TestAClickAndAnArrowStillSelectInAFullTurn();
   TestAHandlerSetsItsCheckboxBackInAFullTurn();
