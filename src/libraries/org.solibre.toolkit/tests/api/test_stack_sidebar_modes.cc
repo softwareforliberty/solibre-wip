@@ -440,20 +440,41 @@ void TestASidebarTurnedCompactShowsTheRowsAsTheyAreThen() {
   Expect(sent.FillOf(sent.Tip("Alpha")) == kRowFill);
 }
 
-// Covers: slider-follow-ups R35: what is set while the sidebar is compact, a
-// page, a footer row or search, shows in the strip at once.
-void TestACompactSidebarsStripFollowsWhatIsSet() {
-  const Sent sent = Probe([](const Rig &rig) {
+// What the rig sends when `change` is made while the sidebar is compact, and
+// nothing after it that would make the strip again.
+Sent ChangedWhileCompact(const Setup &change) {
+  return Probe([&change](const Rig &rig) {
     Expect(rig.sidebar->SetMode(SidebarMode::Compact()).has_value());
-    RenameAlpha(rig);
+    change(rig);
+  });
+}
+
+// Covers: slider-follow-ups R35: a page set while the sidebar is compact shows
+// in the strip at once.
+void TestACompactSidebarsStripFollowsAPageSet() {
+  const Sent sent = ChangedWhileCompact(RenameAlpha);
+
+  Expect(sent.Shown(sent.Tip("Delta")));
+  Expect(sent.WithTooltip("Alpha").empty());
+}
+
+// Covers: slider-follow-ups R35: a footer row added while the sidebar is
+// compact shows in the strip at once.
+void TestACompactSidebarsStripFollowsAFooterRowAdded() {
+  const Sent sent = ChangedWhileCompact([](const Rig &rig) {
     Expect(rig.sidebar->AddFooterAction("Help", Icon(), [] {}).has_value());
-    rig.sidebar->SetSearch(true);
   });
 
-  for (const char *title : {"Search", "Delta", "Help"}) {
-    Expect(sent.Shown(sent.Tip(title)), title);
-  }
-  Expect(sent.WithTooltip("Alpha").empty());
+  Expect(sent.Shown(sent.Tip("Help")));
+}
+
+// Covers: slider-follow-ups R35: search turned on while the sidebar is compact
+// shows in the strip at once.
+void TestACompactSidebarsStripFollowsSearchTurnedOn() {
+  const Sent sent =
+      ChangedWhileCompact([](const Rig &rig) { rig.sidebar->SetSearch(true); });
+
+  Expect(sent.Shown(sent.Tip("Search")));
 }
 
 // Covers: slider-follow-ups R35: a page set after the sidebar has left the
@@ -894,7 +915,9 @@ int main() {
   TestEachHeaderOfACompactSidebarIsALineAsWideAsTheStrip();
   TestASidebarThatIsNotCompactMakesNoStrip();
   TestASidebarTurnedCompactShowsTheRowsAsTheyAreThen();
-  TestACompactSidebarsStripFollowsWhatIsSet();
+  TestACompactSidebarsStripFollowsAPageSet();
+  TestACompactSidebarsStripFollowsAFooterRowAdded();
+  TestACompactSidebarsStripFollowsSearchTurnedOn();
   TestASidebarNoLongerCompactLeavesItsStripUntilItIsAgain();
   TestTheFooterRowsOfACompactSidebarAreIconsAfterALine();
   TestACompactSidebarWithSearchOnHasASearchButtonFirstInPlaceOfTheField();
