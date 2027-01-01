@@ -1,11 +1,12 @@
 // Covers: spreadsheet R34; toolkit-demo R34, R42, R47, R48, scene-workers R6;
-// desktop R28, R33, R34; system-settings R8, R12, R28; files-app R44;
-// toolkit-parts R32, R52; steadier-speed-checks R19
+// desktop R28, R33, R34; system-settings R8, R28; files-app R44;
+// toolkit-parts R32, R52; steadier-speed-checks R19;
+// controls-state-in-app-part-1 R8, R17, R18
 //
 // What the worker sends its app when the app's connection is full: the
-// newest `flipped` of each switch, `rows-wanted` of each list and `resized` of
-// each window are kept, each input and each flip control's click, and one due
-// `ping`, which goes first; every other message is dropped, and nothing is
+// newest `field-focus` of each field, `rows-wanted` of each list and `resized`
+// of each window are kept, each input and each flip control's click, and one
+// due `ping`, which goes first; every other message is dropped, and nothing is
 // sent out of order.
 #include "core/app_outbox.h"
 
@@ -281,23 +282,19 @@ void TestMessagesTheConnectionTakesGoAtOnceInOrder() {
   AppOutbox outbox(output);
   outbox.Send(app::Region{
       .window = 1, .region = 4, .kind = app::RegionKind::kPressed, .count = 0});
-  outbox.Send(app::Flipped{.window = 1, .node = 5, .serial = 2, .on = true});
+  outbox.Send(app::FieldFocus{.window = 1, .node = 5, .focused = true});
   outbox.Send(app::Resized{.window = 1, .width = 300, .height = 200});
 
-  Expect(output.Log() ==
-         (Log{"app region 4 pressed", "app flipped 1 5 serial 2 on",
-              "app resized 1 300x200"}));
+  Expect(output.Log() == (Log{"app region 4 pressed", "app field-focus 1 5 on",
+                              "app resized 1 300x200"}));
   Expect(!outbox.WantsWritable());
 }
 
 void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
   FullConnection full;
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = false});
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 6, .serial = 1, .on = false});
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 2, .on = true});
+  full.outbox.Send(app::FieldFocus{.window = 1, .node = 5, .focused = false});
+  full.outbox.Send(app::FieldFocus{.window = 1, .node = 6, .focused = false});
+  full.outbox.Send(app::FieldFocus{.window = 1, .node = 5, .focused = true});
   full.outbox.Send(
       app::RowsWanted{.window = 1, .node = 7, .first = 0, .last = 9});
   full.outbox.Send(
@@ -310,7 +307,7 @@ void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
   full.GiveRoomAndWrite();
 
   Expect(full.output.Log() ==
-         (Log{"app flipped 1 6 serial 1 off", "app flipped 1 5 serial 2 on",
+         (Log{"app field-focus 1 6 off", "app field-focus 1 5 on",
               "app rows-wanted 1 7 10-19", "app resized 2 100x100",
               "app resized 1 320x240"}));
   Expect(!full.outbox.WantsWritable());
@@ -429,38 +426,33 @@ void TestInputToTextIsKeptInOrderUpTo1024() {
 
 void TestAMessageNeverGoesAheadOfOneKept() {
   FullConnection full;
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  SendClick(full, 5);
   // The connection drains, but the kept message goes first.
   full.output.SetAppRoom(-1);
   full.outbox.Send(app::Region{
       .window = 1, .region = 4, .kind = app::RegionKind::kClicked, .count = 1});
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 6, .serial = 1, .on = false});
+  SendClick(full, 6);
   Expect(full.output.Log().empty());
 
   Expect(full.outbox.OnWritable().empty());
   Expect(full.output.Log() ==
-         (Log{"app flipped 1 5 serial 1 on", "app flipped 1 6 serial 1 off"}));
+         (Log{"app region 5 clicked", "app region 6 clicked"}));
 }
 
 void TestAConnectionThatTakesSomeKeepsTheRest() {
   FullConnection full;
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 6, .serial = 1, .on = false});
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 7, .serial = 1, .on = true});
+  SendClick(full, 5);
+  SendClick(full, 6);
+  SendClick(full, 7);
 
   full.output.SetAppRoom(2);
   Expect(full.outbox.OnWritable().empty());
   Expect(full.output.Log() ==
-         (Log{"app flipped 1 5 serial 1 on", "app flipped 1 6 serial 1 off"}));
+         (Log{"app region 5 clicked", "app region 6 clicked"}));
   Expect(full.outbox.WantsWritable());
 
   full.GiveRoomAndWrite();
-  Expect(full.output.Log().back() == "app flipped 1 7 serial 1 on");
+  Expect(full.output.Log().back() == "app region 7 clicked");
   Expect(!full.outbox.WantsWritable());
 }
 
@@ -477,15 +469,13 @@ void TestAPingTheConnectionTakesIsReportedAtOnce() {
 
 void TestAPingTheConnectionCannotTakeIsKeptAndSentFirst() {
   FullConnection full;
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  SendClick(full, 5);
   Expect(!full.outbox.SendPing(4).has_value());
   Expect(full.outbox.WantsWritable());
 
   full.output.SetAppRoom(-1);
   Expect(full.outbox.OnWritable() == std::vector<std::uint32_t>{4});
-  Expect(full.output.Log() ==
-         (Log{"app ping 4", "app flipped 1 5 serial 1 on"}));
+  Expect(full.output.Log() == (Log{"app ping 4", "app region 5 clicked"}));
   Expect(!full.outbox.WantsWritable());
 }
 
@@ -502,8 +492,7 @@ void TestAKeptPingStaysKeptUntilTheConnectionTakesIt() {
 
 void TestAPingWaitsBehindMessagesKeptBeforeIt() {
   FullConnection full;
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  SendClick(full, 5);
   full.output.SetAppRoom(-1);
   // The connection can take it now, but a kept message is waiting: the ping
   // is kept with it, and goes first, as the ping always does.
@@ -521,16 +510,14 @@ void TestASettlePingGoesAtOnceWhenNothingIsKept() {
 
 void TestASettlePingGoesAfterTheKeptMessages() {
   FullConnection full;
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  SendClick(full, 5);
   full.output.SetAppRoom(-1);
   Expect(full.outbox.SendSettlePing(7) == AppOutbox::SettleSend::kKept);
   Expect(full.output.Log().empty());
   Expect(full.outbox.WantsWritable());
 
   Expect(full.outbox.OnWritable() == std::vector<std::uint32_t>{7});
-  Expect(full.output.Log() ==
-         (Log{"app flipped 1 5 serial 1 on", "app ping 7"}));
+  Expect(full.output.Log() == (Log{"app region 5 clicked", "app ping 7"}));
   Expect(!full.outbox.WantsWritable());
 }
 
@@ -576,18 +563,16 @@ void TestASettlePingIsNotAMessageGiven() {
 void TestOnWritableReturnsTheSerialsInTheOrderTheyWereSent() {
   FullConnection full;
   Expect(!full.outbox.SendPing(2).has_value());
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  SendClick(full, 5);
   Expect(full.outbox.SendSettlePing(3) == AppOutbox::SettleSend::kKept);
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 6, .serial = 2, .on = true});
+  SendClick(full, 6);
   Expect(full.outbox.SendSettlePing(4) == AppOutbox::SettleSend::kKept);
 
   full.output.SetAppRoom(-1);
   Expect(full.outbox.OnWritable() == (std::vector<std::uint32_t>{2, 3, 4}));
   Expect(full.output.Log() ==
-         (Log{"app ping 2", "app flipped 1 5 serial 1 on", "app ping 3",
-              "app flipped 1 6 serial 2 on", "app ping 4"}));
+         (Log{"app ping 2", "app region 5 clicked", "app ping 3",
+              "app region 6 clicked", "app ping 4"}));
 }
 
 void TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall() {
@@ -605,8 +590,7 @@ void TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall() {
 
 void TestAClosedOutboxKeepsAndSendsNothing() {
   FullConnection full;
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  SendClick(full, 5);
   Expect(!full.outbox.SendPing(2).has_value());
   full.outbox.Close();
 
@@ -913,70 +897,6 @@ void TestADragAfterAKeyIsNotCoalescedWithTheDragBeforeIt() {
               "app text-pointer 1 5 drag x 2"}));
 }
 
-// Covers: system-settings R12, R28: a `flipped` goes at once, and while the
-// connection is full only the newest of each switch is kept, in the order
-// kept.
-void TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch() {
-  FakeWorkerOutput output;
-  AppOutbox taken(output);
-  taken.Send(app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
-  Expect(output.Log() == Log{"app flipped 1 5 serial 1 on"});
-  FullConnection full;
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 6, .serial = 1, .on = true});
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 2, .on = false});
-  full.outbox.Send(
-      app::Flipped{.window = 2, .node = 5, .serial = 1, .on = true});
-  Expect(full.outbox.WantsWritable());
-  full.GiveRoomAndWrite();
-  Expect(full.output.Log() ==
-         (Log{"app flipped 1 6 serial 1 on", "app flipped 1 5 serial 2 off",
-              "app flipped 2 5 serial 1 on"}));
-}
-
-// Covers: toolkit-showcase R22: a `chosen` goes at once, and while the
-// connection is full only the newest of each choice is kept, in the order
-// kept.
-void TestAFullConnectionKeepsTheNewestChosenOfEachChoice() {
-  FakeWorkerOutput output;
-  AppOutbox taken(output);
-  taken.Send(app::Chosen{
-      .window = 1, .node = 5, .serial = 1, .state = app::ChoiceState::kOn});
-  Expect(output.Log() == Log{"app chosen 1 5 serial 1 on"});
-  FullConnection full;
-  full.outbox.Send(app::Chosen{
-      .window = 1, .node = 5, .serial = 1, .state = app::ChoiceState::kOn});
-  full.outbox.Send(app::Chosen{
-      .window = 1, .node = 6, .serial = 1, .state = app::ChoiceState::kOn});
-  full.outbox.Send(app::Chosen{
-      .window = 1, .node = 5, .serial = 2, .state = app::ChoiceState::kOff});
-  full.GiveRoomAndWrite();
-  Expect(full.output.Log() ==
-         (Log{"app chosen 1 6 serial 1 on", "app chosen 1 5 serial 2 off"}));
-}
-
-// Covers: toolkit-showcase R9: a `divided` goes at once, and while the
-// connection is full only the newest of each divider is kept.
-void TestAFullConnectionKeepsTheNewestDividedOfEachDivider() {
-  FakeWorkerOutput output;
-  AppOutbox taken(output);
-  taken.Send(app::Divided{.window = 1, .node = 5, .serial = 1, .width = 60});
-  Expect(output.Log() == Log{"app divided 1 5 serial 1 width 60"});
-  FullConnection full;
-  full.outbox.Send(
-      app::Divided{.window = 1, .node = 5, .serial = 1, .width = 60});
-  full.outbox.Send(
-      app::Divided{.window = 1, .node = 6, .serial = 1, .width = 70});
-  full.outbox.Send(
-      app::Divided{.window = 1, .node = 5, .serial = 2, .width = 80});
-  full.GiveRoomAndWrite();
-  Expect(full.output.Log() == (Log{"app divided 1 6 serial 1 width 70",
-                                   "app divided 1 5 serial 2 width 80"}));
-}
-
 // Covers: toolkit-showcase R21: while the connection is full only the newest
 // `box-sized` of each box is kept.
 void TestAFullConnectionKeepsTheNewestBoxSizedOfEachBox() {
@@ -1016,12 +936,11 @@ void TestAFullConnectionKeepsTheNewestFieldFocusOfEachField() {
 void TestAFullConnectionKeepsTheNewestVariant() {
   FullConnection full;
   full.outbox.Send(app::Variant{app::ThemeVariant::kDark});
-  full.outbox.Send(
-      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  SendClick(full, 5);
   full.outbox.Send(app::Variant{app::ThemeVariant::kLight});
   full.GiveRoomAndWrite();
   Expect(full.output.Log() ==
-         (Log{"app flipped 1 5 serial 1 on", "app variant light"}));
+         (Log{"app region 5 clicked", "app variant light"}));
 }
 
 // Covers: spreadsheet R34: the newest cells-set or cells-refused of a grid.
@@ -1057,9 +976,6 @@ int main() {
   TestADragAfterAKeyIsNotCoalescedWithTheDragBeforeIt();
   TestAPopUpAnswerIsKeptForAConnectionThatIsFull();
   TestOneAboutIsKeptForAConnectionThatIsFull();
-  TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
-  TestAFullConnectionKeepsTheNewestChosenOfEachChoice();
-  TestAFullConnectionKeepsTheNewestDividedOfEachDivider();
   TestAFullConnectionKeepsTheNewestBoxSizedOfEachBox();
   TestAFullConnectionKeepsTheNewestFieldFocusOfEachField();
   TestAFullConnectionKeepsTheNewestVariant();

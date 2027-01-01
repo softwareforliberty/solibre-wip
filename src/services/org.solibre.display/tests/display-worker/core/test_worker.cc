@@ -1241,8 +1241,7 @@ using Clicks = std::vector<std::pair<int, int>>;
 Log ClickLog(const Rig &rig) {
   Log sent;
   for (const std::string &line : AppLog(rig)) {
-    if (line.starts_with("app region") || line.starts_with("app flipped") ||
-        line.starts_with("app chosen")) {
+    if (line.starts_with("app region")) {
       sent.push_back(line);
     }
   }
@@ -1525,7 +1524,6 @@ void TestADragOfTheDividerReachesTheAppAsABoxs() {
   Expect(rig.output.Count("app box-pointer 1 22 drag left 3072" + size) == 1);
   Expect(rig.output.Count("app box-pointer 1 22 release left 5632" + size) ==
          1);
-  Expect(rig.output.Count("app divided") == 0);
   Expect(rig.output.Count("app region") == 0);
 }
 

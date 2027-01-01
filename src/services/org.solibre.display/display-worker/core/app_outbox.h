@@ -1,9 +1,9 @@
 // What the worker sends its app, in order, when the app's connection may be
 // full (R34, R42, R47, R48; scene-workers R6; text-editor R9, R15, R24): the
 // messages the connection takes go at once, and while it can't take them one
-// queue holds, in the order they were kept, the newest `flipped` of each
-// switch, `field-focus` of each field, `rows-wanted` of each list and
-// `resized` of each window, the newest `variant`, an app's
+// queue holds, in the order they were kept, the newest `field-focus` of each
+// field, `rows-wanted` of each list and `resized` of each window, the newest
+// `variant`, an app's
 // `quit`, `reopen`, `settings`, `picked` and `open` by
 // `scene/kept_messages.h`, the newest `area-set` and the newest `area-refused`
 // of each text area, the newest `text-viewport` of each node, every `key`,
@@ -52,9 +52,9 @@ class AppOutbox {
   explicit AppOutbox(WorkerOutput &output) : output_(&output) {}
 
   /// Sends `message`, which is not a `ping`, after every message kept before
-  /// it. A message the connection can't take is kept if it is a `flipped`, a
+  /// it. A message the connection can't take is kept if it is a
   /// `field-focus`, a `rows-wanted` or a `resized` (replacing the one kept
-  /// for the same field, switch, list or window), an `area-set` or
+  /// for the same field, list or window), an `area-set` or
   /// `area-refused` (each replacing the same kind kept for the same area), a
   /// `text-viewport` (replacing the one of its node), a `key`, `text-pointer`,
   /// `text-focus`, `grid-pointer` or `box-pointer` (in order, up to 1,024, a

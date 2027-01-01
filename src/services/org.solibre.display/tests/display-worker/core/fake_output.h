@@ -542,8 +542,9 @@ class FakeWorkerOutput final : public WorkerOutput {
     return std::nullopt;
   }
 
-  // A switch's flip and the variant, when the message is one.
-  static std::optional<std::string> DescribeSwitching(
+  // A focus, a text pointer, a box's size or the variant, when the message is
+  // one.
+  static std::optional<std::string> DescribeFocusAndSize(
       const protocol::app::FromWorker &message) {
     namespace app = protocol::app;
     if (const auto *focus = std::get_if<app::FieldFocus>(&message)) {
@@ -562,25 +563,6 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(pointer->node) +
              kKinds.at(static_cast<std::size_t>(pointer->kind)) + " x " +
              std::to_string(pointer->x);
-    }
-    if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
-      return "flipped " + std::to_string(flipped->window) + " " +
-             std::to_string(flipped->node) + " serial " +
-             std::to_string(flipped->serial) + (flipped->on ? " on" : " off");
-    }
-    if (const auto *chosen = std::get_if<app::Chosen>(&message)) {
-      static constexpr std::array<const char *, 3> kStates{" off", " on",
-                                                           " mixed"};
-      return "chosen " + std::to_string(chosen->window) + " " +
-             std::to_string(chosen->node) + " serial " +
-             std::to_string(chosen->serial) +
-             kStates.at(static_cast<std::size_t>(chosen->state));
-    }
-    if (const auto *divided = std::get_if<app::Divided>(&message)) {
-      return "divided " + std::to_string(divided->window) + " " +
-             std::to_string(divided->node) + " serial " +
-             std::to_string(divided->serial) + " width " +
-             std::to_string(divided->width);
     }
     if (const auto *sized = std::get_if<app::BoxSized>(&message)) {
       return "box-sized " + std::to_string(sized->window) + " " +
@@ -621,8 +603,8 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (auto area = DescribeArea(message)) {
       return *area;
     }
-    if (auto switching = DescribeSwitching(message)) {
-      return *switching;
+    if (auto focus = DescribeFocusAndSize(message)) {
+      return *focus;
     }
     if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
       return "rows-wanted " + std::to_string(wanted->window) + " " +
