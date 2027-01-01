@@ -285,6 +285,8 @@ None new. Guides: C++, Bash, Make, as the brief gives.
 - **`file-operations-sys`:** `Writable` on a scratch folder, a missing one
   and a file; a 0555 folder when the tests' identity isn't root, which
   passes every access check.
+  - Now: files-whole-filesystem-minors R5: as root, the test asks as
+    `nobody` in a forked child, so the 0555 folder is checked there too.
 - **`file-chooser-core`:** `Reaches` at each extent; the browser at whole
   extent showing `/`, titled Computer, path bar buttons `Computer › system
   › current`, the home folder reached from `/users` titled Home with path
@@ -360,3 +362,4 @@ Every rule file-libraries set holds unchanged, with one header list grown:
 | --- | --- | --- | --- |
 | 2026-12-31 | Files (`texts`), Testing | `PropertiesTitle` names `/` by `kComputerName`; `files-core` tests it. | Design review 1, architecture-reviewer 1 (spec R4). |
 | 2027-01-01 | File-chooser core | `Reaches` is defined in `core/reach.cc`. | files-whole-filesystem-minors R1. |
+| 2027-01-01 | Testing | The `file-operations-sys` Writable test asks as `nobody` when root. | files-whole-filesystem-minors R5. |

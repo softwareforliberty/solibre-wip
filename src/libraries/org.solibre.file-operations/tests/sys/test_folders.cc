@@ -8,6 +8,7 @@
 #include <solibre/file-operations/system.h>
 
 #include <fcntl.h>
+#include <grp.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -26,6 +27,7 @@
 
 #include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/child_process.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/scratch_tree.h"
 
@@ -41,6 +43,7 @@ using solibre::fileoperations::SysClock;
 using solibre::fileoperations::SysFolders;
 using solibre::fileoperations::TrashFolder;
 using solibre::testing::Expect;
+using solibre::testing::RunInChild;
 namespace fs = std::filesystem;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
@@ -286,16 +289,44 @@ void TestAMissingPathOrADocumentIsNotWritable(const ScratchTree &tree) {
 }
 
 void TestAFolderWithNoWritePermissionIsNotWritable(const ScratchTree &tree) {
-  if (::geteuid() == 0) {
-    return;  // Root writes anywhere, so there is nothing to tell.
-  }
+  tree.Dir("open");
   tree.Dir("ro");
   tree.SetMode("ro", fs::perms::owner_read | fs::perms::owner_exec |
                          fs::perms::group_read | fs::perms::group_exec |
                          fs::perms::others_read | fs::perms::others_exec);
   SysFolders folders;
+  if (::geteuid() != 0) {
+    Expect(folders.Writable(tree.Root() + "/open"));
+    Expect(!folders.Writable(tree.Root() + "/ro"));
+    return;
+  }
+  // Root writes anywhere, so ask as nobody, in a child of its own: it gives
+  // the folders away, goes into the tree and drops, as org.solibre.init's
+  // tests do, then names the folders relative to the tree.
+  const std::string root = tree.Root();
+  const int status = RunInChild([&] {
+    constexpr unsigned kNobody = 65534;
+    for (const char *folder : {"open", "ro"}) {
+      // The tree is the test's own, so no one moves it under the call.
+      // flawfinder: ignore
+      if (::chown((root + "/" + folder).c_str(), kNobody, kNobody) != 0) {
+        return 2;
+      }
+    }
+    if (::chdir(root.c_str()) != 0) {
+      return 3;
+    }
+    if (::setgroups(0, nullptr) != 0 || ::setgid(kNobody) != 0 ||
+        ::setuid(kNobody) != 0) {
+      return 4;
+    }
+    if (!folders.Writable("open")) {
+      return 5;
+    }
+    return folders.Writable("ro") ? 6 : 0;
+  });
 
-  Expect(!folders.Writable(tree.Root() + "/ro"));
+  Expect(status == 0);
 }
 
 void TestTheStepsTimeNeverGoesBackAndTheTimeOfDayIsNow(
