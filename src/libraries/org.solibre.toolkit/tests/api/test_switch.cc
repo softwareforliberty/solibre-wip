@@ -74,7 +74,7 @@ void TestASwitchIsARowOfItsTextAndTheSwitchNode() {
   const auto track = LastFor<app::SetSwitch>(harness.Platform(), kTrack);
   Expect(track.item.role == "switch" && track.item.label == "Dark mode");
   Expect(track.item.width == 40 && track.item.height == 24);
-  Expect(!track.on && track.item.enabled && track.seen == 0);
+  Expect(!track.on && track.item.enabled);
   const auto adds = SentOf<app::NodeAdd>(harness.Platform());
   Expect(adds.size() == 3);
   Expect(adds.at(1).parent == kRow && adds.at(1).kind == app::NodeKind::kText);

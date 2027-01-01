@@ -165,33 +165,17 @@ void WidgetNode::Settle() {
     return;
   }
   const std::size_t now = read_state_();
-  if (now != known_state_) {
-    Flipped(now != 0);
+  if (now == known_state_) {
+    return;
   }
-}
-
-void WidgetNode::Flipped(bool on) {
-  if (read_state_) {
-    known_state_ = read_state_();
-  }
+  // Noted before the handler runs, so that a set the handler makes stands.
+  known_state_ = now;
   if (!on_flipped_) {
     return;
   }
+  // A copy, so that the handler may destroy its control.
   const auto handler = on_flipped_;
-  handler(on);
-}
-
-void WidgetNode::OnDivided(std::function<void(std::int32_t)> handler) {
-  on_divided_ = std::move(handler);
-}
-
-void WidgetNode::Divided(std::int32_t width) {
-  if (!on_divided_) {
-    return;
-  }
-  // A copy, so that the handler may set another without ending itself.
-  const auto handler = on_divided_;
-  handler(width);
+  handler(now != 0);
 }
 
 void WidgetNode::OnBoxSized(

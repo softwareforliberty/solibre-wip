@@ -41,7 +41,8 @@ constexpr int kMostWidth = 4096;
 constexpr int kBarHeight = 40;
 constexpr int kBarPadding = 4;
 
-// The divider: a node of its own kind, which the worker drags (R9).
+// The divider: a node of its own kind, whose drag the view follows from its
+// pointer events (controls-state-in-app-part-1 R14).
 class DividerWidget final : public Widget {
  public:
   DividerWidget()
@@ -179,17 +180,6 @@ SplitView::SplitView()
     if (layers_->watch_width) {
       const auto watcher = layers_->watch_width;
       watcher(width);
-    }
-  });
-  layers.divider->Node().OnDivided([this](std::int32_t width) {
-    layers_->width = width;
-    if (layers_->watch_sidebar_width) {
-      const auto watcher = layers_->watch_sidebar_width;
-      watcher(width);
-    }
-    if (on_width_) {
-      const auto handler = on_width_;
-      handler(width);
     }
   });
   layers.divider->Node().OnPointer([this](const detail::PointerInput &pointer) {

@@ -84,10 +84,6 @@ class NodeEvents {
   /// it (desktop R26).
   virtual void Hovered(bool inside) = 0;
 
-  /// A switch was flipped to `on`, which differs from what it showed: its
-  /// record already holds the new state (system-settings R14).
-  virtual void Flipped(bool on) = 0;
-
   /// The last click or arrow key waiting for the node's flip control has been
   /// handled: the control runs its handler if its state is not the one the
   /// app knows (controls-state-in-app-part-1 R9). Other nodes ignore it.
@@ -120,10 +116,6 @@ class NodeEvents {
   virtual void GridEvent(const display::GridEvent &event) {
     static_cast<void>(event);
   }
-
-  /// The worker dragged a divider to `width`, which its record already holds
-  /// (toolkit-showcase R9). Other nodes ignore it.
-  virtual void Divided(std::int32_t width) { static_cast<void>(width); }
 
   /// The worker reports the size of a box that asked for it
   /// (toolkit-showcase R21).

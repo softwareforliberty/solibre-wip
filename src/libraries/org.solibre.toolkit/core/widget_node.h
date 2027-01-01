@@ -106,22 +106,18 @@ class WidgetNode final : public NodeEvents {
   void OnHovered(std::function<void(bool)> handler);
   /// Runs the hover handler.
   void Hovered(bool inside) override;
-  /// Sets what runs when the worker flips the switch, given its new state.
+  /// Sets what runs when the user's input changes a flip control, given
+  /// whether its state is then other than 0.
   void OnFlipped(std::function<void(bool)> handler);
-  /// Runs the flip handler, and takes the state as the one the app knows.
-  void Flipped(bool on) override;
   /// Makes the node a flip control's, whose state `read` gives as one number:
   /// on or off, or the selected option's index. The app knows the one it
   /// gives now (controls-state-in-app-part-1 R9).
   void ReadState(std::function<std::size_t()> read);
   /// Takes `state` as the one the app knows, as when it has set it (R10).
   void NoteKnown(std::size_t state) { known_state_ = state; }
-  /// Runs the flip handler if the state is not the one the app knows.
+  /// Runs the flip handler if the state is not the one the app knows, and
+  /// takes it as known.
   void Settle() override;
-  /// Sets what runs when the worker drags the divider, given its width.
-  void OnDivided(std::function<void(std::int32_t)> handler);
-  /// Runs the divide handler.
-  void Divided(std::int32_t width) override;
   /// Sets what runs when the worker reports the box's size, given its width
   /// and height.
   void OnBoxSized(std::function<void(std::int32_t, std::int32_t)> handler);
@@ -209,7 +205,6 @@ class WidgetNode final : public NodeEvents {
   // knows.
   std::function<std::size_t()> read_state_;
   std::size_t known_state_ = 0;
-  std::function<void(std::int32_t)> on_divided_;
   std::function<void(std::int32_t, std::int32_t)> on_box_sized_;
   std::function<void(bool)> on_focus_changed_;
   std::function<void(const AppliedEdit &)> on_area_edited_;

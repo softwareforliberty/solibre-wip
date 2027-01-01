@@ -176,51 +176,9 @@ void Dispatch::On(const display::protocol::app::Hovered &hovered) {
   }
 }
 
-void Dispatch::On(const display::protocol::app::Flipped &flipped) {
-  NodeState *node = FindNode(flipped.window, flipped.node);
-  if (node == nullptr || node->NodeKind() != display::scene::Kind::kSwitch) {
-    return;
-  }
-  const bool changed = node->Props().on != flipped.on;
-  // The record follows the flip first, so the app's callback reads it.
-  node->Flip(flipped.on, flipped.serial);
-  if (changed) {
-    node->Events()->Flipped(flipped.on);
-  }
-}
-
-void Dispatch::On(const display::protocol::app::Divided &divided) {
-  NodeState *node = FindNode(divided.window, divided.node);
-  if (node == nullptr || node->NodeKind() != display::scene::Kind::kDivider) {
-    return;
-  }
-  // The record follows the drag first, so the app's callback reads it.
-  node->Divide(divided.width, divided.serial);
-  node->Events()->Divided(divided.width);
-}
-
 void Dispatch::On(const display::protocol::app::BoxSized &sized) {
   if (const NodeState *node = FindNode(sized.window, sized.node)) {
     node->Events()->BoxSized(sized.width, sized.height);
-  }
-}
-
-void Dispatch::On(const display::protocol::app::Chosen &chosen) {
-  NodeState *node = FindNode(chosen.window, chosen.node);
-  if (node == nullptr || node->NodeKind() != display::scene::Kind::kChoice) {
-    return;
-  }
-  const bool changed = node->Props().choice_state != chosen.state;
-  // The record follows the choice first, so the app's callback reads it. A
-  // radio option's serial is its group's: each other option is off now, and
-  // has heard of the choice (R23).
-  node->Choose(chosen.state, chosen.serial);
-  for (NodeState *other : OthersInGroup(*node)) {
-    other->Choose(display::protocol::app::ChoiceState::kOff, chosen.serial);
-  }
-  if (changed) {
-    node->Events()->Flipped(chosen.state ==
-                            display::protocol::app::ChoiceState::kOn);
   }
 }
 

@@ -394,8 +394,6 @@ class FakeNodeEvents final : public detail::NodeEvents {
     wanted.push_back(change);
   }
   void Hovered(bool inside) override { hovers.push_back(inside); }
-  void Flipped(bool on) override { flips.push_back(on); }
-  void Divided(std::int32_t width) override { drags.push_back(width); }
   void BoxSized(std::int32_t width, std::int32_t height) override {
     sizes.emplace_back(width, height);
   }
@@ -461,10 +459,7 @@ class FakeNodeEvents final : public detail::NodeEvents {
   std::vector<TextAreaCaret> area_carets;
 
   std::vector<bool> hovers;
-  /// The state each flip of a switch left it in, which differed from before.
-  std::vector<bool> flips;
-  /// The widths a divider was dragged to, and the sizes a box reported.
-  std::vector<std::int32_t> drags;
+  /// The sizes a box reported.
   std::vector<std::pair<std::int32_t, std::int32_t>> sizes;
   /// The field focus each change told, in order (files-app R44).
   std::vector<bool> focus_changes;

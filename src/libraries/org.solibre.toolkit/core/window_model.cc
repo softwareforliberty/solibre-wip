@@ -638,8 +638,6 @@ void WindowModel::Join(NodeState &subtree) {
     node->id_ = TakeId();
     node->announced_ = false;
     node->props_dirty_ = true;
-    // The worker sees a joined node as new, with no edit yet.
-    node->props_.seen = 0;
     node->motions_out_.clear();
     node->counted_text_ = TextBytesOf(node->NodeKind(), node->Props());
     nodes_.emplace(node->id_, node);
@@ -845,7 +843,6 @@ void DescribeInput(std::uint32_t window, const NodeState &node,
       TakeFlex(set, p);
       set.shape = p.choice_shape;
       set.state = p.choice_state;
-      set.seen = p.seen;
       out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
@@ -855,14 +852,12 @@ void DescribeInput(std::uint32_t window, const NodeState &node,
       set.width = p.divider_width;
       set.min = p.divider_min;
       set.max = p.divider_max;
-      set.seen = p.seen;
       out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
     case scene::Kind::kSwitch: {
       auto set = SetOf<app::SetSwitch>(window, node);
       set.on = p.on;
-      set.seen = p.seen;
       out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
@@ -1321,7 +1316,6 @@ std::vector<Outbound> WindowModel::Replay() {
     node->announced_ = false;
   }
   for (NodeState *node : Walk()) {
-    node->props_.seen = 0;
     if (!spec_.items.empty()) {
       continue;
     }

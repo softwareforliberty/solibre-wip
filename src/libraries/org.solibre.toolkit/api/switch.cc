@@ -22,8 +22,8 @@ namespace solibre::toolkit {
 
 namespace detail {
 
-// The switch node of a `Switch`, which the worker draws and flips. It is the
-// widget the app's flips and sets of the switch go through.
+// The switch node of a `Switch`, which the worker draws as the app has it. It
+// is the widget the user's clicks and the app's sets of the switch go through.
 class SwitchTrack final : public Widget {
  public:
   explicit SwitchTrack(const std::string &text)

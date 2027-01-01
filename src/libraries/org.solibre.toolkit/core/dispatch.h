@@ -73,9 +73,6 @@ class Dispatch {
   void On(const display::protocol::app::Resized &resized);
   void On(const display::protocol::app::Close &close);
   void On(const display::protocol::app::Hovered &hovered);
-  void On(const display::protocol::app::Flipped &flipped);
-  void On(const display::protocol::app::Chosen &chosen);
-  void On(const display::protocol::app::Divided &divided);
   void On(const display::protocol::app::BoxSized &sized);
   void On(const display::protocol::app::FieldFocus &focus);
   void On(const display::protocol::app::Key &key);

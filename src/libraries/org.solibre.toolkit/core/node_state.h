@@ -123,10 +123,6 @@ struct Properties {
       display::protocol::app::Overflow::kClip;
   /// A field's most code points.
   std::uint16_t max_length = kDefaultMaxLength;
-  /// The serial of the latest edit of a field, or flip of a switch, the
-  /// toolkit has heard of, which each `set-field` or `set-switch` carries
-  /// (R35).
-  std::uint32_t seen = 0;
   /// A list's number of rows, or a grid's.
   std::uint32_t rows = 0;
   /// A grid's number of columns.
@@ -331,25 +327,16 @@ class NodeState {
   /// sent once. The error for the rule broken, and nothing changes.
   [[nodiscard]] std::expected<void, Error> AddMotion(MotionMessage message);
 
-  /// Keeps the state of a flip the worker made, with its serial, without
-  /// sending it back (system-settings R14). Of a switch.
-  void Flip(bool on, std::uint32_t serial);
-  /// As above, for a flip the app's own input makes, which the worker is then
+  /// Turns a switch on or off for the user's input, which the worker is then
   /// sent. It is never refused (controls-state-in-app-part-1 R1).
   void Flip(bool on);
 
-  /// Keeps the state of a choice the worker made, with its serial, without
-  /// sending it back (toolkit-showcase R22, R23). Of a choice.
-  void Choose(display::protocol::app::ChoiceState state, std::uint32_t serial);
-  /// As above, for a choice the app's own input makes, which the worker is
-  /// then sent. It is never refused (controls-state-in-app-part-1 R1).
+  /// Sets a choice's state for the user's input, which the worker is then
+  /// sent. It is never refused (controls-state-in-app-part-1 R1).
   void Choose(display::protocol::app::ChoiceState state);
 
-  /// Keeps the width of a drag the worker made, with its serial, without
-  /// sending it back (toolkit-showcase R9). Of a divider.
-  void Divide(std::int32_t width, std::uint32_t serial);
-  /// As above, for a drag the app follows itself: the divider's width and its
-  /// pane's, which the worker is then sent. It is never refused
+  /// Moves a divider for the user's drag: its width and its pane's, which the
+  /// worker is then sent. It is never refused
   /// (controls-state-in-app-part-1 R1).
   void Divide(std::int32_t width);
 

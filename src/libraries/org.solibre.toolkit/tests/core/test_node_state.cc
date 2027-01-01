@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R51, R54, R56, system-settings R14
+// Covers: toolkit-demo R51, R54, R56
 //
 // One node's record and its place among its parent's children: the limits of
 // its text, placeholder and label at their edges, where a child goes, a list's
@@ -312,21 +312,6 @@ void TestAFollowedModelIsKeptAndCounted() {
   Expect(detached_field.Props().text == "xy");
 }
 
-void TestAFlipIsKeptWithItsSerialAndNotSentBack() {
-  Window window;
-  const Node flipper = Add(window.model.Root(), Kind::kSwitch);
-  (void)window.model.Flush();
-  Expect(!flipper->Props().on);
-  flipper->Flip(true, 5);
-  Expect(flipper->Props().on);
-  Expect(flipper->Props().seen == 5);
-  Expect(window.model.Flush().empty());
-  flipper->Flip(false, 6);
-  Expect(!flipper->Props().on);
-  Expect(flipper->Props().seen == 6);
-  Expect(window.model.Flush().empty());
-}
-
 void TestAnAmendmentIsAnEditUnlessItIsTheTextThereIsOrBreaksARule() {
   NodeState field(Kind::kField, Properties{}, nullptr);
   Expect(field.Edit([](Properties &p) { p.text = "same"; }).has_value());
@@ -613,7 +598,6 @@ int main() {
   TestANodeThatJoinsAWindowTakesItsIdAndLeavesWithItsParent();
   TestAWindowCountsTheTextOfItsNodesAndRefusesMoreThanItsLimit();
   TestAFollowedModelIsKeptAndCounted();
-  TestAFlipIsKeptWithItsSerialAndNotSentBack();
   TestAnAmendmentIsAnEditUnlessItIsTheTextThereIsOrBreaksARule();
   TestAMotionOfAPropertyReplacesTheOneItHadAndEachKindStandsApart();
   TestAMotionOfANodeInNoWindowIsKeptForTheWindowItJoins();

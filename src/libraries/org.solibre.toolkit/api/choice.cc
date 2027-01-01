@@ -209,16 +209,6 @@ std::expected<void, Error> RadioGroup::AddOption(const std::string &text) {
     return joined;
   }
   Node().AddFocusNode(option->Node().State());
-  const std::size_t index = options_.size();
-  option->Node().OnFlipped([this, index](bool on) {
-    if (!on) {
-      return;
-    }
-    Node().NoteKnown(index);
-    if (on_selected_) {
-      on_selected_(index);
-    }
-  });
   options_.push_back(std::move(option));
   return {};
 }

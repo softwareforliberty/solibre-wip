@@ -11,8 +11,11 @@
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
+namespace {
 
-std::vector<NodeState *> OthersInGroup(const NodeState &option) {
+// The radio options of `option`'s group other than it, by the one rule the
+// worker holds to (toolkit-showcase R23).
+std::vector<NodeState *> OtherOptions(const NodeState &option) {
   namespace scene = display::scene;
   const NodeState *parent = option.RadioParent();
   std::vector<NodeState *> others;
@@ -37,13 +40,15 @@ std::vector<NodeState *> OthersInGroup(const NodeState &option) {
   return others;
 }
 
+}  // namespace
+
 void SelectOption(NodeState &option, SelectedBy by) {
   using display::protocol::app::ChoiceState;
   if (option.Props().choice_state == ChoiceState::kOn) {
     return;
   }
   option.Choose(ChoiceState::kOn);
-  for (NodeState *other : OthersInGroup(option)) {
+  for (NodeState *other : OtherOptions(option)) {
     if (other->Props().choice_state != ChoiceState::kOff) {
       other->Choose(ChoiceState::kOff);
     }

@@ -202,8 +202,8 @@ class WindowModel {
   [[nodiscard]] std::vector<Outbound> Flush();
 
   /// The whole window as it is now, for a worker that knows nothing of it
-  /// (R54): its creation at the latest size, then every node in order, each
-  /// field's `seen` back to 0. Nothing is dirty after it.
+  /// (R54): its creation at the latest size, then every node in order.
+  /// Nothing is dirty after it.
   [[nodiscard]] std::vector<Outbound> Replay();
 
   /// Gives the window the memory that seals a text area's copy again when the

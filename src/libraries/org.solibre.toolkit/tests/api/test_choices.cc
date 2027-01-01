@@ -98,8 +98,7 @@ void TestACheckboxIsAChoiceNodeOfItsTextWithTheCheckboxRole() {
   const auto set = LastFor<app::SetChoice>(harness.Platform(), kBox);
   Expect(set.item.role == "checkbox" && set.item.label == "Tick me");
   Expect(set.shape == app::ChoiceShape::kBox);
-  Expect(set.state == app::ChoiceState::kOff && set.item.enabled &&
-         set.seen == 0);
+  Expect(set.state == app::ChoiceState::kOff && set.item.enabled);
   Expect(set.container.padding_left == "24");
   const auto adds = SentOf<app::NodeAdd>(harness.Platform());
   Expect(adds.size() == 2);

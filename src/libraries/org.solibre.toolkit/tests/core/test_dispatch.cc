@@ -1,5 +1,5 @@
 // Covers: toolkit-parts R50, R51; toolkit-demo R35, R42, R47, R57, text-editor
-// R10, R12, system-settings R14, spreadsheet R33, R34; files-app R44
+// R10, R12, spreadsheet R33, R34; files-app R44
 //
 // Each worker message reaches the events of the node or the window it names:
 // a region, an edit (accepted or amended with its serial), a submit, the rows
@@ -477,64 +477,6 @@ void TestARefusalOfAnOlderSetIsNotToldAndSendsTheWaitingSet() {
   Expect(out.size() == 1);
   Expect(Is<app::SetAreaTextOut>(out.at(0)));
   Expect(As<app::SetAreaTextOut>(out.at(0)).text.bytes == 6);
-}
-
-void TestAFlipThatChangesASwitchIsKeptAndToldToItsNode() {
-  Fixture fixture(Kind::kSwitch);
-  fixture.dispatch.Handle(app::Flipped{
-      .window = 1, .node = fixture.node->Id(), .serial = 1, .on = true});
-
-  Expect(fixture.events.flips == std::vector<bool>{true});
-  Expect(fixture.node->Props().on);
-  Expect(fixture.node->Props().seen == 1);
-  Expect(fixture.model.Flush().empty());
-}
-
-void TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode() {
-  Fixture fixture(Kind::kSwitch);
-  fixture.dispatch.Handle(app::Flipped{
-      .window = 1, .node = fixture.node->Id(), .serial = 1, .on = false});
-
-  Expect(fixture.events.flips.empty());
-  Expect(fixture.node->Props().seen == 1);
-  Expect(!fixture.node->Props().on);
-}
-
-void TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored() {
-  Fixture fixture;
-  fixture.dispatch.Handle(app::Flipped{
-      .window = 1, .node = fixture.node->Id(), .serial = 1, .on = true});
-  fixture.dispatch.Handle(
-      app::Flipped{.window = 1, .node = 77, .serial = 1, .on = true});
-  fixture.dispatch.Handle(app::Flipped{
-      .window = 9, .node = fixture.node->Id(), .serial = 1, .on = true});
-
-  Expect(fixture.events.flips.empty());
-  Expect(!fixture.node->Props().on);
-  Expect(fixture.node->Props().seen == 0);
-}
-
-// Covers: toolkit-showcase R9: a `divided` is kept in the divider's state with
-// its serial and told to its node.
-void TestADragIsKeptWithItsSerialAndToldToTheDividersNode() {
-  Fixture fixture(Kind::kDivider);
-  fixture.dispatch.Handle(app::Divided{
-      .window = 1, .node = fixture.node->Id(), .serial = 5, .width = 240});
-
-  Expect(fixture.events.drags == std::vector<std::int32_t>{240});
-  Expect(fixture.node->Props().divider_width == 240);
-  Expect(fixture.node->Props().seen == 5);
-}
-
-void TestADragForAnUnknownNodeOrANodeThatIsNoDividerIsIgnored() {
-  Fixture fixture;
-  fixture.dispatch.Handle(app::Divided{
-      .window = 1, .node = fixture.node->Id(), .serial = 5, .width = 240});
-  fixture.dispatch.Handle(
-      app::Divided{.window = 1, .node = 77, .serial = 5, .width = 240});
-
-  Expect(fixture.events.drags.empty());
-  Expect(fixture.node->Props().seen == 0);
 }
 
 // Covers: toolkit-showcase R21: a `box-sized` is told to the node it names.
@@ -1180,11 +1122,6 @@ int main() {
   TestARefusedSetKeepsTheCopyAndTellsTheAppWhy();
   TestAnAnswerNoSetWaitsForTellsTheAppNothing();
   TestARefusalOfAnOlderSetIsNotToldAndSendsTheWaitingSet();
-  TestAFlipThatChangesASwitchIsKeptAndToldToItsNode();
-  TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode();
-  TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored();
-  TestADragIsKeptWithItsSerialAndToldToTheDividersNode();
-  TestADragForAnUnknownNodeOrANodeThatIsNoDividerIsIgnored();
   TestABoxSizeIsToldToItsNode();
   TestABoxsPressIsToldToItsNode();
   TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges();

@@ -454,21 +454,11 @@ bool NodeState::FollowModel() {
   return changed;
 }
 
-void NodeState::Flip(bool on, std::uint32_t serial) {
-  props_.on = on;
-  props_.seen = serial;
-}
-
 void NodeState::Flip(bool on) {
   props_.on = on;
   if (window_ != nullptr) {
     window_->RecordChanged(*this);
   }
-}
-
-void NodeState::Divide(std::int32_t width, std::uint32_t serial) {
-  props_.divider_width = width;
-  props_.seen = serial;
 }
 
 void NodeState::Divide(std::int32_t width) {
@@ -483,12 +473,6 @@ void NodeState::Divide(std::int32_t width) {
     (*pane)->props_.item.width = width;
     window_->RecordChanged(**pane);
   }
-}
-
-void NodeState::Choose(display::protocol::app::ChoiceState state,
-                       std::uint32_t serial) {
-  props_.choice_state = state;
-  props_.seen = serial;
 }
 
 void NodeState::Choose(display::protocol::app::ChoiceState state) {

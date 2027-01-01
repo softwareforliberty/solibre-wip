@@ -338,7 +338,7 @@ void TestTheDividerNamesThePaneThatHoldsTheSidebarAtItsDefaultWidth() {
 
   const auto divider = TheDivider(harness);
   Expect(divider.width == 200 && divider.min == 160 && divider.max == 320);
-  Expect(divider.item.enabled && divider.seen == 0);
+  Expect(divider.item.enabled);
   Expect(divider.pane != 0 && divider.pane == ParentOfLabel(harness, "Side"));
   Expect(divider.pane != ParentOfLabel(harness, "Main"));
   Expect(split.SidebarWidth() == 200);

@@ -1,17 +1,11 @@
-// The options of a radio group, and how the user's input selects one
+// How the user's input selects an option of a radio group
 // (controls-state-in-app-part-1 R6, R11).
 #ifndef SOLIBRE_TOOLKIT_CORE_RADIO_SELECT_H_
 #define SOLIBRE_TOOLKIT_CORE_RADIO_SELECT_H_
 
-#include <vector>
-
 namespace solibre::toolkit::detail {
 
 class NodeState;
-
-/// The radio options of `option`'s group other than it, by the one rule the
-/// worker holds to (toolkit-showcase R23); none for a checkbox.
-[[nodiscard]] std::vector<NodeState *> OthersInGroup(const NodeState &option);
 
 /// The user's input that selects an option.
 enum class SelectedBy { kClick, kKey };
