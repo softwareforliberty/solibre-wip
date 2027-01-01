@@ -155,7 +155,25 @@ void WidgetNode::OnFlipped(std::function<void(bool)> handler) {
   on_flipped_ = std::move(handler);
 }
 
+void WidgetNode::ReadState(std::function<std::size_t()> read) {
+  read_state_ = std::move(read);
+  known_state_ = read_state_();
+}
+
+void WidgetNode::Settle() {
+  if (!read_state_) {
+    return;
+  }
+  const std::size_t now = read_state_();
+  if (now != known_state_) {
+    Flipped(now != 0);
+  }
+}
+
 void WidgetNode::Flipped(bool on) {
+  if (read_state_) {
+    known_state_ = read_state_();
+  }
   if (!on_flipped_) {
     return;
   }

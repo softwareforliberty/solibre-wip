@@ -18,8 +18,7 @@ namespace {
 // The events that hear a press on `node`, or null when it takes none: there is
 // no node, or the app has since disabled or hidden it.
 std::shared_ptr<NodeEvents> Hearing(const NodeState *node) {
-  if (node == nullptr || node->Events() == nullptr ||
-      !node->EnabledInWindow() || node->InHiddenBox()) {
+  if (node == nullptr || node->Events() == nullptr || !node->HearsInput()) {
     return nullptr;
   }
   return node->Events()->Weak().lock();

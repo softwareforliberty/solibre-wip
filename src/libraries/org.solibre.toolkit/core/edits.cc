@@ -441,6 +441,9 @@ Result SetTooltip(NodeState &node, std::string text, const NodeState *beside) {
 }
 
 Result SetOn(NodeState &node, bool on) {
+  if (node.Props().on == on) {
+    return {};
+  }
   return node.Edit([&](Properties &record) { record.on = on; });
 }
 

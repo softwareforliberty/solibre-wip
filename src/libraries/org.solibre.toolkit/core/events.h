@@ -88,6 +88,11 @@ class NodeEvents {
   /// record already holds the new state (system-settings R14).
   virtual void Flipped(bool on) = 0;
 
+  /// The last click or arrow key waiting for the node's flip control has been
+  /// handled: the control runs its handler if its state is not the one the
+  /// app knows (controls-state-in-app-part-1 R9). Other nodes ignore it.
+  virtual void Settle() {}
+
   /// The field took its window's focused control (`focused` true) or lost it,
   /// by any cause but the window's keyboard focus (files-app R44). The record
   /// already holds the new state.

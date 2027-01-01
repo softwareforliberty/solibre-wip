@@ -18,6 +18,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "events.h"
+#include "flip_inputs.h"
 #include "item_batches.h"
 #include "node_state.h"
 #include "ports.h"
@@ -449,14 +450,18 @@ void ToolkitCore::AnswerGonePopUps(std::vector<Outbound> &requests) {
   requests = std::move(kept);
 }
 
+const NodeState *ToolkitCore::FindOpen(std::uint32_t window,
+                                       std::uint32_t node) const {
+  const auto found = windows_.find(window);
+  return found == windows_.end() || closing_.contains(window)
+             ? nullptr
+             : found->second->Find(node);
+}
+
 void ToolkitCore::EndLostPresses() {
-  presses_.EndLost(
-      [this](std::uint32_t window, std::uint32_t node) -> const NodeState * {
-        const auto found = windows_.find(window);
-        return found == windows_.end() || closing_.contains(window)
-                   ? nullptr
-                   : found->second->Find(node);
-      });
+  presses_.EndLost([this](std::uint32_t window, std::uint32_t node) {
+    return FindOpen(window, node);
+  });
 }
 
 void ToolkitCore::DestroyClosed() {
@@ -474,9 +479,18 @@ std::optional<int> ToolkitCore::Turn(Received &received) {
     Fail(received.failure);
   }
   const std::vector<bool> superseded = SupersededFlips(received.messages);
+  // Found before any message is handled, as a handled one may destroy a
+  // control (controls-state-in-app-part-1 R9).
+  const FlipInputs flips(received.messages,
+                         [this](std::uint32_t window, std::uint32_t node) {
+                           return FindOpen(window, node);
+                         });
   for (std::size_t at = 0; at < received.messages.size(); ++at) {
     if (!superseded[at] && !TakeText(received.messages[at])) {
       Handle(received.messages[at]);
+    }
+    if (const auto control = flips.SettledBy(at)) {
+      control->Settle();
     }
   }
   RunPosted();

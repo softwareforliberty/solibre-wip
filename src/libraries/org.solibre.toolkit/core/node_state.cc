@@ -459,6 +459,13 @@ void NodeState::Flip(bool on, std::uint32_t serial) {
   props_.seen = serial;
 }
 
+void NodeState::Flip(bool on) {
+  props_.on = on;
+  if (window_ != nullptr) {
+    window_->RecordChanged(*this);
+  }
+}
+
 void NodeState::Divide(std::int32_t width, std::uint32_t serial) {
   props_.divider_width = width;
   props_.seen = serial;

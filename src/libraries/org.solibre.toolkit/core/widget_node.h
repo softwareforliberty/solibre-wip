@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_TOOLKIT_CORE_WIDGET_NODE_H_
 #define SOLIBRE_TOOLKIT_CORE_WIDGET_NODE_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -107,8 +108,16 @@ class WidgetNode final : public NodeEvents {
   void Hovered(bool inside) override;
   /// Sets what runs when the worker flips the switch, given its new state.
   void OnFlipped(std::function<void(bool)> handler);
-  /// Runs the flip handler.
+  /// Runs the flip handler, and takes the state as the one the app knows.
   void Flipped(bool on) override;
+  /// Makes the node a flip control's, whose state `read` gives as one number:
+  /// on or off, or the selected option's index. The app knows the one it
+  /// gives now (controls-state-in-app-part-1 R9).
+  void ReadState(std::function<std::size_t()> read);
+  /// Takes `state` as the one the app knows, as when it has set it (R10).
+  void NoteKnown(std::size_t state) { known_state_ = state; }
+  /// Runs the flip handler if the state is not the one the app knows.
+  void Settle() override;
   /// Sets what runs when the worker drags the divider, given its width.
   void OnDivided(std::function<void(std::int32_t)> handler);
   /// Runs the divide handler.
@@ -196,6 +205,10 @@ class WidgetNode final : public NodeEvents {
   std::function<void(const RowsChange &)> on_rows_wanted_;
   std::function<void(bool)> on_hovered_;
   std::function<void(bool)> on_flipped_;
+  // A flip control's reader, empty for any other node, and the state the app
+  // knows.
+  std::function<std::size_t()> read_state_;
+  std::size_t known_state_ = 0;
   std::function<void(std::int32_t)> on_divided_;
   std::function<void(std::int32_t, std::int32_t)> on_box_sized_;
   std::function<void(bool)> on_focus_changed_;

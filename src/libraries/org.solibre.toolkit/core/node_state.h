@@ -243,6 +243,12 @@ class NodeState {
     }
     return true;
   }
+  /// Whether a press or a click on the node is heard: it is enabled in its
+  /// window and neither it nor a box it is in is hidden (canvas-slider R9,
+  /// controls-state-in-app-part-1 R7).
+  [[nodiscard]] bool HearsInput() const {
+    return EnabledInWindow() && !InHiddenBox();
+  }
   /// Whether the node is a button, or is in one at any depth.
   [[nodiscard]] bool InButton() const {
     for (const NodeState *node = this; node != nullptr; node = node->Parent()) {
@@ -328,6 +334,9 @@ class NodeState {
   /// Keeps the state of a flip the worker made, with its serial, without
   /// sending it back (system-settings R14). Of a switch.
   void Flip(bool on, std::uint32_t serial);
+  /// As above, for a flip the app's own input makes, which the worker is then
+  /// sent. It is never refused (controls-state-in-app-part-1 R1).
+  void Flip(bool on);
 
   /// Keeps the state of a choice the worker made, with its serial, without
   /// sending it back (toolkit-showcase R22, R23). Of a choice.

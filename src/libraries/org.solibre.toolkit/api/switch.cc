@@ -1,6 +1,7 @@
 #include <solibre/toolkit/switch.h>
 
 // jscpd:ignore-start (each file names the headers it uses)
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -54,6 +55,7 @@ Switch::Switch(const std::string &text)
       Node().State().Adopt(text_->Node().State());
   [[maybe_unused]] const auto track_joined =
       Node().State().Adopt(track_->Node().State());
+  track_->Node().ReadState([this] { return std::size_t{IsOn()}; });
 }
 
 Switch::~Switch() { LeaveParent(); }
@@ -66,7 +68,11 @@ std::expected<void, Error> Switch::SetText(std::string text) {
 }
 
 std::expected<void, Error> Switch::SetOn(bool on) {
-  return detail::edit::SetOn(track_->Node().State(), on);
+  const auto set = detail::edit::SetOn(track_->Node().State(), on);
+  if (set) {
+    track_->Node().NoteKnown(std::size_t{on});
+  }
+  return set;
 }
 
 bool Switch::IsOn() const { return track_->Node().State().Props().on; }

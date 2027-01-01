@@ -7,17 +7,24 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "../region_click.h"
+#include "api/parts.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/application.h"
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/switch.h"
+#include "solibre/toolkit/types.h"
+#include "solibre/toolkit/window.h"
 
 // The numbers are ids and serials: the row is node 1, its text 2, the switch 3.
 // jscpd:ignore-start (each file names the symbols it uses)
@@ -28,15 +35,21 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Box;
 using solibre::toolkit::Button;
+using solibre::toolkit::Environment;
 using solibre::toolkit::Error;
 using solibre::toolkit::Switch;
+using solibre::toolkit::Window;
+using solibre::toolkit::detail::Parts;
 // jscpd:ignore-end
 // jscpd:ignore-start (each file names the harness symbols it uses)
 using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::EnvironmentWithTheme;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::RegionClicked;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
@@ -185,9 +198,9 @@ void TestOnlyTheLastOfTheFlipsThatWaitIsHandled() {
          1);
 
   Expect(flips == std::vector<bool>{true});
-  const auto sets = SentOf<app::SetSwitch>(harness.Platform());
-  Expect(sets.size() == 2);
-  Expect(sets.at(1).on && sets.at(1).seen == 3);
+  // The handler's set changes nothing, so it sends nothing
+  // (controls-state-in-app-part-1 R10).
+  Expect(SentOf<app::SetSwitch>(harness.Platform()).size() == 1);
 }
 
 void TestAStoppedAppThatEndsWhereItBeganHandlesNoFlip() {
@@ -255,10 +268,250 @@ void TestTurningTheFocusRingBackOnSendsItOnTheSwitchNode() {
   Expect(!sets.at(0).item.focus_ring && sets.at(1).item.focus_ring);
 }
 
+// Covers: controls-state-in-app-part-1 R6
+void TestAClickTurnsTheSwitchOverAndSendsItsState() {
+  Harness harness;
+  const Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+
+  Expect(harness.Run({Messages(RegionClicked(1, kTrack))}) == 1);
+
+  Expect(flipper.IsOn());
+  const auto sets = SentOf<app::SetSwitch>(harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.back().on);
+}
+
+// A switch in its window's content, and what its handler heard.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Flipper {
+  Flipper() : flipper(ContentOf<Switch>(harness, std::string("Dark mode"))) {
+    flipper.OnFlipped([this](bool on) { heard.push_back(on); });
+  }
+
+  Harness harness;
+  Switch &flipper;
+  std::vector<bool> heard;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: controls-state-in-app-part-1 R9
+void TestThreeWaitingClicksRunTheHandlerOnce() {
+  Flipper rig;
+
+  Expect(rig.harness.Run(
+             {Messages(RegionClicked(1, kTrack), RegionClicked(1, kTrack),
+                       RegionClicked(1, kTrack))}) == 1);
+
+  Expect(rig.heard == std::vector<bool>{true});
+  Expect(rig.flipper.IsOn());
+}
+
+// Covers: controls-state-in-app-part-1 R9
+void TestTwoWaitingClicksRunNoHandlerAndLeaveTheSwitch() {
+  Flipper rig;
+
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kTrack),
+                                   RegionClicked(1, kTrack))}) == 1);
+
+  Expect(rig.heard.empty());
+  Expect(!rig.flipper.IsOn());
+}
+
+// A click on the switch of `rig`, which was off, leaves it so.
+void ExpectAClickToBeIgnored(Flipper &rig) {
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kTrack))}) == 1);
+
+  Expect(!rig.flipper.IsOn());
+  Expect(rig.heard.empty());
+}
+
+// Covers: controls-state-in-app-part-1 R7
+void TestAClickOnADisabledSwitchChangesNothing() {
+  Flipper rig;
+  Expect(rig.flipper.SetEnabled(false).has_value());
+
+  ExpectAClickToBeIgnored(rig);
+}
+
+// Covers: controls-state-in-app-part-1 R7
+void TestAClickOnAHiddenSwitchChangesNothing() {
+  Flipper rig;
+  Expect(Parts::Hide(rig.flipper, true).has_value());
+
+  ExpectAClickToBeIgnored(rig);
+}
+
+// Covers: controls-state-in-app-part-1 R10: a click handled after a set acts
+// on the state it set.
+void TestAClickAfterTheAppsSetActsOnTheStateItSet() {
+  Flipper rig;
+
+  InTurns(rig.harness,
+          {[&rig] { Expect(rig.flipper.SetOn(true).has_value()); }, [] {}},
+          {Messages(RegionClicked(1, kTrack))});
+
+  Expect(rig.heard == std::vector<bool>{false});
+  Expect(!rig.flipper.IsOn());
+}
+
+// Covers: controls-state-in-app-part-1 R10
+void TestASetThatChangesNothingSendsNothing() {
+  Flipper rig;
+
+  InTurns(rig.harness,
+          {[] {}, [&rig] { Expect(rig.flipper.SetOn(false).has_value()); }});
+
+  Expect(SentOf<app::SetSwitch>(rig.harness.Platform()).size() == 1);
+}
+
+// Two switches and a button in a box, whose tracks are nodes 4 and 7, and the
+// button node 8.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct TwoSwitches {
+  TwoSwitches()
+      : box(ContentOf<Box>(harness)),
+        first(Add<Switch>("One")),
+        second(Add<Switch>("Two")),
+        button(Add<Button>("Act")) {
+    first.OnFlipped([this](bool on) { heard.push_back(on); });
+  }
+
+  template <typename Widget>
+  Widget &Add(const char *text) {
+    auto added = box.Add(std::make_unique<Widget>(std::string(text)));
+    Expect(added.has_value());
+    return static_cast<Widget &>(added->get());
+  }
+
+  // Clicks the first switch, the button and the first switch again, all
+  // waiting in one read.
+  void ClickAroundTheButton() {
+    Expect(harness.Run({Messages(RegionClicked(1, 4), RegionClicked(1, 8),
+                                 RegionClicked(1, 4))}) == 1);
+  }
+
+  Harness harness;
+  Box &box;
+  Switch &first;
+  Switch &second;
+  Button &button;
+  std::vector<bool> heard;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: controls-state-in-app-part-1 R9: an input that is ignored counts.
+void TestASwitchDisabledAfterAClickStillRunsItsHandler() {
+  TwoSwitches rig;
+  rig.button.OnClicked(
+      [&rig] { Expect(rig.first.SetEnabled(false).has_value()); });
+
+  rig.ClickAroundTheButton();
+
+  Expect(rig.heard == std::vector<bool>{true});
+  Expect(rig.first.IsOn());
+}
+
+// Covers: controls-state-in-app-part-1 R9
+void TestASwitchTakenOutOfItsWindowButKeptRunsItsHandler() {
+  TwoSwitches rig;
+  std::unique_ptr<Switch> kept;
+  rig.button.OnClicked([&rig, &kept] {
+    auto removed = rig.box.Remove(rig.first);
+    Expect(removed.has_value());
+    kept = std::move(*removed);
+  });
+
+  rig.ClickAroundTheButton();
+
+  Expect(rig.heard == std::vector<bool>{true});
+}
+
+// Covers: controls-state-in-app-part-1 R7, R9
+void TestADestroyedSwitchRunsNothing() {
+  TwoSwitches rig;
+  rig.button.OnClicked(
+      [&rig] { Expect(rig.box.Remove(rig.first).has_value()); });
+
+  rig.ClickAroundTheButton();
+
+  Expect(rig.heard.empty());
+}
+
+// Covers: controls-state-in-app-part-1 R10
+void TestAHandlerThatSetsItsOwnSwitchDoesNotRunAgain() {
+  Flipper rig;
+  rig.flipper.OnFlipped([&rig](bool on) {
+    rig.heard.push_back(on);
+    Expect(rig.flipper.SetOn(false).has_value());
+  });
+
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kTrack))}) == 1);
+
+  Expect(rig.heard == std::vector<bool>{true});
+  Expect(!rig.flipper.IsOn());
+  Expect(!SentOf<app::SetSwitch>(rig.harness.Platform()).back().on);
+}
+
+// Covers: controls-state-in-app-part-1 R9
+void TestAHandlerMayDestroyItsSwitch() {
+  TwoSwitches rig;
+  rig.first.OnFlipped([&rig](bool on) {
+    rig.heard.push_back(on);
+    Expect(rig.box.Remove(rig.first).has_value());
+  });
+
+  Expect(rig.harness.Run({Messages(RegionClicked(1, 4))}) == 1);
+
+  Expect(rig.heard == std::vector<bool>{true});
+}
+
+// Covers: controls-state-in-app-part-1 R9
+void TestAHandlerMayCloseItsWindow() {
+  Harness harness;
+  Window &window = harness.MakeWindow();
+  auto placed = window.SetContent(std::make_unique<Switch>(std::string("x")));
+  Expect(placed.has_value());
+  placed->get().OnFlipped([&window](bool /*on*/) { window.Close(); });
+
+  Expect(harness.Run({Messages(RegionClicked(1, kTrack))}) == 1);
+
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
+// Covers: controls-state-in-app-part-1 R1: a click is never refused for want
+// of room in the turn's changes.
+void TestAClickStillFlipsASwitchInAFullTurn() {
+  Flipper rig;
+  rig.harness.App().OnEnvironment([&rig](const Environment &) {
+    while (rig.harness.App().OpenDocument("/home/user/a.txt").has_value()) {
+    }
+  });
+
+  Expect(rig.harness.Run({Messages(EnvironmentWithTheme(),
+                                   RegionClicked(1, kTrack))}) == 1);
+
+  Expect(rig.flipper.IsOn());
+  Expect(rig.heard == std::vector<bool>{true});
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestASwitchDisabledAfterAClickStillRunsItsHandler();
+  TestASwitchTakenOutOfItsWindowButKeptRunsItsHandler();
+  TestADestroyedSwitchRunsNothing();
+  TestAHandlerThatSetsItsOwnSwitchDoesNotRunAgain();
+  TestAHandlerMayDestroyItsSwitch();
+  TestAHandlerMayCloseItsWindow();
+  TestAClickStillFlipsASwitchInAFullTurn();
+  TestASetThatChangesNothingSendsNothing();
+  TestAClickAfterTheAppsSetActsOnTheStateItSet();
+  TestAClickOnADisabledSwitchChangesNothing();
+  TestAClickOnAHiddenSwitchChangesNothing();
+  TestAClickTurnsTheSwitchOverAndSendsItsState();
+  TestThreeWaitingClicksRunTheHandlerOnce();
+  TestTwoWaitingClicksRunNoHandlerAndLeaveTheSwitch();
   TestTheFocusRingSettingIsSentOnTheSwitchNode();
   TestTurningTheFocusRingBackOnSendsItOnTheSwitchNode();
   TestASwitchIsARowOfItsTextAndTheSwitchNode();

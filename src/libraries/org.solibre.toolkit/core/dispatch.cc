@@ -89,11 +89,21 @@ NodeState *Dispatch::FindNode(std::uint32_t window, std::uint32_t node) const {
 }
 
 void Dispatch::On(const display::protocol::app::Region &region) {
-  if (const NodeState *node = FindNode(region.window, region.region)) {
-    node->Events()->Region(
-        region.kind, Click{.count = region.count,
-                           .modifiers = Modifiers::FromBits(region.modifiers)});
+  NodeState *node = FindNode(region.window, region.region);
+  if (node == nullptr) {
+    return;
   }
+  // The toolkit changes a switch itself (controls-state-in-app-part-1 R6).
+  if (node->NodeKind() == display::scene::Kind::kSwitch &&
+      region.kind == display::protocol::app::RegionKind::kClicked) {
+    if (node->HearsInput()) {
+      node->Flip(!node->Props().on);
+    }
+    return;
+  }
+  node->Events()->Region(
+      region.kind, Click{.count = region.count,
+                         .modifiers = Modifiers::FromBits(region.modifiers)});
 }
 
 void Dispatch::On(const display::protocol::app::RowsWanted &wanted) {

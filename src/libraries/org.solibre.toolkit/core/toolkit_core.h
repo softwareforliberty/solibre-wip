@@ -192,6 +192,9 @@ class ToolkitCore {
       const display::protocol::app::OpenPopUp &open) const;
   void Fail(const std::string &cause);
   void DestroyClosed();
+  // The node a window's node id names, or null, as it is for a closing window.
+  [[nodiscard]] const NodeState *FindOpen(std::uint32_t window,
+                                          std::uint32_t node) const;
   // Ends each press on a box lost since the last turn (canvas-slider R9).
   void EndLostPresses();
   [[nodiscard]] bool Send(const Outbound &outbound);
