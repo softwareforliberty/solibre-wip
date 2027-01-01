@@ -1,5 +1,5 @@
 // Covers: files-app R4, R6, R15, R18, R24, R30, R41; toolkit-parts R5;
-// file-libraries R6
+// file-libraries R6; files-whole-filesystem R7
 //
 // The command each key is, by the modifiers it carries, while no field takes
 // it.
@@ -92,6 +92,15 @@ void TestSuperLeftAndRightGoBackAndForward() {
   Expect(KeyCommandOf(kLeft, kSuperShift, false, false) == KeyCommand::kNone);
 }
 
+// Covers: files-whole-filesystem R7
+void TestSuperUpGoesToTheEnclosingFolder() {
+  Expect(KeyCommandOf(kUp, kSuper, false, false) ==
+         KeyCommand::kEnclosingFolder);
+  Expect(Plain(kUp) == KeyCommand::kNone);
+  Expect(KeyCommandOf(kUp, kSuperShift, false, false) == KeyCommand::kNone);
+  Expect(KeyCommandOf(kUp, kSuper, true, false) == KeyCommand::kNone);
+}
+
 void TestTheListsKeysAreNoCommandOfFiles() {
   for (const std::uint32_t key : {kHome, kPageDown, kUp, kLetterA, kPeriod}) {
     Expect(Plain(key) == KeyCommand::kNone);
@@ -117,6 +126,7 @@ int main() {
   TestSuperBackSpaceMovesToTheTrash();
   TestSuperShiftPeriodOrGreaterTogglesHiddenFiles();
   TestSuperLeftAndRightGoBackAndForward();
+  TestSuperUpGoesToTheEnclosingFolder();
   TestTheListsKeysAreNoCommandOfFiles();
   TestWhileAFieldIsOpenOrTheFilterHasTheFocusNoKeyIsFilesOwn();
   return check_status();

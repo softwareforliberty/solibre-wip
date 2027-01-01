@@ -225,6 +225,7 @@ void TestEnabledGivesTheStateOfEachCommandsItem() {
       {Command::kFilter, &MenuState::filter},
       {Command::kBack, &MenuState::back},
       {Command::kForward, &MenuState::forward},
+      {Command::kEnclosingFolder, &MenuState::enclosing_folder},
       {Command::kGoTo, &MenuState::go_to}};
   for (const auto &[enabled, field] : items) {
     MenuState state;

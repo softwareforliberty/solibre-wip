@@ -78,17 +78,18 @@ KeyCommand EscapeCommand(bool open_field) {
   return open_field ? KeyCommand::kCloseField : KeyCommand::kNone;
 }
 
-// What the chooser's navigation keys that Files binds do: Back and Forward.
-// Go to Folder and the enclosing folder are Files' own menu items until their
-// keys are bound.
+// What the chooser's navigation keys that Files binds do: Back, Forward and
+// the enclosing folder. Go to Folder is Files' own menu item until its key is
+// bound.
 KeyCommand HistoryCommand(std::uint32_t keysym, toolkit::Modifiers held) {
   switch (filechooser::NavigationKeyOf(keysym, held)) {
     case filechooser::NavigationKey::kBack:
       return KeyCommand::kBack;
     case filechooser::NavigationKey::kForward:
       return KeyCommand::kForward;
-    case filechooser::NavigationKey::kGoTo:
     case filechooser::NavigationKey::kEnclosing:
+      return KeyCommand::kEnclosingFolder;
+    case filechooser::NavigationKey::kGoTo:
     case filechooser::NavigationKey::kNone:
       break;
   }

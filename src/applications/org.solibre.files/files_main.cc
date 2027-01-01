@@ -237,7 +237,7 @@ void FilesMain::Navigate(Command command, FilesWindow &target) {
     case Command::kGoTo:
       target.OpenGoTo();
       return;
-    default:
+    default:  // Including kEnclosingFolder, which no window carries out yet.
       return;
   }
 }

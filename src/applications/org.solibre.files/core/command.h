@@ -25,6 +25,7 @@ enum class Command : std::uint8_t {
   kFilter,
   kBack,
   kForward,
+  kEnclosingFolder,
   kGoTo
 };
 

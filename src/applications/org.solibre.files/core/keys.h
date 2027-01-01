@@ -1,8 +1,9 @@
 // The keys Files acts on itself (files-app R4, R6, R15, R18, R24, R30, R41):
 // the command each key is, by the modifiers the key carries (toolkit-parts R5),
-// while no field takes it; Back and Forward are the file-chooser library's
-// navigation keys (file-libraries R6). Home, End, the pages and the search are
-// the list's (toolkit-parts R9). Pure.
+// while no field takes it; Back, Forward and the enclosing folder (files-whole-
+// filesystem R7) are the file-chooser library's navigation keys
+// (file-libraries R6). Home, End, the pages and the search are the list's
+// (toolkit-parts R9). Pure.
 #ifndef SOLIBRE_FILES_CORE_KEYS_H_
 #define SOLIBRE_FILES_CORE_KEYS_H_
 
@@ -18,9 +19,10 @@ enum class KeyCommand : std::uint8_t {
   kRename,       ///< F2 or Enter (R4).
   kCloseField,   ///< Escape with a rename or Go to Folder field open (R6, R15).
   kMoveToTrash,  ///< Super+BackSpace (R7, R41).
-  kToggleHidden,  ///< Super+Shift+`.` (R24, R41).
-  kBack,          ///< Super+Left (R18, R41).
-  kForward        ///< Super+Right (R18, R41).
+  kToggleHidden,    ///< Super+Shift+`.` (R24, R41).
+  kBack,            ///< Super+Left (R18, R41).
+  kForward,         ///< Super+Right (R18, R41).
+  kEnclosingFolder  ///< Super+Up (files-whole-filesystem R7).
 };
 
 /// The command of a press of `keysym` with `held` the modifiers it carries,

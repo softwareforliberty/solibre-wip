@@ -36,7 +36,7 @@ class FilesMenus {
   void Apply(const MenuState &state);
 
  private:
-  static constexpr std::size_t kCommands = 18;
+  static constexpr std::size_t kCommands = 19;
 
   toolkit::Application *application_;
   Picked picked_;

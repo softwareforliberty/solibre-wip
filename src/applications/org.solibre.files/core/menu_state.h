@@ -66,6 +66,7 @@ struct MenuState {
   bool filter = false;
   bool back = false;
   bool forward = false;
+  bool enclosing_folder = false;
   bool go_to = false;
   std::string undo_title;
   /// `Show Hidden Files` or `Hide Hidden Files`.

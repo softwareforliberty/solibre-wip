@@ -9,7 +9,7 @@ namespace solibre::files {
 
 bool MenuState::Enabled(Command command) const {
   // The flags in the order of `Command`.
-  static constexpr std::array<bool MenuState::*, 18> kFlags{
+  static constexpr std::array<bool MenuState::*, 19> kFlags{
       &MenuState::new_window,     &MenuState::new_folder,
       &MenuState::open,           &MenuState::close_window,
       &MenuState::properties,     &MenuState::rename,
@@ -18,7 +18,8 @@ bool MenuState::Enabled(Command command) const {
       &MenuState::add_to_sidebar, &MenuState::remove_from_sidebar,
       &MenuState::undo,           &MenuState::toggle_hidden,
       &MenuState::filter,         &MenuState::back,
-      &MenuState::forward,        &MenuState::go_to};
+      &MenuState::forward,        &MenuState::enclosing_folder,
+      &MenuState::go_to};
   return this->*kFlags.at(static_cast<std::size_t>(command));
 }
 
