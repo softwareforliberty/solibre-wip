@@ -99,12 +99,16 @@ struct Rig : JoinedRig {
     if (in_section) {
       auto made = CollapsibleSection::Make(joined.application, "Size");
       Expect(made.has_value());
-      section = &content->get().Add(std::move(*made))->get();
-      number_field =
-          &section->SetContent(std::make_unique<NumberField>())->get();
+      auto added = content->get().Add(std::move(*made));
+      Expect(added.has_value());
+      section = &added->get();
+      auto held = section->SetContent(std::make_unique<NumberField>());
+      Expect(held.has_value());
+      number_field = &held->get();
     } else {
-      number_field =
-          &content->get().Add(std::make_unique<NumberField>())->get();
+      auto added = content->get().Add(std::make_unique<NumberField>());
+      Expect(added.has_value());
+      number_field = &added->get();
     }
     Expect(content->get().Add(std::make_unique<TextField>()).has_value());
     Expect(number_field->SetValue(10).has_value());

@@ -3,6 +3,7 @@
 #ifndef TESTS_ORG_SOLIBRE_TOOLKIT_API_HARNESS_H_
 #define TESTS_ORG_SOLIBRE_TOOLKIT_API_HARNESS_H_
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -164,13 +165,10 @@ class Harness {
 /// The node whose text is `text`, or 0 when no node shows it.
 [[nodiscard]] inline std::uint32_t NodeWithText(Harness &harness,
                                                 const std::string &text) {
-  for (const auto &set :
-       SentOf<display::protocol::app::SetText>(harness.Platform())) {
-    if (set.text == text) {
-      return set.node;
-    }
-  }
-  return 0;
+  using display::protocol::app::SetText;
+  const auto shown = SentOf<SetText>(harness.Platform());
+  const auto found = std::ranges::find(shown, text, &SetText::text);
+  return found == shown.end() ? 0 : found->node;
 }
 
 /// A wait that gives a connection that ended, with `cause` as its failure.

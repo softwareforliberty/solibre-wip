@@ -2,8 +2,8 @@
 //
 // A progress bar's value through the public API, and what the app sends for
 // it.
+#include <algorithm>
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -295,11 +295,9 @@ void TestALaterValueSendsNoStopAndKeepsTheWidestText() {
                     [&] { Expect(progress.SetValue(0.5).has_value()); }});
 
   Expect(harness.Platform().Count<app::StopAnimation>() == 1);
-  std::size_t widest = 0;
-  for (const auto &text : SentOf<app::SetText>(harness.Platform())) {
-    widest += text.node == TextsOf(harness).widest ? 1 : 0;
-  }
-  Expect(widest == 1);
+  const auto texts = SentOf<app::SetText>(harness.Platform());
+  Expect(std::ranges::count(texts, TextsOf(harness).widest,
+                            &app::SetText::node) == 1);
 }
 
 // An app may set a value once per file of thousands in one turn.
@@ -385,7 +383,9 @@ void TestAValueTheTurnHasNoRoomForChangesNothing() {
     Expect(progress.SetPercentageShown(true).has_value());
     Expect(progress.SetValue(one.from).has_value());
     auto &column = ContentOf<Column>(harness);
-    Label &label = column.Add(std::make_unique<Label>("x"))->get();
+    auto added = column.Add(std::make_unique<Label>("x"));
+    Expect(added.has_value());
+    Label &label = added->get();
 
     RunWithALaterChange(harness, [&] {
       LeaveRoom(column, label, one.spare);

@@ -170,10 +170,14 @@ void TestTheCheckedDialogTakesOnlyDigits() {
 }
 
 // The window the demo made last.
-auto LastWindow(const FakePlatform &platform) {
+app::CreateWindow LastWindow(const FakePlatform &platform) {
   const auto made = SentOf<app::CreateWindow>(platform);
-  using Window = decltype(made)::value_type;
-  return made.empty() ? Window{} : made.back();
+  if (made.empty()) {
+    return {};
+  }
+  // Each is listed with its menu's entries, which this leaves behind.
+  const app::CreateWindow &last = made.back();
+  return last;
 }
 
 // Covers: basic-widgets R41: the Progress dialog section's captions say none
