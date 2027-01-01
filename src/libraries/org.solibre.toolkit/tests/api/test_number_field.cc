@@ -220,6 +220,21 @@ void TestTheFieldIsTheNumberFieldOnlyTabStop() {
       LastFor<app::SetBox>(harness.Platform(), kRow).focus_stop, kField));
 }
 
+// jscpd:ignore-start (each field widget's own ring test, on its own parts)
+// Covers: basic-widgets R4: the ring setting is the text field's, which takes
+// the focus; the row keeps its own.
+void TestTheFocusRingSettingIsSentOnTheField() {
+  Harness harness;
+  NumberField &number_field = ContentOf<NumberField>(harness);
+  Expect(number_field.SetFocusRing(false).has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(!LastFor<app::SetField>(harness.Platform(), kField).item.focus_ring);
+  Expect(LastFor<app::SetBox>(harness.Platform(), kRow).item.focus_ring);
+}
+// jscpd:ignore-end
+
 // Covers: basic-widgets R4, R24: the worker disables all below a disabled box,
 // and the buttons keep their own setting for when it is enabled again.
 void TestADisabledNumberFieldIsDisabledAsAWholeAndKeepsItsLimits() {
@@ -516,6 +531,7 @@ int main() {
   TestTypedTextEnablesTheButtonsAsItIsTypedAndIsWhatTheValueReads();
   TestALinkedLabelAndSetLabelNameTheField();
   TestTheFieldIsTheNumberFieldOnlyTabStop();
+  TestTheFocusRingSettingIsSentOnTheField();
   TestADisabledNumberFieldIsDisabledAsAWholeAndKeepsItsLimits();
   TestFocusAsksForTheFieldsFocus();
   TestTheFieldTakesTheFirstFocusUnlessTheAppSaysNot();

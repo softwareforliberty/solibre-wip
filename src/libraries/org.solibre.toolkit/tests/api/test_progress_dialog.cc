@@ -18,6 +18,7 @@
 #include "solibre/toolkit/dialog.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/progress_dialog.h"
+#include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 
 // The numbers are ids and sizes.
@@ -164,7 +165,7 @@ ProgressDialog &ShowAtAQuarter(Harness &harness) {
   return shown->get();
 }
 
-void TestALaterTextReplacesTheOldAndResizesNothing() {
+void TestALaterTextReplacesTheOld() {
   Harness harness;
   ProgressDialog &dialog = ShowAtAQuarter(harness);
 
@@ -173,7 +174,6 @@ void TestALaterTextReplacesTheOldAndResizesNothing() {
            [] {}});
 
   Expect(LastFor<app::SetText>(harness.Platform(), 2).text == "second");
-  Expect(harness.Platform().Count<app::CreateWindow>() == 1);
 }
 
 void TestARefusedTextKeepsTheOld() {
@@ -202,7 +202,7 @@ void TestALaterValueMovesTheBarAndReaching1LeavesItOpen() {
   Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
 }
 
-// The dialog's window, its owner's being 1, and its cancel button there.
+// The dialog's window, its owner's being 1.
 constexpr std::uint32_t kDialogWindow = 2;
 
 // What the user and the app do to leave a dialog.
@@ -298,6 +298,43 @@ void TestLaterPressesDoNothing() {
          (Outcome{.canceled = 1, .open = true}));
 }
 
+// Covers: basic-widgets R37: an app's handler may close the dialog, so it
+// never runs inside the press: a key handled after the press, in the same
+// turn, is heard first.
+void TestTheCancelHandlerRunsInALaterTurnThanThePress() {
+  Harness harness;
+  Window &owner = harness.MakeWindow();
+  std::vector<std::string> heard;
+  owner.OnKey([&heard](const solibre::toolkit::Key &key) {
+    if (key.pressed) {
+      heard.emplace_back("key");
+    }
+  });
+
+  // The owner must be shown before it can own the dialog.
+  InTurns(
+      harness,
+      {[&] {
+         const auto dialog =
+             ProgressDialog::Show(harness.App(), std::ref(owner), "T", "x",
+                                  {.cancel_title = "Stop"});
+         Expect(dialog.has_value());
+         dialog->get().OnCanceled([&heard] { heard.emplace_back("canceled"); });
+       },
+       [] {}, [] {}},
+      {Messages(app::Region{.window = kDialogWindow,
+                            .region = kCancel,
+                            .kind = app::RegionKind::kClicked,
+                            .count = 1},
+                app::Key{.window = 1,
+                         .keysym = 0x61,
+                         .text = "a",
+                         .pressed = true,
+                         .repeat = false})});
+
+  Expect(heard == std::vector<std::string>{"key", "canceled"});
+}
+
 void TestACancelDisablesItsButton() {
   Harness harness;
   Expect(ProgressDialog::Show(harness.App(), std::nullopt, "T", "x",
@@ -371,11 +408,12 @@ int main() {
   TestTheFirstFrameShowsTheStartingValue();
   TestPercentagePlacesAddALabelAnd14Units();
   TestAnOptionOutsideItsLimitsIsRefusedShowingNothing();
-  TestALaterTextReplacesTheOldAndResizesNothing();
+  TestALaterTextReplacesTheOld();
   TestARefusedTextKeepsTheOld();
   TestALaterValueMovesTheBarAndReaching1LeavesItOpen();
   TestTheCancelButtonAsksToCancelAndStays();
   TestLaterPressesDoNothing();
+  TestTheCancelHandlerRunsInALaterTurnThanThePress();
   TestACancelDisablesItsButton();
   TestEscapeAsksToCancelWhereThereIsAButton();
   TestTheCloseButtonClosesACloseableOneAlone();

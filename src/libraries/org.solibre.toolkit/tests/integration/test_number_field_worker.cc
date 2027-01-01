@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -27,6 +28,7 @@
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "solibre/toolkit/collapsible_section.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/number_field.h"
 #include "solibre/toolkit/text_field.h"
@@ -43,6 +45,7 @@ namespace app = solibre::display::protocol::app;
 using solibre::display::RectF;
 using solibre::display::Variant;
 using solibre::testing::Expect;
+using solibre::toolkit::CollapsibleSection;
 using solibre::toolkit::Column;
 using solibre::toolkit::NumberField;
 using solibre::toolkit::TextField;
@@ -82,18 +85,26 @@ Window &MadeWindow(JoinedRig &rig) {
 
 // A window of a number field holding 10 above a text field, for Tab to leave
 // the number field for. The number field's field has the focus once the window
-// does, and the window has an undo stack.
+// does, and the window has an undo stack. With `in_section` the number field is
+// the content of a collapsible section.
 struct Rig : JoinedRig {
-  Rig()
+  explicit Rig(bool in_section = false)
       : JoinedRig(AppStage("")),
         window(MadeWindow(*this)),
         stack(window.UndoStack()) {
     KeepFrames(*this);
     auto content = window.SetContent(std::make_unique<Column>());
     Expect(content.has_value());
-    auto placed = content->get().Add(std::make_unique<NumberField>());
-    Expect(placed.has_value());
-    number_field = &placed->get();
+    if (in_section) {
+      auto made = CollapsibleSection::Make(joined.application, "Size");
+      Expect(made.has_value());
+      section = &content->get().Add(std::move(*made))->get();
+      number_field =
+          &section->SetContent(std::make_unique<NumberField>())->get();
+    } else {
+      number_field =
+          &content->get().Add(std::make_unique<NumberField>())->get();
+    }
     Expect(content->get().Add(std::make_unique<TextField>()).has_value());
     Expect(number_field->SetValue(10).has_value());
     number_field->OnChanged([this](double value) { heard.push_back(value); });
@@ -178,6 +189,7 @@ struct Rig : JoinedRig {
   Window &window;
   solibre::undo::UndoStack &stack;
   NumberField *number_field = nullptr;
+  CollapsibleSection *section = nullptr;
   std::vector<double> heard;
   std::vector<std::string> texts;
 };
@@ -306,6 +318,68 @@ void TestAClickReachesTheAppAndLeavesTheFocus() {
 
   Expect(rig.texts == std::vector<std::string>{"11"});
   Expect(rig.heard == (std::vector<double>{11, 12}));
+}
+
+// Covers: basic-widgets R1: a click reaches the app, and the worker draws the
+// new number only once the app has sent it.
+void TestAClickIsDrawnOnlyOnceTheAppHasAnswered() {
+  Rig rig;
+  RectF field;
+  std::vector<std::uint32_t> before;
+  const auto drawn = [&rig, &field] {
+    return PixelsIn(rig.Worker().Frame(kWindow), field);
+  };
+  rig.Loop().Then([&] {
+    const auto layout =
+        rig.Worker().Laid(rig.Loop().Mirror().Committed(kWindow)->tree, kSize);
+    field = BoxOf(layout, NodesOf(rig, app::NodeKind::kField, kWindow).front());
+    before = drawn();
+    solibre::toolkit::testing::Click(
+        rig.Worker(),
+        BoxOf(layout, NodesOf(rig, app::NodeKind::kButton, kWindow).front()));
+    Expect(rig.heard.empty());
+    Expect(drawn() == before);
+  });
+  rig.Loop().Then([&] {
+    Expect(rig.heard == std::vector<double>{11});
+    Expect(drawn() != before);
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// How the focus leaves the number field with text typed in it.
+enum class Leaving : unsigned char { kTab, kDisabled, kCollapsed };
+
+// Covers: basic-widgets R21: typed text is committed when the field loses
+// focus, also because the app disabled or hid it.
+void TestTypedTextIsCommittedHoweverTheFieldLosesFocus() {
+  for (const Leaving leaving :
+       {Leaving::kTab, Leaving::kDisabled, Leaving::kCollapsed}) {
+    Rig rig(leaving == Leaving::kCollapsed);
+    rig.Retype("25");
+    if (leaving == Leaving::kTab) {
+      rig.Tab();
+    } else {
+      // In a turn of the app's, which sends the change to the worker.
+      rig.Loop().Then([&rig, leaving] {
+        rig.joined.application.Post([&rig, leaving] {
+          if (leaving == Leaving::kDisabled) {
+            Expect(rig.number_field->SetEnabled(false).has_value());
+          } else {
+            rig.section->SetExpanded(false);
+          }
+        });
+      });
+    }
+
+    rig.RunWithNothingRejected();
+
+    const std::string how =
+        "leaving " + std::to_string(static_cast<int>(leaving));
+    Expect(rig.heard == std::vector<double>{25}, how);
+    Expect(rig.number_field->Value() == 25, how);
+  }
 }
 
 // Covers: basic-widgets R23
@@ -454,6 +528,8 @@ int main() {
   TestTextTypedAfterACommitIsUndoneAndNoMore();
   TestSuperZAfterTheAppSetsTheValueKeepsIt();
   TestAClickReachesTheAppAndLeavesTheFocus();
+  TestAClickIsDrawnOnlyOnceTheAppHasAnswered();
+  TestTypedTextIsCommittedHoweverTheFieldLosesFocus();
   TestAKeyReachesTheAppAlone();
   TestAClickOnADisabledNumberFieldsButtonIsNotHeard();
   TestTheWindowLosingKeyboardFocusCommitsNothing();

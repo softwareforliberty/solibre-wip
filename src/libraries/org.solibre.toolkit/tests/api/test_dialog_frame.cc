@@ -369,6 +369,8 @@ void TestADialogTheAppClosedCallsNoWayOutHook() {
                       Messages(app::Focus{.window = 1, .focused = true}),
                       Messages()}) == 1);
 
+  // The handler ran, and closed both.
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 2);
   Expect(owned.ways && owned.ways->empty());
 }
 

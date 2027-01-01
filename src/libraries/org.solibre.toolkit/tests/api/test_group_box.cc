@@ -113,6 +113,18 @@ void TestTheTitleIsReadBackAndReplaced() {
   Expect(GroupItem(harness).label == "Video");
 }
 
+void TestABoxMadeWithoutATitleShowsOneGivenLater() {
+  Harness harness;
+  GroupBox &box = Place(harness, std::nullopt);
+  Expect(box.SetTitle("Sound").has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(!LastFor<app::SetBox>(harness.Platform(), kTitleRow).hidden);
+  Expect(NodeWithText(harness, "Sound") != 0);
+  Expect(GroupItem(harness).label == "Sound");
+}
+
 void TestARefusedTitleChangesNothing() {
   Harness harness;
   GroupBox &box = Place(harness, "Sound");
@@ -180,6 +192,7 @@ int main() {
   TestTheGroupIsNamedByItsTitle();
   TestWithoutATitleThereIsNoTitleLineOrName();
   TestTheTitleIsReadBackAndReplaced();
+  TestABoxMadeWithoutATitleShowsOneGivenLater();
   TestARefusedTitleChangesNothing();
   TestANameTheAppGivesStaysWhateverTheTitle();
   TestATitleTakenAwayTakesItsLineAndNameWithIt();

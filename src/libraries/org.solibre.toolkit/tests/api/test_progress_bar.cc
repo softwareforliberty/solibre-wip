@@ -198,7 +198,10 @@ void TestAPercentageTurnedOffLeavesTheBarAsItWasMade() {
 
   Expect(harness.Platform().Count<app::NodeRemove>() == 1);
   const auto root = LastFor<app::SetBox>(harness.Platform(), kRoot);
-  Expect(root.align == app::Align::kStretch);
+  const auto as_made = LastFor<app::SetBox>(plain.Platform(), kRoot);
+  Expect(root.align == as_made.align);
+  // No gap is set on a bar as made, which a gap of 0 is too.
+  Expect(as_made.gap.empty() && root.gap == "0");
   const auto track = LastFor<app::SetBox>(harness.Platform(), kTrack);
   Expect(track.item.height ==
          LastFor<app::SetBox>(plain.Platform(), kTrack).item.height);
