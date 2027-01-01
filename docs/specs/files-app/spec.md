@@ -41,6 +41,9 @@ list to a row.
   others, reading folders or copying in the background, progress bars,
   searching below the shown folder, Open With, deleting outright other
   than Empty Trash, and going above the home folder.
+  Now: files-whole-filesystem R1, R7: Files reaches the whole filesystem,
+  so going above the home folder is in, with the enclosing-folder key
+  (Super+Up, Enclosing Folder); the rest stays out.
 
 ## Definitions
 
@@ -128,12 +131,16 @@ isn't the glossary's bundle Kind.
   0777 less the umask, then an own refresh selecting it, then starts its
   rename (R4). It is disabled in the Trash and while the folder can't be
   read.
+  Now: files-whole-filesystem R11: it is also disabled while the shown folder
+  isn't writable by the user (`Browser::Writable()`).
 - **R4:** A rename starts on the selected entry, not a protected entry nor
   in the Trash, by F2, the Rename item, Enter, or a click of count 1 on the
   row selected before it followed by 500 ms with no other click or key in
   that window. A field in the row's name's place holds its shown name,
   focused by R37, the caret after the text. On a protected entry, a Trash
   entry or with no selected entry, Enter and that click do nothing.
+  Now: files-whole-filesystem R11: Rename is also disabled, and Enter and
+  that click do nothing, while the shown folder isn't writable.
 - **R5:** After each edit of the rename field whose text isn't a valid
   name, a status message gives the first rule it breaks, in
   [Messages](#messages)' order; Enter does nothing then. An edit leaving a
@@ -149,6 +156,8 @@ isn't the glossary's bundle Kind.
   not a protected entry nor in the Trash, into the Trash under its name, or
   the numbered name of its name when taken there, writes its Trash record,
   then an own refresh. A failure shows its status message and moves nothing.
+  Now: files-whole-filesystem R11: Move to Trash is also disabled, and the
+  key does nothing, while the shown folder isn't writable.
 - **R8:** The sidebar ends with a `Trash` place, after the pinned folders,
   with the `trash` icon; it shows the Trash, titled `Trash`, and an empty
   Trash shows `The Trash is empty` in place of the list. Files makes the
@@ -172,6 +181,8 @@ isn't the glossary's bundle Kind.
   one, and one over 64 MB of documents or 1,000 entries in all, copied in
   one go on the event loop; a failed copy leaves no part of it.
   Then an own refresh selects the copy.
+  Now: files-whole-filesystem R11: Duplicate is also disabled while the shown
+  folder isn't writable, since the copy goes in it.
 - **R12:** The Edit menu's undo item reads `Undo New Folder`, `Undo Rename`,
   `Undo Move to Trash` or `Undo Duplicate` after that operation, the last
   of all Files windows, and `Undo`, disabled, with none or after it is
@@ -202,6 +213,9 @@ isn't the glossary's bundle Kind.
   Now: toolkit-parts R19, R23: the path bar is the toolkit's `BreadcrumbBar`
   of every folder's name, which elides by count as above; `browse/path_bar`
   fills it from the browser and shows the folder of a click.
+  Now: files-whole-filesystem R5: outside the home folder the bar's buttons
+  start at `Computer` (`/`), not `Home`; in the home folder they start at
+  `Home` as before.
 - **R15:** Go to Folder… (Super+Shift+G) puts a field, focused by R37, in the
   path bar's place, holding the shown folder as `~` or `~/p` (in the
   Trash, `~/library/trash/items` or `~/library/trash/items/p`), the caret
@@ -222,6 +236,13 @@ isn't the glossary's bundle Kind.
   library's, shared with the Save and Open windows, which refuse the Trash;
   Files' browser has the Trash's reach, and its remembered sort is set
   outright (file-libraries R17).
+  Now: files-whole-filesystem R6: Enter takes `~`, `~/p` or any absolute
+  path, `/` included, not only the home folder and below; empty or relative
+  text, or a path with an empty, `.` or `..` segment, gives `Type a path that
+  starts with / or ~` (`GoToReason::kNotPath`), and `Files shows only folders
+  in your home folder` goes. The Save and Open windows keep the
+  home folder's rule. Files' browser has the whole filesystem's reach and the
+  Trash's.
 - **R16:** A press with non-empty text, no Super, Alt or Ctrl held (R41),
   no rename or Go to Folder field open and the filter field without focus
   (R44), adds its text to the window's search, which starts
@@ -252,6 +273,9 @@ isn't the glossary's bundle Kind.
   unchanged, and every Files window's sidebar follows each change at once,
   Files' own and every other client's; a path the service refuses as too
   long gives the status message.
+  Now: files-whole-filesystem R8: a folder anywhere can be pinned. It is
+  disabled on `/` (`Computer`), the home folder, a place, a pinned folder,
+  the Trash and its folders (`Pins::CanAdd`), and the other rules stand.
 - **R20:** A pinned folder is a sidebar button with the `folder` icon and
   its folder's display name; a click shows it as a place does, the
   can't-open message showing for one that is gone. The pinned folders are
@@ -319,6 +343,10 @@ isn't the glossary's bundle Kind.
   recorded as the home folder; a window closed by the user leaves it, and
   a quit leaves it as it is. Properties and Empty Trash windows aren't
   remembered.
+  Now: files-whole-filesystem R9: a remembered window on a readable folder
+  anywhere reopens there; only one whose path has an empty, `.` or `..`
+  segment, or whose folder is gone, isn't a folder or isn't readable, opens as
+  the home folder.
 - **R30:** A filter field, placeholder `Filter`, at the toolbar's end, is
   always shown and stays out of first focus (R42): it has keyboard focus
   only after a click on it or Filter (Super+F), which focuses it (R37).
@@ -411,6 +439,10 @@ isn't the glossary's bundle Kind.
   shortcut.
   Now: toolkit-parts R5: each key carries its modifiers (`Key::modifiers`),
   and Files tracks none.
+  Now: files-whole-filesystem R7: Up with Super alone held is Enclosing
+  Folder, the file-chooser library's `NavigationKey::kEnclosing`: it shows
+  the enclosing folder, added to the history as a place does, and does
+  nothing at `/` and at the Trash's `items/`.
 - **R42:** `TextField::SetFirstFocus(bool)`, true by default, says whether
   the field may take the focus as its window's first field (toolkit-demo
   R23); a window whose only fields have it false gains keyboard focus with
@@ -448,6 +480,12 @@ the target window (Definitions), and there is none. Separators stand between
 the File groups. Items whose keys aren't letters
 show no shortcut; Files acts on those keys itself (R41).
 
+Now: files-whole-filesystem R7, R11: the `Go` row gains `Enclosing Folder`
+between `Forward` and `Go to Folder…`, with no shortcut shown (Super+Up,
+R41), disabled at `/` and at the Trash's `items/`; `New Folder`,
+`Rename`, `Duplicate` and `Move to Trash` are also disabled while the shown
+folder isn't writable.
+
 ### Toolkit messages
 
 App to worker, each taking effect in the commit that carries it:
@@ -480,6 +518,10 @@ over 64 MB or 1,000 items`; `Couldn't duplicate <name>: it holds a special
 file`; `Couldn't delete <n> items in the Trash` (`1 item`); `Couldn't undo: <name> has
 changed`; `Files shows only folders in your home folder`; `There's no folder
 at <path>`; `Couldn't add <name> to the sidebar: its path is too long`.
+
+Now: files-whole-filesystem R6: `Files shows only folders in your home folder`
+is gone from Files; Go to Folder's refusal of text that isn't a path is `Type
+a path that starts with / or ~`.
 
 ### Dates
 
@@ -544,6 +586,10 @@ whose `origin` is an absolute path, at most 1,024 bytes, in or below the
 home folder and outside the Trash folder, with no empty, `.` or `..`
 segment; `date` is optional and unused. A Trash entry without a valid
 record can't be put back.
+
+Now: files-whole-filesystem R16: a valid record's `origin` is any absolute
+path of at most 1,024 bytes outside the Trash folder, not only one in or
+below the home folder; the other rules stand.
 
 ### Files config
 
@@ -641,3 +687,4 @@ None.
 | 2026-12-22 | Window | A `Now: toolkit-showcase R45` line: a focused control's ring and a focused field's border are the orange `focus` token | toolkit-showcase R45 (build batch 1, entry 1.4) |
 | 2026-12-23 | R20, Window | `Now: toolkit-showcase R35, R37, R38` lines: the sidebar is a sidebar list; "sidebar button" reads as a row of it, everywhere this spec says it | toolkit-showcase R35 to R38 (build batch 6, entries 6.1, 6.2) |
 | 2026-12-25 | R26 | A `Now: toolkit-polish R34, R45` line: the bar is full-width and small, 22 high, holding one growing centered label | toolkit-polish R41 (build batch 4, entry 4.4) |
+| 2026-12-31 | Out of scope, R3, R4, R7, R11, R14, R15, R19, R29, R41, Menus, Messages, Trash folder | `Now: files-whole-filesystem` lines: Files reaches the whole filesystem (Computer, path bar from `Computer`, any absolute path in Go to Folder with `Type a path that starts with / or ~`, Enclosing Folder on Super+Up, pins and remembered windows anywhere, Trash origins anywhere outside the Trash); New Folder, Rename, Duplicate and Move to Trash are disabled where the folder isn't writable | files-whole-filesystem R17 (build batch 6, entry 6.1) |

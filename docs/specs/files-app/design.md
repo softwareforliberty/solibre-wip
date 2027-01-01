@@ -219,6 +219,10 @@ Not chosen:
     shows (Definitions' Trash), and `SidebarButtons(places, pins,
     with_trash) -> std::vector<SidebarButton>`, leaving out a pin that
     isn't valid UTF-8 or isn't below the home folder.
+    Now: files-whole-filesystem R4, R8: `SidebarButtons(places, pins, reach)`
+    takes the file-chooser library's `Reach`: with whole extent it starts with
+    `Computer` (`filechooser::kComputerName`) and keeps every pin that is
+    valid UTF-8, wherever its folder is.
   - `listing.h`: `Listing(entries, home_folder)` keeps every entry read
     with its kind, icon and texts; `Column`, `ViewOptions{column,
     descending, hidden, filter}`; `Arrange(listing, options) ->
@@ -336,12 +340,17 @@ Not chosen:
   - `pins.h`: `Pins(PinStore &, Places)`: `List()`, `CanAdd`, `Add` (R19's
     `Failure`), `CanRemove`, `Remove`, `Follow(from, to)`,
     `RemoveBelow(path)`.
+    Now: files-whole-filesystem R8: `CanAdd` refuses `/` and the home folder,
+    both places, and no longer a folder outside the home folder.
   - `window_records.h`: `WindowRecord{folder, column, descending,
     hidden}`; `WindowRecords(WindowStore &, Places)`: `Start(FileSystem &)`,
     the records with R29's folders checked by `Describe` (the home folder
     for one outside it or not a folder), `Opened(window) -> bool`, `Changed(window, record)`, `Closed(window)`;
     the lists cut to the shortest, a long or non-UTF-8 path as the home
     folder, a quit leaving them.
+    Now: files-whole-filesystem R9: `Start(FolderSource &)` in place of
+    `FileSystem &`: a record's folder stays when it is `IsRootOrPlain` and
+    `Count(folder, true, 0)` reads it, wherever it is; else the home folder.
   - `files_app.h`: windows of three kinds, each Properties or Empty Trash
     window opened from a folder window; `Target()` and `CloseTarget()`
     as the spec's Definitions and desktop R53 say.
@@ -355,6 +364,10 @@ Not chosen:
     Places) -> std::expected<std::string, Failure>`: parses, `Resolve`s,
     checks the resolved path is the resolved home folder or below it and a
     folder, and gives the folder to show (R15, Q1).
+    Now: files-whole-filesystem R6: the check of the home folder goes: Go to
+    Folder takes any absolute path that resolves to a folder; the text that
+    isn't a path gives `GoToReason::kNotPath` (`Type a path that starts with
+    / or ~`).
   - `texts.h`: Messages' lines from a `Failure` or a `NameRule`, the status
     bar (R26), the Properties rows and the Empty Trash text.
 - **Entry points:** each header above.
@@ -679,3 +692,4 @@ rules stand. Each new or widened rule gets a breach patch in
 | 2026-12-20 | Files views, Text Editor | The pump goes: `RunFiles` and `RunTextEditor` watch the configs' descriptors on the toolkit's loop with `ConfigWatches` | config R8, R9, R10. |
 | 2026-12-21 | Folder list edge, Files core, Text Editor | `Now:` lines for pinned-folders R36 to R41: `ConfigPins` and `pins_config` give way to `PinnedPlacesStore`, and Text Editor links `libpinnedplaces.a` | pinned-folders build 3 (R47) |
 | 2026-12-22 | Folder list, Files core, Bundle files and icons, Build | A `Now: file-libraries R8, R9, R3, R12` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |
+| 2026-12-31 | Folder list, Files core | `Now: files-whole-filesystem R4, R6, R8, R9` lines: `SidebarButtons` takes the chooser's `Reach`, `CanAdd` refuses only `/` and the home folder, Go to Folder takes any absolute path, `WindowRecords::Start(FolderSource &)` keeps a readable folder anywhere | files-whole-filesystem R17 (build batch 6, entry 6.1) |
