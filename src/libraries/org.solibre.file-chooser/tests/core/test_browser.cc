@@ -707,6 +707,24 @@ void TestShowingTheEnclosingFolderSelectsWhereItCameFromAndAddsToTheHistory() {
   Expect(browser.Path() == root);
 }
 
+// Covers: files-whole-filesystem R7: the folder it came from may be hidden, and
+// then no row is selected.
+void TestShowingTheEnclosingFolderOfAHiddenFolderSelectsNoRow() {
+  Tree tree;
+  tree.Set("/system", {Folder(".x"), Folder("current")});
+  tree.Set("/system/.x", {});
+  Browser browser(PlacesOf(kHome), tree, tree.selection, kWholeWithTrash);
+  browser.ShowFolder("/system/.x");
+
+  Expect(browser.ShowEnclosing());
+
+  Expect(browser.Path() == "/system");
+  Expect(!browser.SelectedRow());
+  Expect(browser.CanGoBack());
+  browser.Back();
+  Expect(browser.Path() == "/system/.x");
+}
+
 void TestAFolderThatCantBeReadShowsItsErrorInPlaceOfTheList() {
   Tree source;
   Browser browser(PlacesOf(kHome), source, source.selection, kHomeWithTrash);
@@ -1030,6 +1048,7 @@ int main() {
   TestNothingGoesAboveTheHomeFolder();
   TestEnclosingIsTheParentWhereTheReachReachesIt();
   TestShowingTheEnclosingFolderSelectsWhereItCameFromAndAddsToTheHistory();
+  TestShowingTheEnclosingFolderOfAHiddenFolderSelectsNoRow();
   TestAFolderThatCantBeReadShowsItsErrorInPlaceOfTheList();
   TestAMissingFolderGivesItsOwnErrorAndBackStillWorks();
   TestAnEmptyFolderShowsThatItIsEmpty();
