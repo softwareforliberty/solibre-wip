@@ -52,10 +52,14 @@ struct SliderState {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 
 // A slider's model and its marks' choices, before or after a call.
-struct Drawn {
+struct SliderSettings {
   SliderModel model;
   TickLook look;
 };
+
+// Whether an update sends the shares of the value only when it moved, or also
+// when the range may have changed what they are for the same value.
+enum class Shares : std::uint8_t { kIfMoved, kAlways };
 
 namespace {
 
@@ -203,8 +207,9 @@ std::expected<void, Error> Slider::Redraw() {
   return detail::Swap(Node().State(), *state_);
 }
 
-std::expected<void, Error> Slider::Send(const detail::Drawn &from,
-                                        const detail::Drawn &to, bool shares) {
+std::expected<void, Error> Slider::Send(const detail::SliderSettings &from,
+                                        const detail::SliderSettings &to,
+                                        detail::Shares shares) {
   const auto center = detail::KnobCenter(to.model, to.look);
   if (center != detail::KnobCenter(from.model, from.look)) {
     if (const auto placed =
@@ -221,7 +226,8 @@ std::expected<void, Error> Slider::Send(const detail::Drawn &from,
       return asked;
     }
   }
-  if (shares || to.model.Share() != from.model.Share()) {
+  if (shares == detail::Shares::kAlways ||
+      to.model.Share() != from.model.Share()) {
     return Show(to.model);
   }
   return {};
@@ -229,9 +235,10 @@ std::expected<void, Error> Slider::Send(const detail::Drawn &from,
 
 std::expected<void, Error> Slider::Update(const detail::SliderModel &model,
                                           const detail::TickLook &look,
-                                          bool shares) {
-  const detail::Drawn before{.model = state_->model, .look = state_->look};
-  const detail::Drawn next{.model = model, .look = look};
+                                          detail::Shares shares) {
+  const detail::SliderSettings before{.model = state_->model,
+                                      .look = state_->look};
+  const detail::SliderSettings next{.model = model, .look = look};
   auto taken = Send(before, next, shares);
   if (taken) {
     state_->model = next.model;
@@ -257,7 +264,7 @@ std::expected<void, Error> Slider::Choose(
     const std::function<void(detail::TickLook &)> &choose) {
   detail::TickLook next = state_->look;
   choose(next);
-  return Update(state_->model, next, false);
+  return Update(state_->model, next, detail::Shares::kIfMoved);
 }
 
 std::expected<void, Error> Slider::SetTickMarks() {
@@ -271,7 +278,7 @@ std::expected<void, Error> Slider::ChangeMarks(
         &change) {
   detail::SliderModel next = state_->model;
   return change(next).and_then(
-      [&] { return Update(next, state_->look, false); });
+      [&] { return Update(next, state_->look, detail::Shares::kIfMoved); });
 }
 
 std::expected<void, Error> Slider::SetTickMarkInterval(double interval) {
@@ -442,7 +449,7 @@ std::expected<void, Error> Slider::Keep(const detail::SliderModel &model) {
 std::expected<void, Error> Slider::SetRange(double minimum, double maximum) {
   detail::SliderModel next = state_->model;
   return next.SetRange(minimum, maximum).and_then([&] {
-    return Update(next, state_->look, true);
+    return Update(next, state_->look, detail::Shares::kAlways);
   });
 }
 
