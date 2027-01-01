@@ -32,6 +32,11 @@ using filechooser::testing::Numbered;
 /// The steady time a fake clock starts at, in milliseconds.
 inline constexpr std::uint64_t kFirstSteadyMs = 1000;
 
+/// The Backspace presses that empty the Go to Folder field, which opens
+/// holding the shown folder. Enough for the longest text a test opens it with:
+/// `/system/current`, 15 characters (a folder in the home folder shows as `~`).
+inline constexpr int kGoToFieldBackspaces = 16;
+
 /// A clock that is set by hand: the steady time in milliseconds and the time
 /// of day in seconds.
 class FakeClock final : public fileoperations::Clock {

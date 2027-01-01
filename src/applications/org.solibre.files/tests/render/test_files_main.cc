@@ -63,6 +63,7 @@ using solibre::files::FilesMain;
 using solibre::files::Ports;
 using solibre::files::WindowRecord;
 using solibre::files::testing::FakeClock;
+using solibre::files::testing::kGoToFieldBackspaces;
 using solibre::testing::ButtonHolding;
 using solibre::testing::Expect;
 using solibre::testing::InList;
@@ -1457,7 +1458,7 @@ void TestPutBackRefusesAnEntryInsideATrashedFolder() {
 void GoToPath(Rig &rig, const std::string &path) {
   OpenGoToField(rig);
   rig.Loop().Then([&rig, path] {
-    for (int press = 0; press < 16; ++press) {
+    for (int press = 0; press < kGoToFieldBackspaces; ++press) {
       PressKey(rig, 1, kBackSpace);
     }
     TypeText(rig, path);
@@ -1528,36 +1529,61 @@ void TestAReadOnlyFolderDisablesTheItemsThatChangeIt() {
   rig.RunWithNothingRejected();
 }
 
+// Checks what no route into the read-only folder may have changed: no rename
+// field, `a.txt` where it was, nothing in the Trash, no new folder, no copy.
+void ExpectTheReadOnlyFolderUnchanged(const Rig &rig) {
+  Expect((FieldTexts(rig, 1) == std::vector<std::string>{""}));
+  Expect(rig.disk.Has(kHome + "/ro/a.txt"));
+  Expect(!rig.disk.Has(kItems + "/a.txt"));
+  Expect(!rig.disk.Has(kHome + "/ro/untitled folder"));
+  Expect(!rig.disk.Has(kHome + "/ro/a copy.txt"));
+}
+
 // Covers: files-whole-filesystem R11: in a folder that can't be written, F2,
-// Enter, Super+Backspace, a menu pick of Duplicate or New Folder and the slow
-// second click change nothing and open no field.
-void TestAReadOnlyFolderTakesNoKeyOrClickThatChangesIt() {
+// Enter and Super+Backspace change nothing and open no field.
+void TestAReadOnlyFolderTakesNoKeyThatChangesIt() {
   Rig rig(ArrangeReadOnly);
   OpenReadOnlyAndSelectItsDocument(rig);
   StartRenaming(rig);
   rig.Loop().Then([&rig] {
+    // F2 opened no field, so Enter has none to commit.
     Expect((FieldTexts(rig, 1) == std::vector<std::string>{""}));
     PressKey(rig, 1, kReturn);
     PressKey(rig, 1, kSuperL);
     PressKey(rig, 1, kBackSpace);
     ReleaseKey(rig, 1, kBackSpace);
     ReleaseKey(rig, 1, kSuperL);
+  });
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] { ExpectTheReadOnlyFolderUnchanged(rig); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R11: in a folder that can't be written, a
+// menu pick of Duplicate or New Folder changes nothing and opens no field.
+void TestAReadOnlyFolderTakesNoMenuPickThatChangesIt() {
+  Rig rig(ArrangeReadOnly);
+  OpenReadOnlyAndSelectItsDocument(rig);
+  rig.Loop().Then([&rig] {
     Pick(rig, "Duplicate");
     Pick(rig, "New Folder");
   });
   Wait(rig, 100);
+  rig.Loop().Then([&rig] { ExpectTheReadOnlyFolderUnchanged(rig); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R11: in a folder that can't be written, the
+// slow second click opens no rename field.
+void TestAReadOnlyFolderTakesNoSlowClickThatRenames() {
+  Rig rig(ArrangeReadOnly);
+  OpenReadOnlyAndSelectItsDocument(rig);
   rig.Loop().Then([&rig] {
     ClickButtonHolding(rig, 1, "a.txt", kWindowSize, 1000);
     ClickButtonHolding(rig, 1, "a.txt", kWindowSize, 3000);
   });
   Wait(rig, 600);
-  rig.Loop().Then([&rig] {
-    Expect((FieldTexts(rig, 1) == std::vector<std::string>{""}));
-    Expect(rig.disk.Has(kHome + "/ro/a.txt"));
-    Expect(!rig.disk.Has(kItems + "/a.txt"));
-    Expect(!rig.disk.Has(kHome + "/ro/untitled folder"));
-    Expect(!rig.disk.Has(kHome + "/ro/a copy.txt"));
-  });
+  rig.Loop().Then([&rig] { ExpectTheReadOnlyFolderUnchanged(rig); });
   rig.RunWithNothingRejected();
 }
 
@@ -1732,7 +1758,9 @@ int main() {
   TestNewFolderIsDisabledInAFolderThatCannotBeRead();
   TestAFolderAboveTheTrashCannotBeRenamedOrTrashed();
   TestAReadOnlyFolderDisablesTheItemsThatChangeIt();
-  TestAReadOnlyFolderTakesNoKeyOrClickThatChangesIt();
+  TestAReadOnlyFolderTakesNoKeyThatChangesIt();
+  TestAReadOnlyFolderTakesNoMenuPickThatChangesIt();
+  TestAReadOnlyFolderTakesNoSlowClickThatRenames();
   TestBackToAWritableFolderEnablesTheItemsAgain();
   TestFilesOpensAWindowAndHasTheFourMenusOfTheMenusTable();
   TestNewWindowOpensAnotherAndIsNeverDisabled();

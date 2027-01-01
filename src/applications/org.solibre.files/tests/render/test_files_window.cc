@@ -74,6 +74,7 @@ using solibre::files::WindowRecord;
 using solibre::files::testing::AddKindIcon;
 using solibre::files::testing::FakeClock;
 using solibre::files::testing::KeepingOwner;
+using solibre::files::testing::kGoToFieldBackspaces;
 using solibre::files::testing::WindowKit;
 using solibre::testing::ButtonAbove;
 using solibre::testing::ButtonHolding;
@@ -1328,7 +1329,7 @@ void TestGoToFolderShowsTheFolderItNames() {
 void GoToPath(Rig &rig, const std::string &path) {
   OpenTheGoToField(rig);
   rig.Loop().Then([&rig, path] {
-    for (int press = 0; press < 16; ++press) {
+    for (int press = 0; press < kGoToFieldBackspaces; ++press) {
       Press(rig, kBackspace);
     }
     PressText(rig, path);
