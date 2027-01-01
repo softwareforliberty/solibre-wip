@@ -175,22 +175,23 @@ worker draws and scrolls. The toolkit's `TextArea`.
 _Avoid:_ text view, text box, multi-line field
 
 **Switch:**
-An on/off control in a window, which the scene worker draws, animates and
-flips at once on a click, telling the app; what a flip does waits for
-the app. The toolkit's `Switch`. For a setting
+An on/off control in a window; the toolkit holds its state in the app and
+flips it on a click, and the scene worker draws and animates it. The
+toolkit's `Switch`. For a setting
 that applies at once; a checkbox is for options that apply together.
 _Avoid:_ toggle
 
 **Checkbox:**
 A box and a text in a window that is off, on or mixed (a dash, for a
-"select all" over a partly ticked list), which the scene worker flips at
-once on a click on either, telling the app; for options in a form or
-dialog that apply together. The toolkit's `Checkbox`.
+"select all" over a partly ticked list); the toolkit holds its state in the
+app and flips it on a click on either, and the scene worker draws it. For
+options in a form or dialog that apply together. The toolkit's `Checkbox`.
 _Avoid:_ check box, tick box, switch (a Switch applies at once)
 
 **Radio group:**
 A group of options in a window of which exactly one is selected, the
-arrow keys moving the selection within it; the group is one widget, so
+arrow keys moving the selection within it; the toolkit holds the selection
+in the app, and the scene worker draws it. The group is one widget, so
 "only one" can't be broken. The toolkit's `RadioGroup`.
 _Avoid:_ radio buttons (for the whole), option group
 
@@ -233,8 +234,8 @@ _Avoid:_ source list, navigation pane, side panel, sidebar item
 
 **Split view:**
 Two panes side by side, a sidebar pane and a content pane, with a divider
-the user drags to set the sidebar's width, the sidebar pane able to
-collapse; the toolkit's `SplitView`.
+the user drags to set the sidebar's width, which the toolkit holds in the
+app, the sidebar pane able to collapse; the toolkit's `SplitView`.
 _Avoid:_ splitter (the divider alone), paned
 
 **Page stack:**
@@ -711,8 +712,8 @@ _Avoid:_ host (for the engine), VM
 
 **Timed check:**
 An audit check that runs a native program timing the code against its
-specs' targets: `text area speed`, `sheet speed`, `slider speed` and
-`image pieces speed`.
+specs' targets: `text area speed`, `sheet speed`, `slider speed`,
+`controls speed` and `image pieces speed`.
 _Avoid:_ benchmark, perf test
 
 **Target:**

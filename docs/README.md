@@ -163,6 +163,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [config](specs/config/)
 - [config-service](specs/config-service/)
 - [console-shell](specs/console-shell/)
+- [controls-state-in-app-part-1](specs/controls-state-in-app-part-1/)
 - [desktop](specs/desktop/)
 - [dev-image-scan](specs/dev-image-scan/)
 - [display-core](specs/display-core/)
