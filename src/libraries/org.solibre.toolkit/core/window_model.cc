@@ -711,15 +711,15 @@ void WindowModel::Leave(NodeState &subtree) {
     counts_.text_bytes -= node->counted_text_;
     counts_.motions -= node->motions_.size();
     counts_.grids -= node->NodeKind() == scene::Kind::kGrid ? 1 : 0;
-    // An id the worker was told of is its own until the removal is sent. A
-    // node it was not told of sends nothing, so what it counted toward this
-    // turn's changes no longer counts.
+    // An id the worker was told of is its own until the removal is sent.
     if (node->announced_) {
       release_after_flush_.push_back(node->id_);
     } else {
       free_.insert(node->id_);
-      pending_->Drop(node->counted_changes_);
     }
+    // A node that has left sends nothing of itself, so what it counted toward
+    // this turn's changes no longer counts.
+    pending_->Drop(node->counted_changes_);
     node->window_ = nullptr;
     node->id_ = 0;
     node->announced_ = false;
@@ -755,7 +755,7 @@ void WindowModel::Recount(NodeState &node, std::size_t text_bytes) {
 
 void WindowModel::RecordChanged(NodeState &node) {
   if (node.RecordRoom() > 0) {
-    pending_->Add(1);
+    pending_->Add(1, node.counted_changes_);
   }
   node.props_dirty_ = true;
   dirty_.insert(node.id_);
@@ -763,14 +763,14 @@ void WindowModel::RecordChanged(NodeState &node) {
 
 void WindowModel::FieldTextQueued(NodeState &node) {
   if (node.announced_ && !node.field_text_out_) {
-    pending_->Add(1);
+    pending_->Add(1, node.counted_changes_);
   }
   node.field_text_out_ = true;
   dirty_.insert(node.id_);
 }
 
 void WindowModel::AreaOutQueued(NodeState &node) {
-  pending_->Add(1);
+  pending_->Add(1, node.counted_changes_);
   dirty_.insert(node.id_);
 }
 
@@ -795,7 +795,7 @@ void WindowModel::MotionChanged(NodeState &node, std::size_t before,
                                 bool queued) {
   counts_.motions = counts_.motions - before + node.motions_.size();
   if (queued) {
-    pending_->Add(1);
+    pending_->Add(1, node.counted_changes_);
     dirty_.insert(node.id_);
   }
 }

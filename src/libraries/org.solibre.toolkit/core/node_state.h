@@ -553,7 +553,9 @@ class NodeState {
   std::string class_name_;
   // What the node adds to its window's counts.
   std::size_t counted_text_ = 0;
-  // What its joining and its area's text added to the turn's changes.
+  // What the node added to the turn's changes and has not been sent: its
+  // joining, record, field's text, area's set and edits, motions, and grid's
+  // cells and calls.
   CountedChanges counted_changes_;
   std::vector<NodeState *> children_;
   std::vector<Message> grid_calls_;

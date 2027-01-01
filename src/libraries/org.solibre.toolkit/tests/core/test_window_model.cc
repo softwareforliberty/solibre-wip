@@ -1377,6 +1377,45 @@ void TestANodeThatLeavesUnsentTakesAllItCounted() {
   Expect(window.pending.Count() == 2);
 }
 
+// A node the worker was told of sends nothing but its removal once it leaves,
+// so what the turn counted for it before that goes with it.
+void TestASentNodeThatLeavesCountsOnlyItsRemoval() {
+  Window window;
+  const Node area = Add(window.model.Root(), Kind::kTextArea);
+  (void)window.Send();
+  area->AreaSetQueued();
+  window.model.Root().Release(*area);
+  Expect(window.pending.Count() == 1, "an area's set");
+
+  window.pending.Reset();
+  const Node box = Add(window.model.Root(), Kind::kBox);
+  (void)window.Send();
+  Expect(box->Edit([](Properties &p) { p.gap = "4"; }).has_value());
+  window.model.Root().Release(*box);
+  Expect(window.pending.Count() == 1, "a record");
+
+  window.pending.Reset();
+  const Node moving = Add(window.model.Root(), Kind::kBox);
+  (void)window.Send();
+  Expect(moving->AddMotion(FillTransition("100")).has_value());
+  window.model.Root().Release(*moving);
+  Expect(window.pending.Count() == 1, "a motion");
+
+  window.pending.Reset();
+  const Node field = Add(window.model.Root(), Kind::kField);
+  (void)window.Send();
+  Expect(edit::SetFieldText(*field, "typed").has_value());
+  window.model.Root().Release(*field);
+  Expect(window.pending.Count() == 1, "a field's text");
+
+  window.pending.Reset();
+  const Node edited = Add(window.model.Root(), Kind::kTextArea);
+  (void)window.Send();
+  edited->QueueAreaOut(AreaChange(5, "xyz"));
+  window.model.Root().Release(*edited);
+  Expect(window.pending.Count() == 1, "an area's edit");
+}
+
 // A transaction that went without a node, as a closing window's does, already
 // stopped counting it: the node then takes nothing from the next one's count.
 void TestANodeLeftOutOfASentTransactionTakesNothingBack() {
@@ -2410,6 +2449,7 @@ int main() {
   TestMoreThan4096ChangesInOneTurnAreRefused();
   TestANodeThatLeavesUnsentNoLongerCounts();
   TestANodeThatLeavesUnsentTakesAllItCounted();
+  TestASentNodeThatLeavesCountsOnlyItsRemoval();
   TestANodeLeftOutOfASentTransactionTakesNothingBack();
   TestAnEditOfASentNodeCountsAsOneChange();
   TestAMotionCountsAsOneChangeEach();
