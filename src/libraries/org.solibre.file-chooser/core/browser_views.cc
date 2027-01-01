@@ -33,6 +33,27 @@ std::string Moved(const std::string &path, const std::string &from,
   return to + path.substr(from.size());
 }
 
+// The path bar's first button and what lies below it on the way to a path.
+struct PathBarStart {
+  Crumb first;
+  std::string below;
+};
+
+// The first button is the Trash's `items/`, the home folder, or else `/`, the
+// first character of every absolute path (R5).
+PathBarStart FirstCrumb(const fileoperations::Places &places,
+                        const std::string &path) {
+  Crumb first{.label = std::string(kComputerName), .folder = path.substr(0, 1)};
+  if (fileoperations::ShowsTrash(places, path)) {
+    first = {.label = "Trash", .folder = fileoperations::TrashItems(places)};
+  } else if (fileoperations::AtOrBelow(path, places.home)) {
+    first = {.label = "Home", .folder = places.home};
+  }
+  std::string below =
+      path.size() > first.folder.size() ? path.substr(first.folder.size()) : "";
+  return {.first = std::move(first), .below = std::move(below)};
+}
+
 }  // namespace
 
 void Browser::SortBy(Column column) {
@@ -85,31 +106,20 @@ void Browser::Leave(const std::string &folder, const std::string &to) {
 }
 
 std::vector<Crumb> Browser::Crumbs() const {
-  // The first crumb is the Trash's `items/`, the home folder, or else `/`, the
-  // first character of every absolute path (R5).
-  Crumb first{.label = std::string(kComputerName),
-              .folder = Path().substr(0, 1)};
-  if (ShowsTrash()) {
-    first = {.label = "Trash", .folder = fileoperations::TrashItems(places_)};
-  } else if (fileoperations::AtOrBelow(Path(), places_.home)) {
-    first = {.label = "Home", .folder = places_.home};
-  }
-  const std::string &root = first.folder;
-  const bool at_root = fileoperations::IsRoot(root);
-  std::vector<Crumb> crumbs{first};
-  // `/` is its own separator: a folder below it is `/name`, not `//name`.
-  std::string folder = at_root ? std::string() : root;
-  const std::string below = Path().size() > root.size()
-                                ? Path().substr(root.size() + (at_root ? 0 : 1))
-                                : std::string();
-  std::size_t start = 0;
-  while (start < below.size()) {
-    const std::size_t end = std::min(below.find('/', start), below.size());
-    folder += '/' + below.substr(start, end - start);
+  const PathBarStart start = FirstCrumb(places_, Path());
+  std::vector<Crumb> crumbs{start.first};
+  std::string folder = start.first.folder;
+  std::size_t from = 0;
+  // `below` may begin with a `/`, which is no segment.
+  while ((from = start.below.find_first_not_of('/', from)) !=
+         std::string::npos) {
+    const std::size_t end =
+        std::min(start.below.find('/', from), start.below.size());
+    const std::string segment = start.below.substr(from, end - from);
+    folder = fileoperations::Join(folder, segment);
     crumbs.push_back(
-        {.label = fileoperations::DisplayName(below.substr(start, end - start)),
-         .folder = folder});
-    start = end + 1;
+        {.label = fileoperations::DisplayName(segment), .folder = folder});
+    from = end;
   }
   return crumbs;
 }
