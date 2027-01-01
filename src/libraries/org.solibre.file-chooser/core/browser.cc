@@ -122,18 +122,40 @@ void Browser::Load(const std::optional<std::string> &keep) {
 
 // Shows the folder at `at_` as a change of folder does: with the filter empty
 // (R30) and nothing selected.
-void Browser::Change() {
+void Browser::Change(const std::optional<std::string> &keep) {
   options_.filter.clear();
-  Load();
+  Load(keep);
 }
 
 // Adds a folder or place to the history after the shown one, dropping every
 // later one (R55).
-void Browser::Show(std::string path) {
+void Browser::Show(std::string path, const std::optional<std::string> &keep) {
   history_.resize(at_ + 1);
   history_.push_back(std::move(path));
   ++at_;
-  Change();
+  Change(keep);
+}
+
+std::optional<std::string> Browser::Enclosing() const {
+  const std::string &path = Path();
+  if (fileoperations::BaseName(path).empty() ||
+      path == fileoperations::TrashItems(places_)) {
+    return std::nullopt;
+  }
+  std::string parent = fileoperations::Parent(path);
+  if (!Reaches(reach_, places_, parent)) {
+    return std::nullopt;
+  }
+  return parent;
+}
+
+bool Browser::ShowEnclosing() {
+  auto parent = Enclosing();
+  if (!parent) {
+    return false;
+  }
+  Show(*std::move(parent), fileoperations::BaseName(Path()));
+  return true;
 }
 
 std::size_t Browser::Selectable() const { return shown_->Count(); }

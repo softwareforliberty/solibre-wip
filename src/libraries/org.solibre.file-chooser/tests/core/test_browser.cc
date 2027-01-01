@@ -626,6 +626,65 @@ void TestNothingGoesAboveTheHomeFolder() {
   Expect(!source.ReadAbove(kHome));
 }
 
+// Covers: files-whole-filesystem R7: the enclosing folder is the parent, except
+// at `/`, at the Trash's `items/` and where the reach refuses the parent; it is
+// shown as a change of folder that adds to the history, with the folder it
+// came from selected.
+void TestEnclosingIsTheParentWhereTheReachReachesIt() {
+  Tree tree;
+  const std::string root(1, '/');
+  tree.Set(root, {Folder("system"), Folder("users")});
+  tree.Set("/system", {Folder("current")});
+  tree.Set("/system/current", {});
+  tree.Set("/users", {Folder("user")});
+  tree.Set(kTrash + "/items", {Folder("f")});
+  tree.Set(kTrash + "/items/f", {});
+  Browser whole(PlacesOf(kHome), tree, tree.selection,
+                {.extent = Extent::kWhole, .with_trash = true});
+
+  whole.ShowFolder(root);
+  Expect(!whole.Enclosing());
+  whole.ShowFolder("/system/current");
+  Expect(whole.Enclosing() == std::optional<std::string>("/system"));
+  whole.ShowFolder(kHome);
+  Expect(whole.Enclosing() == std::optional<std::string>("/users"));
+  whole.ShowFolder(kTrash);
+  Expect(!whole.Enclosing());
+  whole.ShowFolder(kTrash + "/items/f");
+  Expect(whole.Enclosing() == std::optional<std::string>(kTrash + "/items"));
+
+  Browser home = Open(tree);
+  Expect(!home.Enclosing());
+  home.ShowFolder(kHome + "/docs");
+  Expect(home.Enclosing() == std::optional<std::string>(kHome));
+}
+
+void TestShowingTheEnclosingFolderSelectsWhereItCameFromAndAddsToTheHistory() {
+  Tree tree;
+  const std::string root(1, '/');
+  tree.Set(root, {Folder("system")});
+  tree.Set("/system", {Folder("other"), Folder("current")});
+  tree.Set("/system/current", {});
+  Browser browser(PlacesOf(kHome), tree, tree.selection,
+                  {.extent = Extent::kWhole, .with_trash = true});
+  browser.ShowFolder("/system/current");
+
+  Expect(browser.ShowEnclosing());
+
+  Expect(browser.Path() == "/system");
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(0));
+  Expect(browser.CanGoBack());
+  browser.Back();
+  Expect(browser.Path() == "/system/current");
+  browser.Forward();
+  Expect(browser.Path() == "/system");
+
+  Expect(browser.ShowEnclosing());
+  Expect(browser.Path() == root);
+  Expect(!browser.ShowEnclosing());
+  Expect(browser.Path() == root);
+}
+
 void TestAFolderThatCantBeReadShowsItsErrorInPlaceOfTheList() {
   Tree source;
   Browser browser(PlacesOf(kHome), source, source.selection, kFiles);
@@ -946,6 +1005,8 @@ int main() {
   TestAFolderOpenedAfterBackDropsEveryLaterOne();
   TestAPlaceIsAddedToTheHistoryEvenWhenItIsShown();
   TestNothingGoesAboveTheHomeFolder();
+  TestEnclosingIsTheParentWhereTheReachReachesIt();
+  TestShowingTheEnclosingFolderSelectsWhereItCameFromAndAddsToTheHistory();
   TestAFolderThatCantBeReadShowsItsErrorInPlaceOfTheList();
   TestAMissingFolderGivesItsOwnErrorAndBackStillWorks();
   TestAnEmptyFolderShowsThatItIsEmpty();

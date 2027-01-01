@@ -159,6 +159,13 @@ class Browser {
   void Back();
   /// As `Back`, one step forward in the history.
   void Forward();
+  /// The folder that holds the shown one, when the window may show it: none at
+  /// `/`, at the Trash's `items/`, and where the reach refuses the parent, such
+  /// as the home folder at the home extent (files-whole-filesystem R7).
+  [[nodiscard]] std::optional<std::string> Enclosing() const;
+  /// Shows the enclosing folder, adding it to the history as a change of
+  /// folder does, with the folder it came from selected; whether it did.
+  bool ShowEnclosing();
   /// Whether `Back` has a folder to go to.
   [[nodiscard]] bool CanGoBack() const { return at_ > 0; }
   /// Whether `Forward` has a folder to go to.
@@ -194,14 +201,18 @@ class Browser {
   [[nodiscard]] std::vector<SidebarButton> Sidebar() const;
 
  private:
-  void Show(std::string path);
+  // Adds the folder at `path` to the history and reads it, with the entry
+  // called `keep` selected when it is among the rows, else none.
+  void Show(std::string path,
+            const std::optional<std::string> &keep = std::nullopt);
   void LeaveOutTheTrash(std::vector<fileoperations::Entry> &entries) const;
   // Reads the shown folder, with the entry called `keep` selected when it is
   // among the rows, else none.
   void Load(const std::optional<std::string> &keep = std::nullopt);
   // Reads the shown folder after a change of folder: the filter is emptied
-  // (R30) and no entry is selected.
-  void Change();
+  // (R30) and no entry is selected, or the entry called `keep` when it is
+  // among the rows.
+  void Change(const std::optional<std::string> &keep = std::nullopt);
   // The rows as the options show them, with the entry called `keep` selected
   // when it is among them, else none, and the message that takes the list's
   // place.
