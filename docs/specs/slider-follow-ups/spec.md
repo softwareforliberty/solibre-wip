@@ -47,7 +47,8 @@ brief calls tick marks "guide lines". "Step" is always `Slider::SetStep`'s.
 - **Even interval:** one that divides the range into a whole number of
   intervals, 1 or more, give or take a millionth of an interval.
 - **Track length:** the slider's length less the knob's 16 units: 144 units
-  for a slider of the `auto` length, 160.
+  for a slider of the `auto` length, 160. Which marks show goes by the length
+  as the app hears it, rounded to a whole unit.
 - **Closest distance:** the least space allowed between the centers of two
   neighboring tick marks, as R27 sets it.
 - **Middle mark:** the mark at half the range. There is one only when the form
@@ -257,8 +258,10 @@ defaults.
 
 - **R15:** The focus ring draws as today: a band 2 units wide whose inner edge
   is the knob's edge, so its outer edge is 2 units from the knob. It covers no
-  part of a mark. At the knob's own mark it leaves 2 units clear in the regular
-  size and 4 in the airy one, and just touches the mark in the compact one.
+  part of a mark, but for the one device pixel below. At the knob's own mark it
+  leaves 2 units clear in the regular size and 4 in the airy one, and just
+  touches the mark in the compact one, where at a fractional scale rounding may
+  make them overlap by one device pixel.
 
 ### Input
 
@@ -493,3 +496,6 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2027-01-01 | Track length (R8, R9) | Which marks show goes by the slider's length rounded to a whole unit | `box-sized`, the only way the app hears it with no new message, carries whole units |
+| 2027-01-01 | R15 | In the compact size the focus ring may overlap a mark by one device pixel at a fractional scale | The worker rounds the knob and the mark to pixels apart, and draws every ring above the nodes; changing that would change today's ring |
+| 2027-01-01 | R15 | "It covers no part of a mark" names its one exception; the meaning is unchanged | spec-3's spec-reviewer 1: the two sentences read as a contradiction |
