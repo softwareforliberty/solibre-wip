@@ -477,6 +477,31 @@ void TestASetSelectedRefusedForRoomChangesNothing() {
   Expect(rig.heard.empty());
 }
 
+// Covers: controls-state-in-app-part-1 R9: a handler may destroy its group,
+// and keeps what it captured while it runs. The column is node 1, the group 2
+// and its second option 5.
+void TestAHandlerMayDestroyItsGroup() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+  auto made = RadioGroup::Make({"A", "B"});
+  Expect(made.has_value());
+  RadioGroup &group = column.Add(std::move(*made))->get();
+  auto held = std::make_shared<int>(0);
+  bool kept = false;
+  group.OnSelected(
+      [&column, &group, &kept, held = std::move(held)](std::size_t) {
+        // Taken first: the captures of a destroyed handler can't be read.
+        const std::weak_ptr<int> capture = held;
+        bool &kept_after = kept;
+        Expect(column.Remove(group).has_value());
+        kept_after = !capture.expired();
+      });
+
+  Expect(harness.Run({Messages(RegionClicked(1, 5))}) == 1);
+
+  Expect(kept);
+}
+
 // Covers: controls-state-in-app-part-1 R11: the acceptance, Down pressed
 // twice with A selected and focused.
 void TestTwoWaitingDownKeysSelectTheOptionTwoOn() {
@@ -699,6 +724,7 @@ int main() {
   TestArrowsOfAHiddenGroupReachTheListOrTheKeyHandler();
   TestTwoWaitingDownKeysSelectTheOptionTwoOn();
   TestASetSelectedRefusedForRoomChangesNothing();
+  TestAHandlerMayDestroyItsGroup();
   TestAClickOnTheSelectedOptionChangesNothing();
   TestAClickOnAnOptionOfADisabledGroupChangesNothing();
   TestAClickAfterTheAppsSetSelectedRunsTheHandler();

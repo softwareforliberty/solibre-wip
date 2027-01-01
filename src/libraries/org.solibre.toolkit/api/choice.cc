@@ -161,8 +161,9 @@ RadioGroup::RadioGroup()
   NameClass("RadioGroup");
   Node().ReadState([this] { return Selected(); });
   Node().OnFlipped([this](bool /*on*/) {
-    if (on_selected_) {
-      on_selected_(Selected());
+    // A copy, so that the handler may destroy its group.
+    if (const auto handler = on_selected_) {
+      handler(Selected());
     }
   });
   // The arrows of a focused option, which count from the selected one
