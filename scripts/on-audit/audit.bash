@@ -246,7 +246,7 @@ slider_speed() {
 }
 
 # Runs the measurement of the controls whose state the app holds
-# (controls-state-in-app-part-1 Q1), as the sheet's.
+# (controls-state-in-app-part-1 Q1, Q2), as the sheet's.
 controls_speed() {
   build_for_timing _controls-speed-build || return
   timed_run controls-speed _controls-speed

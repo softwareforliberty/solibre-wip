@@ -83,11 +83,11 @@ worker draws what the app last set and moves nothing itself.
   name, icon and entry point, and any rights it claims; Deferred drops "The live theme switch, which left M1's list", and
   "Force Quit and Settings windows of the system" becomes "Force Quit, and
   settings of the system other than the variant".
+  Now: controls-state-in-app-part-1 R20: the worker flips no switch itself, so
+  gui.md says a switch waits for a busy or hung app, as a slider does.
 
 ### The stored variant
 
-  Now: controls-state-in-app-part-1 R20: the worker flips no switch itself, so
-  gui.md says a switch waits for a busy or hung app, as a slider does.
 - **R2:** The core is a client of the config server for the config of
   [Stored variant](#stored-variant-1), and of no other. Unreachable,
   missing, invalid and unreadable values are the config library's to settle:

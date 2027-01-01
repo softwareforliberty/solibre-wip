@@ -174,6 +174,11 @@ Turned down:
   - A `RadioGroup` asks for the focus move on every change of its selection,
     revealing only for a key. A click or key changes its options through
     `Choose`; only `SetSelected` can be refused, as today.
+  - `SelectOption(option, by)`, in `<K>/core/radio_select.*`, is what a click
+    or key does to a group: the option goes on, the others off, and the focus
+    move is asked for. `dispatch.cc` calls it for a click and the widget for an
+    arrow key. It is never refused, so `SetSelected`, which can be, keeps its
+    own path.
   - `DividerDrag`, pure: made with the press's place and the pane's width;
     `WidthAt(place, limits)` follows R14's rule.
   - `SplitView`'s private `Layers` holds the drag. Its `Apply()` ends it
@@ -335,3 +340,4 @@ No gate rule or breach is added or changed.
 | 2027-01-01 | Testing | The timed check stops at the first frame drawn that looks different because of the app's state | The frame made at the commit draws nothing new, and Q1 speaks of what is drawn |
 | 2027-01-01 | Testing | Q2's window is written out: what its panes hold and how the divider is dragged | Q2 gives the window's size and what it holds, and the figure depends on the rest |
 | 2027-01-01 | Approach | The decision record is 0048, not 0047 | master's 0047 is now the record about Files |
+| 2027-01-01 | Toolkit widgets | `core/radio_select.*` is named | The design left out where a click's selection is made (rebuild-1 architecture-reviewer 1) |

@@ -949,9 +949,9 @@ bool Interaction::TabMovesFocus(const KeyInput &key, const ResolvedFrame &frame,
   return true;
 }
 
-// A key pressed with a control focused: Space or Enter presses a button or
-// flips a switch. Any other key, in a field or text area, is the toolkit's
-// text input's: it edits, submits or leaves it.
+// A key pressed with a control focused: Space or Enter presses a button, and
+// Space clicks a switch or checkbox. Any other key, in a field or text area,
+// is the toolkit's text input's: it edits, submits or leaves it.
 void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                                Effects &effects) {
   const ResolvedNode *focused = focus_ ? FindEnabled(frame, *focus_) : nullptr;
