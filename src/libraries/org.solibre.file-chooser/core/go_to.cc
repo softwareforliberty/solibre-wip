@@ -34,7 +34,7 @@ std::unexpected<GoToRefusal> NoFolder(const std::string &path) {
 // are the home folder's, trailing `/`s are dropped, but `/` itself stays (`//`
 // is then empty, which is no path).
 std::string Parsed(std::string text, const fileoperations::Places &places) {
-  if (text.size() == 1 && text.front() == '/') {
+  if (fileoperations::IsRoot(text)) {
     return text;
   }
   while (text.ends_with('/')) {

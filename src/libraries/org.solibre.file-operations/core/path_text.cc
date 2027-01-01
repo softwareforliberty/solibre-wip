@@ -44,12 +44,17 @@ bool IsPlain(std::string_view path) {
   return true;
 }
 
+// A character, not a string: a path literal is refused by the rules.
+bool IsRoot(std::string_view path) {
+  return path.size() == 1 && path.front() == '/';
+}
+
 bool IsRootOrPlain(std::string_view path) {
-  return (path.size() == 1 && path.front() == '/') || IsPlain(path);
+  return IsRoot(path) || IsPlain(path);
 }
 
 bool AtOrBelow(std::string_view path, std::string_view folder) {
-  if (folder.size() == 1 && folder.front() == '/') {
+  if (IsRoot(folder)) {
     return path.starts_with('/');
   }
   return path == folder ||

@@ -1556,6 +1556,7 @@ void TestAReadOnlyFolderTakesNoKeyOrClickThatChangesIt() {
     Expect(rig.disk.Has(kHome + "/ro/a.txt"));
     Expect(!rig.disk.Has(kItems + "/a.txt"));
     Expect(!rig.disk.Has(kHome + "/ro/untitled folder"));
+    Expect(!rig.disk.Has(kHome + "/ro/a copy.txt"));
   });
   rig.RunWithNothingRejected();
 }

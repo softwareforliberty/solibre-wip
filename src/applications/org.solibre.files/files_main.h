@@ -1,9 +1,8 @@
 // Files as an app (desktop R53; files-app R3 to R13, R19, R20, R28, R29;
-// files-whole-filesystem R8, R9): its
-// windows, its menus, the operations and their one undo step, the pinned
-// folders and the remembered windows. A window or a menu asks, `FilesMain`
-// closes the target's fields, runs the operation and applies its outcome to
-// every window the same way.
+// files-whole-filesystem R8, R9): its windows, its menus, the operations and
+// their one undo step, the pinned folders and the remembered windows. A window
+// or a menu asks, `FilesMain` closes the target's fields, runs the operation
+// and applies its outcome to every window the same way.
 #ifndef SOLIBRE_FILES_FILES_MAIN_H_
 #define SOLIBRE_FILES_FILES_MAIN_H_
 

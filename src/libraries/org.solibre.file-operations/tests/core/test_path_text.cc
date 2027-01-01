@@ -13,6 +13,7 @@ using solibre::fileoperations::AtOrBelow;
 using solibre::fileoperations::BaseName;
 using solibre::fileoperations::Below;
 using solibre::fileoperations::IsPlain;
+using solibre::fileoperations::IsRoot;
 using solibre::fileoperations::IsRootOrPlain;
 using solibre::fileoperations::Join;
 using solibre::fileoperations::Parent;
@@ -77,9 +78,18 @@ void TestTheRootIsAPathFilesMayShowBesideThePlainOnes() {
   Expect(!IsRootOrPlain("/a/"));
 }
 
+void TestOnlyASingleSlashIsTheRoot() {
+  Expect(IsRoot("/"));
+  Expect(!IsRoot(""));
+  Expect(!IsRoot("//"));
+  Expect(!IsRoot("/a"));
+  Expect(!IsRoot("a"));
+}
+
 }  // namespace
 
 int main() {
+  TestOnlyASingleSlashIsTheRoot();
   TestParentIsTheFolderTheEntryIsIn();
   TestBaseNameIsTheLastSegment();
   TestJoinMakesTheEntrysPath();

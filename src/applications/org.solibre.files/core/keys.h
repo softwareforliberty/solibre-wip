@@ -1,7 +1,7 @@
 // The keys Files acts on itself (files-app R4, R6, R15, R18, R24, R30, R41):
 // the command each key is, by the modifiers the key carries (toolkit-parts R5),
-// while no field takes it; Back, Forward and the enclosing folder (files-whole-
-// filesystem R7) are the file-chooser library's navigation keys
+// while no field takes it; Back, Forward and the enclosing folder
+// (files-whole-filesystem R7) are the file-chooser library's navigation keys
 // (file-libraries R6). Home, End, the pages and the search are the list's
 // (toolkit-parts R9). Pure.
 #ifndef SOLIBRE_FILES_CORE_KEYS_H_

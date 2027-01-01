@@ -24,6 +24,9 @@ namespace solibre::fileoperations {
 /// neither empty, `.` nor `..`: no trailing `/` and no `//`.
 [[nodiscard]] bool IsPlain(std::string_view path);
 
+/// Whether `path` is `/`, the root.
+[[nodiscard]] bool IsRoot(std::string_view path);
+
 /// Whether `path` is `/` or `IsPlain`: the paths Files may show, the root
 /// included (files-whole-filesystem R6).
 [[nodiscard]] bool IsRootOrPlain(std::string_view path);

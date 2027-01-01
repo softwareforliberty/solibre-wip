@@ -60,7 +60,7 @@ std::string Browser::Title() const {
     return PlaceName(*place);
   }
   const std::string &path = Path();
-  if (fileoperations::BaseName(path).empty()) {
+  if (fileoperations::IsRoot(path)) {
     return std::string(kComputerName);
   }
   if (path == fileoperations::TrashItems(places_)) {
@@ -138,7 +138,7 @@ void Browser::Show(std::string path, const std::optional<std::string> &keep) {
 
 std::optional<std::string> Browser::Enclosing() const {
   const std::string &path = Path();
-  if (fileoperations::BaseName(path).empty() ||
+  if (fileoperations::IsRoot(path) ||
       path == fileoperations::TrashItems(places_)) {
     return std::nullopt;
   }

@@ -95,7 +95,7 @@ std::vector<Crumb> Browser::Crumbs() const {
     first = {.label = "Home", .folder = places_.home};
   }
   const std::string &root = first.folder;
-  const bool at_root = fileoperations::BaseName(root).empty();
+  const bool at_root = fileoperations::IsRoot(root);
   std::vector<Crumb> crumbs{first};
   // `/` is its own separator: a folder below it is `/name`, not `//name`.
   std::string folder = at_root ? std::string() : root;

@@ -31,8 +31,9 @@ struct MenuFacts {
   bool in_trash = false;
   /// Whether the shown folder can be read.
   bool readable = true;
-  /// Whether the shown folder can be changed by the user (files-whole-
-  /// filesystem R11): New Folder, Rename, Duplicate and Move to Trash need it.
+  /// Whether the shown folder can be changed by the user
+  /// (files-whole-filesystem R11): New Folder, Rename, Duplicate and Move to
+  /// Trash need it.
   bool writable = true;
   /// Whether the selected Trash entry has a record to put it back by.
   bool can_put_back = false;

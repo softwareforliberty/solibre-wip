@@ -26,9 +26,10 @@ bool WindowRecords::ShowsFolder(fileoperations::FolderSource &folders,
                                 const std::string &path) {
   // Counting opens the folder without following a link, so a file, a link or
   // a folder that can't be read fails (files-whole-filesystem R9).
-  constexpr std::size_t kNoLimit = 0;
+  // A limit of 0 stops the count after the first entry: that is enough.
+  constexpr std::size_t kStopAfterFirstEntry = 0;
   return fileoperations::IsRootOrPlain(path) &&
-         folders.Count(path, true, kNoLimit).has_value();
+         folders.Count(path, true, kStopAfterFirstEntry).has_value();
 }
 
 WindowRecord WindowRecords::Fresh() const {

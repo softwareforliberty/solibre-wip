@@ -186,7 +186,7 @@ std::string PermissionsText(std::uint32_t mode) {
 
 std::string PropertiesTitle(const std::string &path) {
   // `/` has no base name: it is the computer (files-whole-filesystem R4).
-  if (path.size() == 1 && path.front() == '/') {
+  if (fileoperations::IsRoot(path)) {
     return std::string(filechooser::kComputerName) + " Properties";
   }
   return fileoperations::DisplayName(fileoperations::BaseName(path)) +
