@@ -2501,9 +2501,9 @@ void TestADisabledSwitchGivesNoFlipAndEnterIsNotTaken() {
   Expect(rig.Scene().TakeFlips().empty());
 }
 
-// Covers: system-settings R11, R28: when `on` changes, by the app's set or by
-// a flip, the knob moves from one end to the other over `motion.state` (120
-// ms in the sample theme), eased out, and the track's colour with it.
+// Covers: system-settings R11, R28: when `on` changes by the app's set, the
+// knob moves from one end to the other over `motion.state` (120 ms in the
+// sample theme), eased out, and the track's colour with it.
 void TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges() {
   Rig rig;
   rig.Switch(5, 10, 10);
@@ -2520,38 +2520,14 @@ void TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges() {
   (void)rig.Frame(kNow + kMs);
   Expect(Resolved(rig, 5).knob.x == start);
   Expect(rig.Scene().WantsFrame(kNow + kMs));
-  (void)rig.Frame(kNow + 61 * kMs);
+  const Region damage = rig.Frame(kNow + 61 * kMs);
+  Expect(damage.Covers(PixelRect{.x = 10, .y = 10, .width = 40, .height = 24}));
   const int halfway = Resolved(rig, 5).knob.x;
   Expect(halfway > start + 8 && halfway < start + 16);
   Expect(Resolved(rig, 5).fill != off);
   (void)rig.Frame(kNow + 200 * kMs);
   Expect(Resolved(rig, 5).knob.x == start + 16);
   Expect(!rig.Scene().Animating(kNow + 200 * kMs));
-}
-
-// Covers: system-settings R11, R12: a flip, which the owner writes into the
-// tree, moves the knob in the same way and damages the switch's box.
-void TestAFlipDamagesTheSwitchAndMovesItsKnob() {
-  Rig rig;
-  rig.Switch(5, 10, 10);
-  rig.CommitAndFocus();
-  (void)rig.Frame(kNow);
-  const int start = Resolved(rig, 5).knob.x;
-  namespace worker = solibre::display::protocol::worker;
-  Pointer(rig, worker::PointerKind::kPress, 20, 20);
-  Pointer(rig, worker::PointerKind::kRelease, 20, 20);
-  const auto flips = rig.Scene().TakeFlips();
-  Expect(flips == std::vector<std::uint32_t>{5});
-  Expect(rig.Trees().Flip(1, 5) == 1U);
-  Expect(rig.Scene().WantsFrame(kNow));
-  // The move starts at the flip, so the knob is where it was, and then goes.
-  (void)rig.Frame(kNow);
-  Expect(Resolved(rig, 5).knob.x == start);
-  const Region damage = rig.Frame(kNow + 61 * kMs);
-  Expect(damage.Covers(PixelRect{.x = 10, .y = 10, .width = 40, .height = 24}));
-  Expect(Resolved(rig, 5).knob.x > start);
-  (void)rig.Frame(kNow + 200 * kMs);
-  Expect(Resolved(rig, 5).knob.x == start + 16);
 }
 
 // Covers: file-tracking R39: Enter on a focused plain field is the app's key,
@@ -3577,7 +3553,6 @@ int main() {
   TestAClickOrSpaceOnASwitchGivesTheOwnerAFlipAndNoRegionEvent();
   TestADisabledSwitchGivesNoFlipAndEnterIsNotTaken();
   TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges();
-  TestAFlipDamagesTheSwitchAndMovesItsKnob();
   TestEnterOnAFocusedFieldIsNotTakenAndSubmitsNothing();
   TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime();
   TestTypingInTheFocusedFieldIsNotTakenAndChangesNothing();

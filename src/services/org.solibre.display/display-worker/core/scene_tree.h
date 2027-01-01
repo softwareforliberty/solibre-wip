@@ -246,33 +246,28 @@ struct AreaProps {
   std::uint32_t sets = 0;
   friend bool operator==(const AreaProps &, const AreaProps &) = default;
 };
-/// A switch: whether it is on, and the serial of its latest flip, 0 before
-/// any (R13).
+/// A switch: whether it is on (R13).
 struct SwitchProps {
   bool on = false;
-  std::uint32_t serial = 0;
   friend bool operator==(const SwitchProps &, const SwitchProps &) = default;
 };
-/// A checkbox or a radio option: a container with its text, its look, its
-/// state, and the serial of its latest change, 0 before any (toolkit-showcase
-/// R22, R23).
+/// A checkbox or a radio option: a container with its text, its look and its
+/// state (toolkit-showcase R22, R23).
 struct ChoiceProps {
   Container container;
   Flex flex;
   protocol::app::ChoiceShape shape = protocol::app::ChoiceShape::kBox;
   protocol::app::ChoiceState state = protocol::app::ChoiceState::kOff;
-  std::uint32_t serial = 0;
   friend bool operator==(const ChoiceProps &, const ChoiceProps &) = default;
 };
 /// The divider between a split view's panes (toolkit-showcase R9): the
 /// sibling box it sizes, that box's width in units and the range the width
-/// is held within, and the serial of its latest change, 0 before any.
+/// is held within.
 struct DividerProps {
   NodeId pane = 0;
   int width = 0;
   int min = 0;
   int max = 0;
-  std::uint32_t serial = 0;
   friend bool operator==(const DividerProps &, const DividerProps &) = default;
 };
 /// One of the app's grid calls on a node, kept until the commit and given to
@@ -581,21 +576,6 @@ struct GridAnswer {
   std::vector<GridCall> calls;
 };
 
-/// A choice's change by the worker: its serial and new state.
-struct ChoiceChange {
-  std::uint32_t serial = 0;
-  protocol::app::ChoiceState state = protocol::app::ChoiceState::kOff;
-  friend bool operator==(const ChoiceChange &, const ChoiceChange &) = default;
-};
-
-/// A divider's change by the worker: its serial and new width in units.
-struct DividerChange {
-  std::uint32_t serial = 0;
-  int width = 0;
-  friend bool operator==(const DividerChange &,
-                         const DividerChange &) = default;
-};
-
 /// What `Commit` made visible, by ascending window id. A window destroyed and
 /// created again in one transaction is in both `destroyed` and `created`.
 struct CommitResult {
@@ -736,26 +716,6 @@ class SceneTrees {
   /// The text of the committed text area, which is empty when the window or
   /// node isn't one (R2).
   [[nodiscard]] const scene::TextRope &Text(WindowId window, NodeId node) const;
-
-  /// The worker's flip of a switch (system-settings R12): its `on` turned
-  /// over in the pending and committed copies so a commit never loses it. It
-  /// gives the flip's serial, numbered from 1, or nothing when the window or
-  /// node isn't a switch.
-  [[nodiscard]] std::optional<std::uint32_t> Flip(WindowId window, NodeId node);
-  /// The worker's change of a checkbox or radio option at once
-  /// (toolkit-showcase R22, R23): a box goes off or mixed to on and on to
-  /// off; a radio option goes on and turns the others of its group off, the
-  /// group sharing one serial. Both copies change. It gives the new serial
-  /// and state, or nothing when the node isn't an enabled choice, or is a
-  /// radio option that is on already.
-  [[nodiscard]] std::optional<ChoiceChange> Choose(WindowId window,
-                                                   NodeId node);
-  /// The worker's move of a divider at once (toolkit-showcase R9): its pane's
-  /// width set to `width`, held within the divider's range, in the pending
-  /// and committed copies. It gives the new serial and width, or nothing when
-  /// the node isn't an enabled divider.
-  [[nodiscard]] std::optional<DividerChange> Divide(WindowId window,
-                                                    NodeId node, int width);
 
  private:
   /// A window being changed: its tree, whether it was created since the

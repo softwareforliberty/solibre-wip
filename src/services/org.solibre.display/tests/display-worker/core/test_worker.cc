@@ -1617,16 +1617,6 @@ void TestATooltipShowsWithNothingFromTheApp() {
   Expect(rig.output.Count("app ") == 0);
 }
 
-// A newer `seen` than the switch's latest flip is the app's protocol error.
-void TestASetSwitchOfANewerSeenIsAProblemOfTheApp() {
-  Rig rig;
-  AddSwitch(rig);
-  auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
-  set.seen = 1;
-  const auto problem = rig.worker.OnApp(set);
-  Expect(!problem.has_value());
-}
-
 // Covers: controls-state-in-app-part-1 R8: while the app's connection can't
 // take messages, every click on a flip control is kept for it.
 void TestEveryClickIsKeptWhileTheAppCannotTakeMessages() {
@@ -4342,7 +4332,6 @@ int main() {
   TestACommitThatTakesAHeldDividerAwayCancelsItsPress();
   TestTheResizeCursorStaysWhileADividerIsHeld();
   TestATooltipShowsWithNothingFromTheApp();
-  TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
   TestEveryClickIsKeptWhileTheAppCannotTakeMessages();
   TestRepeatsAreRoutedAsPressesByWhoTookTheKey();
   TestTheWorkerSendsTheCursorShapeWhenItChanges();

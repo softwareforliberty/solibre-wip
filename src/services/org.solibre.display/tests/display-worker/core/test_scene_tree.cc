@@ -1880,7 +1880,7 @@ void TestASwitchKeepsItsOnAndEnabledFromTheCommit() {
   Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
   (void)trees.Commit();
   const auto props = PropsOf<SwitchProps>(trees, 1, 5);
-  Expect(props.on && OwnEnabled(Shown(trees, 1, 5)) && props.serial == 0);
+  Expect(props.on && OwnEnabled(Shown(trees, 1, 5)));
   Expect(Shown(trees, 1, 5).kind == NodeKind::kSwitch);
 }
 
@@ -1904,64 +1904,14 @@ void TestASetSwitchNeedsANodeOfItsKind() {
   Expect(!Takes(trees, Switch(9, true, 0)));
 }
 
-// Covers: system-settings R13: a seen equal to the latest serial sets `on`,
-// an older one ignores it and applies the rest, a newer one is a problem.
-void TestAFlipsSerialDecidesWhetherASetSwitchSetsOn() {
+// Covers: controls-state-in-app-part-1 R1: every set of a switch applies as
+// sent.
+void TestASecondSetSwitchAppliesAsSent() {
   SceneTrees trees = WithASwitch();
-  Expect(trees.Flip(1, 5) == 1U);
-  Expect(trees.Flip(1, 5) == 2U);
-  Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
-  // An older seen keeps `on` and applies the other properties.
   Expect(Takes(trees, Switch(5, true, 1, false)));
   (void)trees.Commit();
-  auto props = PropsOf<SwitchProps>(trees, 1, 5);
-  Expect(!props.on && !OwnEnabled(Shown(trees, 1, 5)) && props.serial == 2);
-  Expect(Says(trees, Switch(5, true, 3)) ==
-         "seen is newer than the switch's latest flip");
-  Expect(Takes(trees, Switch(5, true, 2)));
-  (void)trees.Commit();
-  props = PropsOf<SwitchProps>(trees, 1, 5);
-  Expect(props.on && props.serial == 2);
-}
-
-// Covers: system-settings R13: a switch that has had no flip has seen 0.
-void TestASwitchWithNoFlipTakesASeenOfZeroAndNoOther() {
-  SceneTrees trees = WithASwitch();
-  Expect(Says(trees, Switch(5, true, 1)) ==
-         "seen is newer than the switch's latest flip");
-  Expect(Takes(trees, Switch(5, true, 0)));
-}
-
-// Covers: system-settings R12, R13: a flip is numbered from 1 and changes
-// both copies, so a commit never loses it.
-void TestAFlipTakesTheNextSerialAndSurvivesACommit() {
-  SceneTrees trees = WithASwitch();
-  Expect(Takes(trees, Add(1, 6, 0)));
-  Expect(trees.Flip(1, 5) == 1U);
   Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
-  (void)trees.Commit();
-  Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
-  Expect(trees.Flip(1, 5) == 2U);
-  Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
-  (void)trees.Commit();
-  Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
-  Expect(trees.Flip(1, 6) == std::nullopt);
-  Expect(trees.Flip(1, 9) == std::nullopt);
-  Expect(trees.Flip(2, 5) == std::nullopt);
-}
-
-// Covers: system-settings R12: a flip is in the pending copy too, so the
-// app's next set of other properties never undoes it.
-void TestAFlipIsInThePendingCopyToo() {
-  SceneTrees trees = WithASwitch();
-  Expect(Takes(trees, Switch(5, false, 0, false)));
-  Expect(trees.Flip(1, 5) == 1U);
-  const CommitResult result = trees.Commit();
-  Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
-  Expect(NodeOf(result, 1, 5) != nullptr);
   Expect(!OwnEnabled(Shown(trees, 1, 5)));
-  Expect(trees.Commit().changed.empty());
-  Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
 }
 
 // Covers: system-settings R11: a changed `on` or `enabled` is a change of
@@ -1995,7 +1945,6 @@ void TestASwitchTakesTheCommonRules() {
 
 // ----- Choices (toolkit-showcase R22, R23).
 
-using solibre::display::ChoiceChange;
 using solibre::display::ChoiceProps;
 using solibre::display::protocol::app::ChoiceShape;
 using solibre::display::protocol::app::ChoiceState;
@@ -2036,129 +1985,13 @@ SceneTrees WithACheckbox(ChoiceState state) {
   return trees;
 }
 
-// Covers: toolkit-showcase R22: a checkbox goes off to on, on to off and
-// mixed to on, each with the next serial from 1, and the commit keeps it.
-void TestACheckboxFlipsOffOnAndMixedToOn() {
+// Covers: controls-state-in-app-part-1 R1: every set of a checkbox or a radio
+// option applies as sent.
+void TestASecondSetChoiceAppliesAsSent() {
   SceneTrees trees = WithACheckbox(ChoiceState::kOff);
-  Expect(trees.Choose(1, 5) ==
-         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
-  Expect(trees.Choose(1, 5) ==
-         (ChoiceChange{.serial = 2, .state = ChoiceState::kOff}));
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
+  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kMixed, 1)));
   (void)trees.Commit();
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 2U);
-  SceneTrees mixed = WithACheckbox(ChoiceState::kMixed);
-  Expect(mixed.Choose(1, 5) ==
-         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
-}
-
-// Covers: toolkit-showcase R22: only an enabled choice that is shown changes.
-void TestOnlyAnEnabledShownChoiceChanges() {
-  SceneTrees trees = WithACheckbox(ChoiceState::kOff);
-  Expect(
-      Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 0, false)));
-  (void)trees.Commit();
-  Expect(trees.Choose(1, 5) == std::nullopt);
-  Expect(trees.Choose(1, 9) == std::nullopt);
-  Expect(trees.Choose(2, 5) == std::nullopt);
-}
-
-// Covers: toolkit-showcase R22: a change is in the pending copy too, so the
-// app's next set of other properties never undoes it.
-void TestAChoiceChangeIsInThePendingCopyToo() {
-  SceneTrees trees = WithACheckbox(ChoiceState::kOff);
-  Expect(
-      Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 0, false)));
-  Expect(trees.Choose(1, 5) ==
-         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
-  const CommitResult result = trees.Commit();
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOn);
-  Expect(!OwnEnabled(Shown(trees, 1, 5)));
-  Expect(NodeOf(result, 1, 5) != nullptr);
-}
-
-// Covers: toolkit-showcase R22, R23: a set whose `seen` is the latest serial
-// sets the state, an older one keeps the worker's, a newer one is refused.
-void TestASeenOlderThanTheLatestChangeKeepsTheWorkersState() {
-  SceneTrees trees = WithACheckbox(ChoiceState::kOff);
-  Expect(trees.Choose(1, 5).has_value());
-  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 0)));
-  (void)trees.Commit();
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOn);
-  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 1)));
-  (void)trees.Commit();
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
-  Expect(!Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOn, 2)));
-}
-
-// Window 1, shown, with a box 4 holding radio options 5 (on), 6 and 7 (off),
-// and a checkbox 8, committed.
-SceneTrees WithARadioGroup() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 4, 0)));
-  for (std::uint32_t node = 5; node <= 8; ++node) {
-    Expect(Takes(trees, Add(1, node, 4, NodeKind::kChoice)));
-    const bool box = node == 8;
-    Expect(
-        Takes(trees, Choice(node, box ? ChoiceShape::kBox : ChoiceShape::kRadio,
-                            node == 5 ? ChoiceState::kOn : ChoiceState::kOff)));
-  }
-  (void)trees.Commit();
-  return trees;
-}
-
-// Covers: toolkit-showcase R23: choosing a radio option turns its siblings
-// off, the group sharing one serial, and a checkbox beside them is not in it.
-void TestChoosingARadioOptionTurnsItsGroupOff() {
-  SceneTrees trees = WithARadioGroup();
-  Expect(trees.Choose(1, 8) ==
-         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
-  Expect(trees.Choose(1, 6) ==
-         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 1U);
-  Expect(PropsOf<ChoiceProps>(trees, 1, 6).state == ChoiceState::kOn);
-  Expect(PropsOf<ChoiceProps>(trees, 1, 7).serial == 1U);
-  Expect(PropsOf<ChoiceProps>(trees, 1, 8).state == ChoiceState::kOn);
-  Expect(trees.Choose(1, 7) ==
-         (ChoiceChange{.serial = 2, .state = ChoiceState::kOn}));
-  Expect(PropsOf<ChoiceProps>(trees, 1, 6).serial == 2U);
-  Expect(PropsOf<ChoiceProps>(trees, 1, 8).serial == 1U);
-}
-
-// Covers: toolkit-showcase R23: a radio option that is on stays on, with no
-// change to report.
-void TestAnOptionThatIsOnAlreadyChangesNothing() {
-  SceneTrees trees = WithARadioGroup();
-  Expect(trees.Choose(1, 5) == std::nullopt);
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 0U);
-}
-
-// Covers: toolkit-polish R2: a choice in a disabled box does not change, and
-// changes again when the box is enabled.
-void TestAChoiceInADisabledBoxChangesNothing() {
-  SceneTrees trees = WithARadioGroup();
-  app::SetBox group = Box(1, 4, 0, 0, 10, 10);
-  group.item.enabled = false;
-  Expect(Takes(trees, group));
-  (void)trees.Commit();
-  Expect(trees.Choose(1, 6) == std::nullopt);
-  Expect(trees.Choose(1, 8) == std::nullopt);
-  group.item.enabled = true;
-  Expect(Takes(trees, group));
-  (void)trees.Commit();
-  Expect(trees.Choose(1, 6).has_value());
-}
-
-// Covers: toolkit-showcase R23: the group is in the pending copy too.
-void TestTheGroupsChangeIsInThePendingCopyToo() {
-  SceneTrees trees = WithARadioGroup();
-  Expect(Takes(trees,
-               Choice(7, ChoiceShape::kRadio, ChoiceState::kOff, 0, false)));
-  Expect(trees.Choose(1, 6).has_value());
-  (void)trees.Commit();
-  Expect(PropsOf<ChoiceProps>(trees, 1, 6).state == ChoiceState::kOn);
-  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kMixed);
 }
 
 // Covers: toolkit-showcase R23: a radio option is never mixed.
@@ -2171,7 +2004,6 @@ void TestARadioOptionIsNeverMixed() {
 
 // ----- Dividers (toolkit-showcase R9).
 
-using solibre::display::DividerChange;
 using solibre::display::DividerProps;
 
 app::SetDivider Divider(std::uint32_t node, std::uint32_t pane, int width = 200,
@@ -2211,7 +2043,6 @@ void TestADividerKeepsItsPropertiesFromTheCommit() {
   Expect(props.width == 200);
   Expect(props.min == 160 && props.max == 320);
   Expect(OwnEnabled(Shown(trees, 1, 6)));
-  Expect(props.serial == 0U);
   Expect(Shown(trees, 1, 6).kind == NodeKind::kDivider);
 }
 
@@ -2231,64 +2062,16 @@ void TestADividerNeedsASiblingBoxPaneAndARange() {
   Expect(Takes(trees, Divider(6, 5, 200, 160, 160)));
 }
 
-// Covers: toolkit-showcase R9: the worker's divide sets the width in both
-// copies with the next serial from 1.
-void TestDivideSetsTheWidthInBothCopiesWithTheNextSerial() {
+// Covers: controls-state-in-app-part-1 R1: every set of a divider applies as
+// sent, its width held within its range.
+void TestASecondSetDividerAppliesAsSentWithinItsRange() {
   SceneTrees trees = WithADivider();
-  Expect(Takes(trees, Divider(6, 5, 200, 160, 320, 0, false)));
-  Expect(trees.Divide(1, 6, 250) == (DividerChange{.serial = 1, .width = 250}));
-  Expect(trees.Divide(1, 6, 180) == (DividerChange{.serial = 2, .width = 180}));
-  Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
-  const CommitResult result = trees.Commit();
-  Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
-  Expect(PropsOf<DividerProps>(trees, 1, 6).serial == 2U);
-  Expect(!OwnEnabled(Shown(trees, 1, 6)));
-  Expect(NodeOf(result, 1, 6) != nullptr);
-}
-
-// Covers: toolkit-showcase R9: only an enabled divider that is shown divides,
-// and its width is kept within its range.
-void TestOnlyAnEnabledShownDividerDividesWithinItsRange() {
-  SceneTrees trees = WithADivider();
-  Expect(trees.Divide(1, 5, 200) == std::nullopt);
-  Expect(trees.Divide(1, 99, 200) == std::nullopt);
-  Expect(trees.Divide(2, 6, 200) == std::nullopt);
-  Expect(trees.Divide(1, 6, 1000) ==
-         (DividerChange{.serial = 1, .width = 320}));
-  Expect(trees.Divide(1, 6, 0) == (DividerChange{.serial = 2, .width = 160}));
-  Expect(Takes(trees, Divider(6, 5, 200, 160, 320, 2, false)));
-  (void)trees.Commit();
-  Expect(trees.Divide(1, 6, 200) == std::nullopt);
-}
-
-// Covers: toolkit-polish R2: a divider in a disabled box does not divide,
-// and divides again when the box is enabled.
-void TestADividerInADisabledBoxDoesNotDivide() {
-  SceneTrees trees = WithADivider();
-  app::SetBox row = Box(1, 4, 0, 0, 10, 10);
-  row.item.enabled = false;
-  Expect(Takes(trees, row));
-  (void)trees.Commit();
-  Expect(trees.Divide(1, 6, 250) == std::nullopt);
-  row.item.enabled = true;
-  Expect(Takes(trees, row));
-  (void)trees.Commit();
-  Expect(trees.Divide(1, 6, 250).has_value());
-}
-
-// Covers: toolkit-showcase R9: a set whose `seen` is below the divider's
-// serial keeps the worker's width, one that has seen it sets the width, and
-// a newer one is refused.
-void TestASeenOlderThanTheLatestDivideKeepsTheWorkersWidth() {
-  SceneTrees trees = WithADivider();
-  Expect(trees.Divide(1, 6, 250).has_value());
-  Expect(Takes(trees, Divider(6, 5, 180, 160, 320, 0)));
-  (void)trees.Commit();
-  Expect(PropsOf<DividerProps>(trees, 1, 6).width == 250);
   Expect(Takes(trees, Divider(6, 5, 180, 160, 320, 1)));
   (void)trees.Commit();
   Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
-  Expect(!Takes(trees, Divider(6, 5, 180, 160, 320, 2)));
+  Expect(Takes(trees, Divider(6, 5, 1000, 160, 320, 1)));
+  (void)trees.Commit();
+  Expect(PropsOf<DividerProps>(trees, 1, 6).width == 320);
 }
 
 // ----- Tooltips (toolkit-showcase R47).
@@ -3861,8 +3644,6 @@ int main() {
   TestAMenuWindowMayHoldASubmenuItem();
   TestASubmenuListIsHeldByItsMenuWindow();
   TestAMenuWindowKeepsItsSubmenuWindow();
-  TestADividerInADisabledBoxDoesNotDivide();
-  TestAChoiceInADisabledBoxChangesNothing();
   TestAMenuWindowIsBuiltFromItsItems();
   TestAWindowIsSeenOnlyAfterTheCommitThatCreatesIt();
   TestACreatedWindowIsReportedWithItsTitleAndSizeAndHasItsRoot();
@@ -3951,32 +3732,21 @@ int main() {
   TestTheLastScrollOfEachListIsReported();
   TestDroppingThePendingChangesDropsTheRequests();
   TestASwitchKeepsItsOnAndEnabledFromTheCommit();
+  TestASecondSetSwitchAppliesAsSent();
+  TestASecondSetChoiceAppliesAsSent();
+  TestASecondSetDividerAppliesAsSentWithinItsRange();
   TestASwitchFollowsTheTreeRulesOfAField();
   TestASetSwitchNeedsANodeOfItsKind();
-  TestAFlipsSerialDecidesWhetherASetSwitchSetsOn();
-  TestASwitchWithNoFlipTakesASeenOfZeroAndNoOther();
-  TestAFlipTakesTheNextSerialAndSurvivesACommit();
   TestANodeIsEnabledUntilItsOwnSettingSaysOtherwise();
   TestANodeIsEnabledInItsWindowOnlyWhenEveryAncestorIs();
   TestAContainersCornersAndEdgesDecodeFromTheirBits();
   TestATextKeepsTheControlItLabels();
-  TestAFlipIsInThePendingCopyToo();
   TestAChangedSwitchIsReportedAsPaintAlone();
   TestASwitchTakesTheCommonRules();
   TestAChoiceKeepsItsShapeStateAndEnabledFromTheCommit();
-  TestACheckboxFlipsOffOnAndMixedToOn();
-  TestOnlyAnEnabledShownChoiceChanges();
-  TestAChoiceChangeIsInThePendingCopyToo();
-  TestASeenOlderThanTheLatestChangeKeepsTheWorkersState();
-  TestChoosingARadioOptionTurnsItsGroupOff();
-  TestAnOptionThatIsOnAlreadyChangesNothing();
-  TestTheGroupsChangeIsInThePendingCopyToo();
   TestARadioOptionIsNeverMixed();
   TestADividerKeepsItsPropertiesFromTheCommit();
   TestADividerNeedsASiblingBoxPaneAndARange();
-  TestDivideSetsTheWidthInBothCopiesWithTheNextSerial();
-  TestOnlyAnEnabledShownDividerDividesWithinItsRange();
-  TestASeenOlderThanTheLatestDivideKeepsTheWorkersWidth();
   TestAnyNodeKeepsATooltipFromTheCommit();
   TestAnEmptyTextRemovesTheTooltipAndABadOneIsRefused();
   TestATextAreaKeepsItsPropertiesAndAnEmptyTextFromTheCommit();

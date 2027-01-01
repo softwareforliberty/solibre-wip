@@ -1428,8 +1428,7 @@ std::expected<void, std::string> SceneTrees::Handle(
 }
 
 // R9: a divider and the pane beside it, a box of the same parent, whose width
-// it sets within its range. A set that hasn't seen the latest drag keeps the
-// worker's width.
+// it sets within its range.
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetDivider &m) {
   auto target = Target(m.window, m.node, NodeKind::kDivider);
@@ -1448,17 +1447,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (const auto fits = scene::CheckDivider(sibling_box, m.min, m.max); !fits) {
     return Broke(fits.error());
   }
-  const DividerProps was = std::get<DividerProps>((*target)->props);
-  if (m.seen > was.serial) {
-    return Problem("seen is newer than the divider's latest change");
-  }
-  const int width = m.seen == was.serial ? m.width : was.width;
   (*target)->item = *std::move(item);
   (*target)->props = DividerProps{.pane = m.pane,
-                                  .width = std::clamp(width, m.min, m.max),
+                                  .width = std::clamp(m.width, m.min, m.max),
                                   .min = m.min,
-                                  .max = m.max,
-                                  .serial = was.serial};
+                                  .max = m.max};
   return {};
 }
 
@@ -1472,15 +1465,8 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!item) {
     return Problem(item.error());
   }
-  const SwitchProps &was = std::get<SwitchProps>((*target)->props);
-  if (m.seen > was.serial) {
-    return Problem("seen is newer than the switch's latest flip");
-  }
-  // An older `seen` keeps `on`: the app hasn't seen the flips since.
-  const bool sets_on = m.seen == was.serial;
   (*target)->item = *std::move(item);
-  (*target)->props =
-      SwitchProps{.on = sets_on ? m.on : was.on, .serial = was.serial};
+  (*target)->props = SwitchProps{.on = m.on};
   return {};
 }
 
@@ -1496,19 +1482,11 @@ std::expected<void, std::string> SceneTrees::Handle(
       !state) {
     return Broke(state.error());
   }
-  const ChoiceProps was = std::get<ChoiceProps>((*target)->props);
-  if (m.seen > was.serial) {
-    return Problem("seen is newer than the choice's latest change");
-  }
-  // An older `seen` keeps the state: the app hasn't seen the changes since.
-  const protocol::app::ChoiceState state =
-      m.seen == was.serial ? m.state : was.state;
   return SetFlexNode(**target, m, [&](Container container, const Flex &flex) {
     return ChoiceProps{.container = std::move(container),
                        .flex = flex,
                        .shape = m.shape,
-                       .state = state,
-                       .serial = was.serial};
+                       .state = m.state};
   });
 }
 
@@ -2184,146 +2162,6 @@ std::vector<NodeId> RadioGroupOf(const Tree &tree, NodeId id) {
     group.push_back(parent->children.at(at));
   }
   return group;
-}
-
-namespace {
-
-// The state a choice goes to when it is pressed: a radio option on, a box
-// turned over, mixed going on.
-protocol::app::ChoiceState NextState(const ChoiceProps &choice) {
-  using protocol::app::ChoiceState;
-  if (choice.shape == protocol::app::ChoiceShape::kRadio) {
-    return ChoiceState::kOn;
-  }
-  return choice.state == ChoiceState::kOn ? ChoiceState::kOff
-                                          : ChoiceState::kOn;
-}
-
-// The choice a press changes, or null: an enabled one, and not a radio option
-// that is on already.
-const ChoiceProps *Changeable(const Tree &tree, NodeId id) {
-  const Node *found = tree.Find(id);
-  const auto *choice =
-      found == nullptr ? nullptr : std::get_if<ChoiceProps>(&found->props);
-  const bool is_on_radio =
-      choice != nullptr &&
-      choice->shape == protocol::app::ChoiceShape::kRadio &&
-      choice->state == protocol::app::ChoiceState::kOn;
-  return choice == nullptr || !IsEnabledIn(tree, id) || is_on_radio ? nullptr
-                                                                    : choice;
-}
-
-// The newest serial among a choice and its radio group's options.
-std::uint32_t LatestSerial(const Tree &tree, const ChoiceProps &choice,
-                           const std::vector<NodeId> &group) {
-  std::uint32_t latest = choice.serial;
-  for (const NodeId member : group) {
-    latest = std::max(latest,
-                      std::get<ChoiceProps>(tree.Find(member)->props).serial);
-  }
-  return latest;
-}
-
-}  // namespace
-
-std::optional<ChoiceChange> SceneTrees::Choose(WindowId window, NodeId node) {
-  const auto shown = committed_.find(window);
-  if (shown == committed_.end()) {
-    return std::nullopt;
-  }
-  Tree &tree = shown->second.tree;
-  const ChoiceProps *choice = Changeable(tree, node);
-  if (choice == nullptr) {
-    return std::nullopt;
-  }
-  // The nodes the change reaches: the option alone, or its radio group, which
-  // shares one serial.
-  const std::vector<NodeId> group = RadioGroupOf(tree, node);
-  const ChoiceChange change{.serial = LatestSerial(tree, *choice, group) + 1,
-                            .state = NextState(*choice)};
-  // The new serial and state in a tree, the group's other options off.
-  const auto apply = [&](Tree &copy) {
-    const auto set = [&](NodeId id, protocol::app::ChoiceState state) {
-      Node *member = copy.Mutable(id);
-      auto *props = member == nullptr
-                        ? nullptr
-                        : std::get_if<ChoiceProps>(&member->props);
-      if (props != nullptr) {
-        props->serial = change.serial;
-        props->state = state;
-      }
-    };
-    set(node, change.state);
-    for (const NodeId other : group) {
-      if (other != node) {
-        set(other, protocol::app::ChoiceState::kOff);
-      }
-    }
-  };
-  apply(tree);
-  if (const auto pending = pending_.find(window); pending != pending_.end()) {
-    apply(pending->second.window.tree);
-  }
-  return change;
-}
-
-// R9: the worker's move of a divider, in the committed copy and the pending
-// one, so that a commit never loses it.
-std::optional<DividerChange> SceneTrees::Divide(WindowId window, NodeId node,
-                                                int width) {
-  const auto shown = committed_.find(window);
-  if (shown == committed_.end()) {
-    return std::nullopt;
-  }
-  Node *found = shown->second.tree.Mutable(node);
-  const auto *divider =
-      found == nullptr ? nullptr : std::get_if<DividerProps>(&found->props);
-  if (divider == nullptr || !IsEnabledIn(shown->second.tree, node)) {
-    return std::nullopt;
-  }
-  const DividerChange change{
-      .serial = divider->serial + 1,
-      .width = std::clamp(width, divider->min, divider->max)};
-  const auto apply = [&](Tree &tree) {
-    Node *copy = tree.Mutable(node);
-    auto *props =
-        copy == nullptr ? nullptr : std::get_if<DividerProps>(&copy->props);
-    if (props != nullptr) {
-      props->serial = change.serial;
-      props->width = change.width;
-    }
-  };
-  apply(shown->second.tree);
-  if (const auto pending = pending_.find(window); pending != pending_.end()) {
-    apply(pending->second.window.tree);
-  }
-  return change;
-}
-
-std::optional<std::uint32_t> SceneTrees::Flip(WindowId window, NodeId node) {
-  // The switch a tree's node is, when it is one.
-  const auto switch_of = [](Tree &tree, NodeId id) -> SwitchProps * {
-    Node *found = tree.Mutable(id);
-    return found == nullptr ? nullptr : std::get_if<SwitchProps>(&found->props);
-  };
-  const auto shown = committed_.find(window);
-  if (shown == committed_.end()) {
-    return std::nullopt;
-  }
-  SwitchProps *flipping = switch_of(shown->second.tree, node);
-  if (flipping == nullptr) {
-    return std::nullopt;
-  }
-  ++flipping->serial;
-  flipping->on = !flipping->on;
-  const std::uint32_t serial = flipping->serial;
-  if (const auto pending = pending_.find(window); pending != pending_.end()) {
-    if (SwitchProps *copy = switch_of(pending->second.window.tree, node)) {
-      copy->serial = serial;
-      copy->on = flipping->on;
-    }
-  }
-  return serial;
 }
 
 namespace {
