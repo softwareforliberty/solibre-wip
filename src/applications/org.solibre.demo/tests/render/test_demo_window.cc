@@ -30,6 +30,7 @@
 #include "config_watch.h"
 #include "core/pages.h"
 #include "demo_probes.h"
+#include "demo_rig.h"
 #include "demo_window.h"
 #include "pages/section.h"
 #include "protocol/app.h"
@@ -50,10 +51,16 @@ using solibre::config::WatchedConfig;
 using solibre::demo::DemoWindow;
 using solibre::demo::RunDemo;
 using solibre::demo::testing::ButtonWith;
+using solibre::demo::testing::ChoiceNode;
+using solibre::demo::testing::ClickOn;
+using solibre::demo::testing::Demo;
 using solibre::demo::testing::DemoHarness;
 using solibre::demo::testing::FakeChoosers;
+using solibre::demo::testing::kWindow;
+using solibre::demo::testing::LastTextOf;
 using solibre::demo::testing::ParentOf;
 using solibre::demo::testing::RowNode;
+using solibre::demo::testing::Shown;
 using solibre::filechooser::testing::FakePins;
 using solibre::testing::Expect;
 using solibre::testing::Pipe;
@@ -74,35 +81,13 @@ using solibre::toolkit::testing::SentOf;
 using solibre::toolkit::testing::SubmitField;
 using std::chrono::seconds;
 
-// The window's id, and the places of the pages in the sidebar.
-constexpr std::uint32_t kWindow = 1;
+// The places of the pages in the sidebar.
 constexpr std::size_t kText = 0;
 constexpr std::size_t kControls = 1;
 constexpr std::size_t kIcons = 3;
 constexpr std::size_t kLayout = 4;
 constexpr std::size_t kWindowParts = 5;
 constexpr std::size_t kBehavior = 7;
-
-// The demo's window made on a harness, and the sleeps the freeze made.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
-struct Demo {
-  Demo() {
-    solibre::demo::AddDemoMenus(harness.App());
-    auto made = DemoWindow::Make(harness.App(), choosers, [this](seconds time) {
-      slept.push_back(time);
-    });
-    Expect(made.has_value());
-    if (made) {
-      window = std::move(*made);
-    }
-  }
-
-  DemoHarness harness;
-  FakeChoosers choosers;
-  std::vector<seconds> slept;
-  std::unique_ptr<DemoWindow> window;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 // Covers: toolkit-showcase R28: the window is titled `Toolkit Demo`, 900 by
 // 640 units, resizable, with 360 by 480 as its least size.
@@ -352,13 +337,6 @@ Batch Wide(const Ids &ids) {
       .window = kWindow, .node = ids.split, .width = 900, .height = 640});
 }
 
-app::Region ClickOn(std::uint32_t node) {
-  return app::Region{.window = kWindow,
-                     .region = node,
-                     .kind = app::RegionKind::kClicked,
-                     .count = 1};
-}
-
 // That the Controls page is shown and was scrolled once, to its Switch
 // section's heading.
 void ExpectControlsScrolledToSwitch(Demo &demo) {
@@ -455,17 +433,6 @@ void TestTheSidebarModeSelectIsNamedAndOffersTheFourModes() {
          (std::vector<std::string>{"Automatic", "Full", "Compact", "Hidden"}));
 }
 
-// The text the last `set-text` of `node` gave.
-std::string LastTextOf(const FakePlatform &platform, std::uint32_t node) {
-  std::string text;
-  for (const auto &set : SentOf<app::SetText>(platform)) {
-    if (set.node == node) {
-      text = set.text;
-    }
-  }
-  return text;
-}
-
 // The state the last `set-choice` of `node` gave.
 app::ChoiceState LastStateOf(const FakePlatform &platform, std::uint32_t node) {
   auto state = app::ChoiceState::kOff;
@@ -475,31 +442,6 @@ app::ChoiceState LastStateOf(const FakePlatform &platform, std::uint32_t node) {
     }
   }
   return state;
-}
-
-// The demo with `page` shown, and its first messages sent.
-class Shown {
- public:
-  explicit Shown(std::size_t page) {
-    Expect(demo_.window->ShowPage(page).has_value());
-    Expect(demo_.harness.Run() == 1);
-  }
-
-  // What the demo sent while it ran.
-  [[nodiscard]] const FakePlatform &Platform() {
-    return demo_.harness.Platform();
-  }
-
- private:
-  Demo demo_;
-};
-
-// The choice of the checkbox or radio option whose text is `text`.
-std::uint32_t ChoiceNode(const FakePlatform &platform,
-                         const std::string &text) {
-  const std::uint32_t node = solibre::demo::testing::ButtonWith(platform, text);
-  Expect(node != 0);
-  return node;
 }
 
 // Covers: toolkit-showcase R32, R42: a click on `All fruit` ticks the three
