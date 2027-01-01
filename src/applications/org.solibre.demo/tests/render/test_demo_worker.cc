@@ -1,4 +1,4 @@
-// Covers: toolkit-showcase R42; app-framework R17
+// Covers: toolkit-showcase R42; app-framework R17; slider-follow-ups R21
 //
 // The demo over the whole scene worker: the toolkit's sends go to a `Worker`
 // over the real Unicode edge and the shipped fonts, and what the worker sends
@@ -6,9 +6,11 @@
 // scales: the worker refuses any message that breaks a rule of the scene, such
 // as a box whose Tab stop it does not hold yet.
 // jscpd:ignore-start (each test names the headers it uses)
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,9 +25,12 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/display-worker/core/fake_output.h"
 #include "core/layout.h"
+#include "core/pages.h"
 #include "demo_joined.h"
 #include "demo_probes.h"
+#include "demo_shot.h"
 #include "demo_window.h"
+#include "drawing/geometry.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 
@@ -36,10 +41,15 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::demo::testing::DemoJoined;
+using solibre::demo::testing::InWindow;
+using solibre::demo::testing::kControls;
 using solibre::demo::testing::kWindow;
+using solibre::demo::testing::StripButton;
+using solibre::display::RectF;
 using solibre::display::SizeD;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::testing::Expect;
+using solibre::toolkit::testing::Loopback;
 using solibre::toolkit::testing::ParentOf;
 
 // Covers: toolkit-showcase R42: the demo's first transaction is accepted by
@@ -132,6 +142,118 @@ void TestNoPageIsCutOffAtTheWindowsSizeOrItsLeast() {
       Expect(joined.loop->Rejected().empty());
     }
   }
+}
+
+// The node the app gave the slider `name`; 0 when it made none.
+std::uint32_t SliderNamed(const Loopback &loop, const std::string &name) {
+  for (const auto &message : loop.Sent()) {
+    const auto *set = std::get_if<app::SetBox>(&message);
+    if (set != nullptr && set->item.role == "slider" &&
+        set->item.label == name) {
+      return set->node;
+    }
+  }
+  return 0;
+}
+
+// The text `name` beside or above `slider`, which labels it; 0 when none.
+std::uint32_t LabelOf(const Loopback &loop, std::uint32_t slider,
+                      const std::string &name) {
+  for (const auto &message : loop.Sent()) {
+    const auto *set = std::get_if<app::SetText>(&message);
+    if (set != nullptr && set->text == name &&
+        ParentOf(loop, set->node) == ParentOf(loop, slider)) {
+      return set->node;
+    }
+  }
+  return 0;
+}
+
+// The Slider section's sliders: those across, then those upright.
+constexpr std::array<const char *, 6> kAcross{
+    "Volume",           "Step",
+    "Disabled",         "Tick marks",
+    "Tick marks, step", "Tick marks, locked"};
+constexpr std::array<const char *, 5> kUpright{
+    "Vertical", "Vertical step", "Vertical disabled", "Vertical marks",
+    "Vertical marks, step"};
+
+// The boxes of each slider of the section and of its label, the label's
+// first, in the order of `kAcross` then `kUpright`, in a window `size`.
+std::vector<RectF> SliderBoxes(SizeD size) {
+  solibre::demo::testing::Case shot(1, kControls, size);
+  std::vector<RectF> boxes;
+  shot.Step([&shot, &boxes] {
+    std::vector<std::string> names(kAcross.begin(), kAcross.end());
+    names.insert(names.end(), kUpright.begin(), kUpright.end());
+    for (const std::string &name : names) {
+      const std::uint32_t slider = SliderNamed(shot.Loop(), name);
+      const std::uint32_t label = LabelOf(shot.Loop(), slider, name);
+      Expect(slider != 0 && label != 0, name);
+      boxes.push_back(InWindow(shot, label));
+      boxes.push_back(InWindow(shot, slider));
+    }
+  });
+  shot.Finish();
+  return boxes;
+}
+
+// Covers: slider-follow-ups R21: in a window 360 wide, no slider or label of
+// the section is narrower than in a wide one, nor leaves the page's content;
+// those across come first, `Volume` before them all, and the upright ones
+// stand side by side on two lines.
+void TestTheSliderSectionFitsTheLeastWidth() {
+  const auto wide = SliderBoxes({.width = 900, .height = 640});
+  const auto narrow = SliderBoxes({.width = 360, .height = 480});
+  constexpr std::size_t kBoxes = 2 * (kAcross.size() + kUpright.size());
+  Expect(wide.size() == kBoxes && narrow.size() == kBoxes);
+  if (wide.size() != kBoxes || narrow.size() != kBoxes) {
+    return;
+  }
+  // The page's padding of 24 on each side.
+  constexpr double kSlack = 0.5;
+  constexpr double kLeft = 24 - kSlack;
+  constexpr double kRight = 336 + kSlack;
+  for (std::size_t at = 0; at < kBoxes; ++at) {
+    const RectF &box = narrow.at(at);
+    Expect(box.x >= kLeft && box.x + box.width <= kRight &&
+               box.width >= wide.at(at).width - kSlack,
+           "box " + std::to_string(at) + " from " + std::to_string(box.x) +
+               ", " + std::to_string(box.width) + " wide");
+  }
+  // The tops of the sliders, which follow their labels in `narrow`.
+  double last_across = 0;
+  for (std::size_t at = 0; at < kAcross.size(); ++at) {
+    const double top = narrow.at((2 * at) + 1).y;
+    Expect(top > last_across);
+    last_across = top;
+  }
+  std::map<double, int> lines;
+  for (std::size_t at = kAcross.size(); 2 * at < kBoxes; ++at) {
+    const double top = narrow.at((2 * at) + 1).y;
+    Expect(top > last_across);
+    ++lines[top];
+  }
+  Expect(lines.size() == 2 && lines.begin()->second == 3 &&
+         lines.rbegin()->second == 2);
+}
+
+// Covers: slider-follow-ups R35: in a compact window, which shows the sidebar
+// as its strip, the strip has the search button, every page's row and About.
+void TestTheCompactSidebarShowsEveryRow() {
+  solibre::demo::testing::Case shot(1, kControls,
+                                    {.width = 640, .height = 640});
+  shot.Step([&shot] {
+    std::vector<std::string> titles{"Search", "About"};
+    for (const auto &page : solibre::demo::DemoPages()) {
+      titles.emplace_back(page.title);
+    }
+    for (const std::string &title : titles) {
+      Expect(StripButton(shot.Loop(), title) != 0,
+             "no row in the compact strip: " + title);
+    }
+  });
+  shot.Finish();
 }
 
 // Covers: toolkit-showcase R28: on the Controls page, the text of each
@@ -363,6 +485,8 @@ int main() {
   TestEachPageIsAcceptedByTheWorker();
   TestNoPageIsCutOffAtTheWindowsSizeOrItsLeast();
   TestTheTextOfEachChoiceHasABox();
+  TestTheSliderSectionFitsTheLeastWidth();
+  TestTheCompactSidebarShowsEveryRow();
   TestASecondOpenRaisesTheOpenWindowAndItsAnswerIsTheCaption();
   TestTheSaveWindowsAnswerIsTheCaption();
   TestAnOpenChooserIsClosedWithItsWindow();

@@ -313,8 +313,10 @@ This task leaves alone the `Makefile`, `edits.*`, `widget_node.*`, `node_state.*
 - **Theme:** the role lists of `test_roles.cc` and `test_theme.cc`, and R24's
   three pairs in `test_theme_contrast.cc`.
 - **Demo:** `test_demo_window.cc` checks the section's sliders, moves `Tick
-  marks, locked` by a press and a key, and checks at 360 units wide that no
-  label or slider is cut off and that the vertical ones take two lines.
+  marks, locked` by a press and a key, and checks that the first turn leaves
+  room under the limit of changes. `test_demo_worker.cc`, which has the real
+  font and layout, checks at 360 units wide that no label or slider is cut off
+  and that the vertical ones take two lines.
 - **Smoke (R22):** no script changes. `demo-boxes.txt` is made again by its
   test. The longer section moves the page's progress bar further down, so
   `controls-slider-progress` may lie below the window; the picture check
@@ -379,3 +381,4 @@ a rule for them would be a gate change for little gain:
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2027-01-01 | Stack sidebar (new, R35) | The strip is made only while the pane is compact | Making it in the demo's first turn took the turn past the limit of 4,096 changes |
+| 2027-01-01 | Demo (Testing) | The check at 360 units wide is in `test_demo_worker.cc` | `test_demo_window.cc` runs over a fake platform, which lays nothing out |

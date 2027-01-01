@@ -14,7 +14,7 @@ controls-progress 450 952 1302 12
 row-slider 48 633 336 56
 controls-slider 579 76 320 48
 controls-volume 450 76 1302 103
-controls-slider-progress 450 973 1302 12
+controls-slider-progress 450 1587 1302 12
 collections-list 450 225 1302 480
 collections-list-thumb 1732 225 16 48
 row-pointer-area 48 633 336 56
@@ -41,7 +41,7 @@ resized-controls-progress 450 752 1102 12
 resized-row-slider 48 633 336 56
 resized-controls-slider 579 76 320 48
 resized-controls-volume 450 76 1102 103
-resized-controls-slider-progress 450 973 1102 12
+resized-controls-slider-progress 450 1587 1102 12
 resized-collections-list 450 225 1102 480
 resized-collections-list-thumb 1532 225 16 48
 resized-row-pointer-area 48 633 336 56

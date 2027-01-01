@@ -36,7 +36,9 @@
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/separator.h"
 #include "solibre/toolkit/stack_sidebar.h"
+#include "solibre/toolkit/window.h"
 
 // The numbers are ids and the spec's sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -55,7 +57,9 @@ using solibre::filechooser::testing::FakePins;
 using solibre::testing::Expect;
 using solibre::testing::Pipe;
 using solibre::toolkit::Application;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
+using solibre::toolkit::Separator;
 using solibre::toolkit::SidebarMode;
 using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::EditField;
@@ -581,14 +585,52 @@ std::uint32_t SliderNode(const FakePlatform &platform,
   return 0;
 }
 
-// The first node added to `parent`; 0 when none was.
-std::uint32_t FirstChild(const FakePlatform &platform, std::uint32_t parent) {
+// The nodes added to `parent`, in the order they were.
+std::vector<std::uint32_t> ChildrenOf(const FakePlatform &platform,
+                                      std::uint32_t parent) {
+  std::vector<std::uint32_t> children;
   for (const auto &add : SentOf<app::NodeAdd>(platform)) {
     if (add.parent == parent) {
-      return add.node;
+      children.push_back(add.node);
     }
   }
-  return 0;
+  return children;
+}
+
+// The first node added to `parent`; 0 when none was.
+std::uint32_t FirstChild(const FakePlatform &platform, std::uint32_t parent) {
+  const auto children = ChildrenOf(platform, parent);
+  return children.empty() ? 0 : children.front();
+}
+
+// The shares, of 65,535, that the filled part of `slider`'s track takes: the
+// first of its two parts, or the second of a track that runs down from the
+// maximum.
+std::uint16_t FilledShare(const FakePlatform &platform, std::uint32_t slider) {
+  const std::uint32_t track = FirstChild(platform, slider);
+  const auto parts = ChildrenOf(platform, track);
+  const std::size_t filled =
+      LastFor<app::SetBox>(platform, track).direction == app::Direction::kColumn
+          ? 1
+          : 0;
+  return parts.size() == 2
+             ? LastFor<app::SetBox>(platform, parts.at(filled)).item.grow
+             : 0;
+}
+
+// A left press `y` units down an upright slider's box of 120, whose track runs
+// from 112, its minimum, to 8.
+Batch PressDown(std::uint32_t slider, int y) {
+  return Messages(app::BoxPointer{.window = kWindow,
+                                  .node = slider,
+                                  .kind = app::BoxPointerKind::kPress,
+                                  .button = app::BoxButton::kLeft,
+                                  .x = 12 * 256,
+                                  .y = y * 256,
+                                  .width = 24 * 256,
+                                  .height = 120 * 256,
+                                  .modifiers = 0,
+                                  .time = 0});
 }
 
 // A left press 101 units along a horizontal slider's box of 160, whose track
@@ -648,6 +690,214 @@ void TestTheSliderSectionHasASteppedADisabledAndAVerticalSlider() {
   const std::uint32_t filled =
       FirstChild(platform, FirstChild(platform, stepped));
   Expect(LastFor<app::SetBox>(platform, filled).item.grow == 49151);
+}
+
+// Covers: slider-follow-ups R20: beside `Vertical` stand a vertical slider at
+// 50 with a step of 25 and a disabled one at 40, each 120 high.
+void TestTheSliderSectionHasUprightSteppedAndDisabledSliders() {
+  Shown probe(kControls);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t stepped = SliderNode(seen, "Vertical step");
+  const std::uint32_t disabled = SliderNode(seen, "Vertical disabled");
+  Expect(stepped != 0 && disabled != 0);
+  for (const std::uint32_t slider : {stepped, disabled}) {
+    Expect(LastFor<app::SetBox>(seen, slider).item.height == 120);
+    Expect(LastFor<app::SetBox>(seen, FirstChild(seen, slider)).direction ==
+           app::Direction::kColumn);
+  }
+  Expect(LastFor<app::SetBox>(seen, stepped).item.enabled);
+  Expect(!LastFor<app::SetBox>(seen, disabled).item.enabled);
+  Expect(FilledShare(seen, stepped) == 32768);
+  Expect(FilledShare(seen, disabled) == 26214);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  // 73 of 100, which the step takes to 75.
+  Expect(demo.harness.Run({PressDown(stepped, 36)}) == 1);
+  Expect(FilledShare(demo.harness.Platform(), stepped) == 49151);
+}
+
+// A slider of the section that has tick marks, as the spec gives it.
+struct Marked {
+  const char *name;
+  bool upright;
+  // The filled share of its value, and of the value a press 101 units along
+  // it, or 36 down it, takes it to.
+  std::uint16_t shown;
+  std::uint16_t pressed;
+  std::size_t marks;
+};
+
+// `Tick marks, locked` is moved apart, as only its marks move it.
+constexpr std::array<Marked, 4> kMarked{{
+    {.name = "Tick marks",
+     .upright = false,
+     .shown = 29491,
+     .pressed = 42325,
+     .marks = 11},
+    {.name = "Tick marks, step",
+     .upright = false,
+     .shown = 32768,
+     .pressed = 39321,
+     .marks = 11},
+    {.name = "Vertical marks",
+     .upright = true,
+     .shown = 26214,
+     .pressed = 47891,
+     .marks = 5},
+    {.name = "Vertical marks, step",
+     .upright = true,
+     .shown = 32768,
+     .pressed = 45875,
+     .marks = 11},
+}};
+constexpr const char *kLocked = "Tick marks, locked";
+
+// The node of the slider `name` on the Controls page.
+std::uint32_t ControlsSlider(const std::string &name) {
+  Shown probe(kControls);
+  const std::uint32_t slider = SliderNode(probe.Platform(), name);
+  Expect(slider != 0);
+  return slider;
+}
+
+// The worker's report that `slider` is 160 units long, or 120 upright, which
+// its tick marks wait for.
+Batch Heard(std::uint32_t slider, bool upright) {
+  return Messages(app::BoxSized{.window = kWindow,
+                                .node = slider,
+                                .width = upright ? 44 : 160,
+                                .height = upright ? 120 : 44});
+}
+
+// How many tick marks `slider` shows: one less than the cells of its third
+// line, the last it was given.
+std::size_t MarkCount(const FakePlatform &platform, std::uint32_t slider) {
+  const auto adds = SentOf<app::NodeAdd>(platform);
+  std::uint32_t line = 0;
+  std::size_t from = 0;
+  std::size_t lines = 0;
+  for (std::size_t at = 0; at < adds.size(); ++at) {
+    if (adds[at].parent == slider) {
+      line = adds[at].node;
+      from = at;
+      ++lines;
+    }
+  }
+  std::size_t cells = 0;
+  for (std::size_t at = from + 1; at < adds.size(); ++at) {
+    cells += adds[at].parent == line ? 1U : 0U;
+  }
+  return lines < 3 || cells == 0 ? 0 : cells - 1;
+}
+
+// Covers: slider-follow-ups R20: five sliders have tick marks, each with a
+// linked label and its value, the upright ones 120 high, and each shows every
+// mark of its form.
+void TestTheSliderSectionsMarkedSlidersShowEveryMark() {
+  for (const Marked &slider : kMarked) {
+    Shown probe(kControls);
+    const FakePlatform &seen = probe.Platform();
+    const std::uint32_t node = SliderNode(seen, slider.name);
+    Expect(node != 0, slider.name);
+    const auto box = LastFor<app::SetBox>(seen, node).item;
+    Expect(box.enabled && (box.height == 120) == slider.upright, slider.name);
+    Expect(FilledShare(seen, node) == slider.shown, slider.name);
+
+    Demo demo;
+    Expect(demo.window->ShowPage(kControls).has_value());
+    Expect(demo.harness.Run({Heard(node, slider.upright)}) == 1);
+    Expect(MarkCount(demo.harness.Platform(), node) == slider.marks,
+           slider.name);
+  }
+}
+
+// Covers: slider-follow-ups R20: a press moves a marked slider by its step
+// alone, and one with no step to anywhere, between two marks too.
+void TestAPressOnAMarkedSliderIsNotHeldToItsMarks() {
+  for (const Marked &slider : kMarked) {
+    const std::uint32_t node = ControlsSlider(slider.name);
+
+    Demo demo;
+    Expect(demo.window->ShowPage(kControls).has_value());
+    Expect(demo.harness.Run(
+               {slider.upright ? PressDown(node, 36) : PressAlong(node)}) == 1);
+    Expect(FilledShare(demo.harness.Platform(), node) == slider.pressed,
+           slider.name);
+  }
+}
+
+// Covers: slider-follow-ups R20: `Tick marks, locked` is at 50 and marks 0,
+// 10, 50 and 100, on both sides, none longer, compact, 2 thick and medium.
+void TestTheLockedSliderShowsItsChoicesTogether() {
+  const std::uint32_t node = ControlsSlider(kLocked);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  Expect(demo.harness.Run({Heard(node, false)}) == 1);
+
+  const FakePlatform &platform = demo.harness.Platform();
+  Expect(FilledShare(platform, node) == 32768);
+  Expect(MarkCount(platform, node) == 4);
+  std::size_t medium = 0;
+  for (const auto &set : SentOf<app::SetBox>(platform)) {
+    if (set.container.fill == "slider.tick.medium") {
+      ++medium;
+      Expect(set.item.width == 2 && set.item.height == 4);
+    }
+  }
+  Expect(medium == 8);
+}
+
+// A press `x` units along `Tick marks, locked`, and the filled share it then
+// shows.
+std::uint16_t LockedShareAfterAPressAt(std::uint32_t slider, int x) {
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  Expect(demo.harness.Run(
+             {Messages(app::BoxPointer{.window = kWindow,
+                                       .node = slider,
+                                       .kind = app::BoxPointerKind::kPress,
+                                       .button = app::BoxButton::kLeft,
+                                       .x = x * 256,
+                                       .y = 12 * 256,
+                                       .width = 160 * 256,
+                                       .height = 24 * 256,
+                                       .modifiers = 0,
+                                       .time = 0})}) == 1);
+  return FilledShare(demo.harness.Platform(), slider);
+}
+
+// A key pressed while `Tick marks, locked` has the focus, and the filled share
+// it then shows.
+std::uint16_t LockedShareAfterTheKey(std::uint32_t slider,
+                                     std::uint32_t keysym) {
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  Expect(demo.harness.Run({Messages(
+             app::Key{.window = kWindow,
+                      .keysym = keysym,
+                      .text = "",
+                      .pressed = true,
+                      .repeat = false,
+                      .modifiers = 0,
+                      .focus = static_cast<std::int32_t>(slider)})}) == 1);
+  return FilledShare(demo.harness.Platform(), slider);
+}
+
+// Covers: slider-follow-ups R20, R23: a press or an arrow key moves `Tick
+// marks, locked` from 50 to a mark, and to nothing between two.
+void TestTheLockedSliderMovesOnlyFromMarkToMark() {
+  constexpr std::uint32_t kLeftArrow = 0xff51;
+  constexpr std::uint32_t kRightArrow = 0xff53;
+  const std::uint32_t node = ControlsSlider(kLocked);
+
+  // 65 of 100 is nearest 50, where it is; 92 is nearest 100, and 8 nearest 10.
+  Expect(LockedShareAfterAPressAt(node, 101) == 32768);
+  Expect(LockedShareAfterAPressAt(node, 140) == 65535);
+  Expect(LockedShareAfterAPressAt(node, 20) == 6554);
+  Expect(LockedShareAfterTheKey(node, kRightArrow) == 65535);
+  Expect(LockedShareAfterTheKey(node, kLeftArrow) == 6554);
 }
 
 // Covers: toolkit-showcase R32, R42: the Pop-up button opens the menu, and the
@@ -1395,6 +1645,38 @@ void TestTheShowMessageLinkShowsSavedInTheSmallBar() {
   Expect(LastFor<app::SetBox>(platform, message).hidden);
 }
 
+// Covers: slider-follow-ups R35: the demo's first turn stays under the limit of
+// changes a turn can send, with room for more widgets. A separator counts 4
+// changes, and a second window counts towards the same limit.
+void TestTheFirstTurnLeavesRoomUnderTheLimitOfChanges() {
+  constexpr int kEach = 4;
+  constexpr int kSpare = 64 / kEach;
+  Demo demo;
+  const auto window =
+      demo.harness.App().CreateWindow("Probe", {.width = 200, .height = 200});
+  Expect(window.has_value());
+  if (!window) {
+    return;
+  }
+  const auto column = window->get().SetContent(std::make_unique<Column>());
+  Expect(column.has_value());
+  if (!column) {
+    return;
+  }
+
+  int added = 0;
+  while (added < kSpare &&
+         column->get().Add(std::make_unique<Separator>()).has_value()) {
+    ++added;
+  }
+
+  Expect(added == kSpare,
+         "the demo's first turn leaves room for only about " +
+             std::to_string(added * kEach) +
+             " changes under PendingChanges' limit of 4096, less than the " +
+             std::to_string(kSpare * kEach) + " kept spare\n");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1419,6 +1701,12 @@ int main() {
   TestChoosingASizeChangesTheSizeCaption();
   TestMovingTheVolumeSliderChangesItsCaption();
   TestTheSliderSectionHasASteppedADisabledAndAVerticalSlider();
+  TestTheSliderSectionHasUprightSteppedAndDisabledSliders();
+  TestTheSliderSectionsMarkedSlidersShowEveryMark();
+  TestAPressOnAMarkedSliderIsNotHeldToItsMarks();
+  TestTheLockedSliderShowsItsChoicesTogether();
+  TestTheLockedSliderMovesOnlyFromMarkToMark();
+  TestTheFirstTurnLeavesRoomUnderTheLimitOfChanges();
   TestThePopUpsAnswerIsSaidInItsCaption();
   TestTheButtonSectionHasADeleteAndADisabledDelete();
   TestTheCheckboxLineHasADisabledOffAndADisabledOnCheckbox();

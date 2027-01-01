@@ -305,8 +305,8 @@ defaults.
   | `Tick marks, locked` | horizontal | 50 | none | the list 0, 10, 50, 100 |
   | `Vertical step` | vertical | 50 | 25 | none |
   | `Vertical disabled` | vertical, disabled | 40 | none | none |
-  | `Vertical tick marks` | vertical | 40 | none | every 25 |
-  | `Vertical tick marks, step` | vertical | 50 | 10 | every 10 |
+  | `Vertical marks` | vertical | 40 | none | every 25 |
+  | `Vertical marks, step` | vertical | 50 | 10 | every 10 |
 
 - **R21:** `Volume` and its caption stay first in the section, which the smoke
   row `demo slider` relies on. The horizontal sliders come before the vertical
@@ -456,7 +456,7 @@ The rest fill in details:
   hover or pressed look, as the unfilled track has none.
 - **A4:** New roles rather than `slider.track` and `slider.knob.border`, so a
   theme can set the marks apart.
-- **A5:** `Tick marks` and `Vertical tick marks` in the demo are at values
+- **A5:** `Tick marks` and `Vertical marks` in the demo are at values
   between two marks, to show that a slider that isn't locked doesn't stop on
   them.
 - **A6:** The demo shows the lock, a list and R27's choices together on one
@@ -509,3 +509,4 @@ None.
 | 2027-01-01 | R15 | In the compact size the focus ring may overlap a mark by one device pixel at a fractional scale | The worker rounds the knob and the mark to pixels apart, and draws every ring above the nodes; changing that would change today's ring |
 | 2027-01-01 | R15 | "It covers no part of a mark" names its one exception; the meaning is unchanged | spec-3's spec-reviewer 1: the two sentences read as a contradiction |
 | 2027-01-01 | R35 (new) | A stack sidebar makes its compact strip only while it is compact | With R20's new sliders the demo's first turn wanted 4,147 changes, over the limit of 4,096: the toolkit stopped at 4,093 and the compact strip lost every row after `Controls`, with no error. After, the turn counts 3,737 |
+| 2027-01-01 | R20, A5 | The two upright sliders with tick marks are labeled `Vertical marks` and `Vertical marks, step` | The longer labels didn't fit two abreast in the 312 units of content at the least window width (R21) |
