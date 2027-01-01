@@ -33,7 +33,7 @@ using toolkit::Label;
 using toolkit::ProgressDialog;
 
 // One button's pretend work, and the dialog that shows it.
-struct Kind {
+struct JobSpec {
   // The button's title, what the caption calls the work, and the dialog's
   // title and text.
   const char *button;
@@ -51,8 +51,8 @@ struct Kind {
 // has come in its caption. Its button and its timer share it.
 class Job : public std::enable_shared_from_this<Job> {
  public:
-  Job(std::shared_ptr<PageHost> host, const Kind &kind)
-      : host_(std::move(host)), kind_(kind), work_(kind.name, kind.length) {}
+  Job(std::shared_ptr<PageHost> host, const JobSpec &spec)
+      : host_(std::move(host)), spec_(spec), work_(spec.name, spec.length) {}
 
   [[nodiscard]] const DemoWork &Work() const { return work_; }
   void SetCaption(Label &caption) { caption_ = &caption; }
@@ -74,13 +74,13 @@ class Job : public std::enable_shared_from_this<Job> {
  private:
   void Open() {
     toolkit::ProgressDialogOptions options{.value = work_.Share(),
-                                           .percentage_places = kind_.places,
-                                           .closeable = kind_.closeable};
-    if (kind_.closeable) {
+                                           .percentage_places = spec_.places,
+                                           .closeable = spec_.closeable};
+    if (spec_.closeable) {
       options.cancel_title = "Cancel";
     }
     const auto shown = ProgressDialog::Show(
-        host_->App(), std::ref(host_->Win()), kind_.title, kind_.text, options);
+        host_->App(), std::ref(host_->Win()), spec_.title, spec_.text, options);
     if (shown) {
       dialog_ = shown->get().Handle();
       shown_ = &shown->get();
@@ -128,7 +128,7 @@ class Job : public std::enable_shared_from_this<Job> {
   }
 
   std::shared_ptr<PageHost> host_;
-  Kind kind_;
+  JobSpec spec_;
   DemoWork work_;
   toolkit::DialogHandle dialog_;
   // The dialog, used only while `dialog_` is open.
@@ -136,12 +136,12 @@ class Job : public std::enable_shared_from_this<Job> {
   Label *caption_ = nullptr;
 };
 
-// Adds the button of the pretend work `kind`, and the caption of how far it
+// Adds the button of the pretend work `spec`, and the caption of how far it
 // has come.
 Result<void> AddJob(const std::shared_ptr<PageHost> &host, Column &section,
-                    const Kind &kind) {
-  const auto job = std::make_shared<Job>(host, kind);
-  const auto show = AddButton(section, kind.button, [job] { job->Show(); });
+                    const JobSpec &spec) {
+  const auto job = std::make_shared<Job>(host, spec);
+  const auto show = AddButton(section, spec.button, [job] { job->Show(); });
   const auto caption = AddCaption(section, job->Work().Caption());
   if (const auto failed = FirstError(show, caption)) {
     return std::unexpected(*failed);

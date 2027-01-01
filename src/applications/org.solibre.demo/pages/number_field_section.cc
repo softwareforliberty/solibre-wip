@@ -51,21 +51,26 @@ Result<std::reference_wrapper<NumberField>> AddField(
   return field;
 }
 
+// What the whole number field's caption says of `value`.
+std::string Said(double value) {
+  return DemoState::Caption("Value", std::to_string(std::lround(value)));
+}
+
 // Adds the whole number field and the caption that says its value.
 Result<void> AddWhole(Column &section) {
   const auto line = AddLine(section);
   if (!line) {
     return std::unexpected(line.error());
   }
-  const auto field = AddField(line->get(), {}, 10);
-  const auto caption = AddCaption(section, DemoState::Caption("Value", "10"));
+  constexpr double kStart = 10;
+  const auto field = AddField(line->get(), {}, kStart);
+  const auto caption = AddCaption(section, Said(kStart));
   if (const auto failed = FirstError(field, caption)) {
     return std::unexpected(*failed);
   }
   Label *const said = &caption->get();
   field->get().OnChanged([said](double value) {
-    [[maybe_unused]] const auto set = said->SetText(
-        DemoState::Caption("Value", std::to_string(std::lround(value))));
+    [[maybe_unused]] const auto set = said->SetText(Said(value));
   });
   // No label shows beside it, so this is what assistive tools read.
   return field->get().SetLabel("Number");

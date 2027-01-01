@@ -29,6 +29,7 @@ using solibre::demo::testing::ButtonWith;
 using solibre::demo::testing::ClickOn;
 using solibre::demo::testing::Demo;
 using solibre::demo::testing::FakePlatform;
+using solibre::demo::testing::kWindow;
 using solibre::demo::testing::LastTextOf;
 using solibre::demo::testing::Shown;
 using solibre::demo::testing::TextNode;
@@ -42,8 +43,6 @@ using solibre::toolkit::testing::SubmitField;
 // jscpd:ignore-end
 
 constexpr std::size_t kWindows = 6;
-// The demo's window.
-constexpr std::uint32_t kPageWindow = 1;
 // The dialog's window, the first after the demo's, and in it the field and the
 // default button.
 constexpr std::uint32_t kDialog = 2;
@@ -426,7 +425,7 @@ void TestClosingTheDemosWindowEndsBothWorks() {
   script.Click(copy);
   script.Click(update);
   script.Pass(10);
-  script.Send(Messages(app::Close{kPageWindow}));
+  script.Send(Messages(app::Close{kWindow}));
   script.Pass(20);
 
   Demo demo;

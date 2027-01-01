@@ -18,14 +18,15 @@ void DemoWork::Tick() {
 }
 
 std::string DemoWork::Caption() const {
-  if (state_ == State::kNone) {
-    return name_ + ": none";
-  }
-  if (state_ == State::kFinished) {
-    return name_ + ": finished";
-  }
-  if (state_ == State::kCanceled) {
-    return name_ + ": canceled";
+  switch (state_) {
+    case State::kNone:
+      return name_ + ": none";
+    case State::kFinished:
+      return name_ + ": finished";
+    case State::kCanceled:
+      return name_ + ": canceled";
+    case State::kRunning:
+      break;
   }
   return name_ + ": " + std::to_string(done_ * kPercent / steps_) + "%";
 }
