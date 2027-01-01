@@ -1,3 +1,5 @@
+// Checks each form of tick marks, and finds the mark values of one on a range,
+// worked in halves so that no difference overflows.
 #include "mark_values.h"
 
 #include <algorithm>
@@ -69,11 +71,7 @@ double HalfOf(double minimum, double maximum) {
 
 // How far from a whole number of intervals the maximum may be and still end
 // one (R3, "Mark values").
-constexpr double kMillionth = 1e-6;
-
-}  // namespace
-
-namespace {
+constexpr double kWholeIntervalSlack = 1e-6;
 
 // The most different values a list holds (R2).
 constexpr std::size_t kMostValues = 101;
@@ -224,7 +222,7 @@ double MarkValues::Intervals() const {
 
 bool MarkValues::Even() const {
   const double whole = std::round(ratio_);
-  return whole >= 1 && std::abs(ratio_ - whole) <= kMillionth;
+  return whole >= 1 && std::abs(ratio_ - whole) <= kWholeIntervalSlack;
 }
 
 double MarkValues::ShareAt(double index) const {

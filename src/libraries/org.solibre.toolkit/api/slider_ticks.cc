@@ -72,7 +72,7 @@ TickLine::TickLine(Axis axis, const TickLook &look, double knob_size,
   line_ = std::make_unique<SliderPart>(
       SliderTickLineLook(axis, {.across = thickness,
                                 .knob_size = Units(knob_size),
-                                .mark = Units(look.thickness),
+                                .mark_thickness = Units(look.thickness),
                                 .centered = !across.knob_center}));
   if (shown_.empty()) {
     return;

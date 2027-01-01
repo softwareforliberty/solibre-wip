@@ -115,9 +115,10 @@ enum class Axis : std::uint8_t {
 struct TickLineSizes {
   /// How thick the line is, across the slider.
   std::int32_t across = 0;
-  /// The knob's length along the slider, and a mark's thickness.
+  /// The knob's length along the slider.
   std::int32_t knob_size = 0;
-  std::int32_t mark = 0;
+  /// A mark's thickness along the slider.
+  std::int32_t mark_thickness = 0;
   /// Whether the line's cells are in the middle of the slider's box across,
   /// and not at its top or left edge.
   bool centered = true;

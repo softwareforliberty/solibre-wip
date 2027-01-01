@@ -1,3 +1,5 @@
+// Leaves out the tick marks a track has no room for, and works out where the
+// rest reach across the slider.
 #include "tick_layout.h"
 
 #include <algorithm>
@@ -17,12 +19,15 @@ namespace {
 // (R8).
 constexpr int kMostIntervals = 100;
 
-// How much closer than the closest distance two marks may be, for rounding.
-constexpr double kMillionth = 1e-6;
+// How much closer than the closest distance two marks may be, in units, and
+// how far from an end or the half of the range, as a share of it, a list's
+// value still is the end or the middle; both for rounding.
+constexpr double kDistanceSlack = 1e-6;
+constexpr double kShareSlack = 1e-6;
 
 // Whether marks `apart` units apart are far enough.
 bool FarEnough(double apart, double distance) {
-  return apart >= distance - kMillionth;
+  return apart >= distance - kDistanceSlack;
 }
 
 // The marks of `shown` intervals, all of one length.
@@ -58,8 +63,8 @@ std::vector<ShownMark> EvenMarks(double intervals, double track_length,
 
 // How many of an uneven interval's `multiples` show when every `every`th one
 // does: less the last when it is too close to the maximum's mark (R8).
-double Kept(const MarkValues &values, double multiples, double every,
-            double track_length, double distance) {
+double MultiplesShown(const MarkValues &values, double multiples, double every,
+                      double track_length, double distance) {
   const double count = std::floor(multiples / every);
   const double last = values.ShareAt(count * every);
   return count > 0 && !FarEnough((1 - last) * track_length, distance)
@@ -74,24 +79,30 @@ std::vector<ShownMark> UnevenMarks(const MarkValues &values,
   const double multiples = values.Intervals() - 1;
   const double share = values.ShareAt(1);
   // The most multiples that show, beside the two ends.
-  constexpr double kMost = kMostIntervals - 1;
+  constexpr double kMostMultiples = kMostIntervals - 1;
+  const auto shown = [&](double every) {
+    return MultiplesShown(values, multiples, every, track_length, distance);
+  };
+  // Each k tried is the next smallest that can keep both limits. The first is
+  // the smallest whose multiples are the distance apart and are at most one
+  // more than may show.
   double every = std::max(
-      {1.0, std::ceil((distance - kMillionth) / (share * track_length)),
+      {1.0, std::ceil((distance - kDistanceSlack) / (share * track_length)),
        std::floor(multiples / (kMostIntervals + 1)) + 1});
-  if (Kept(values, multiples, every, track_length, distance) > kMost) {
-    // One multiple too many, unless the last is too close to the maximum's,
-    // which it first is at this k.
-    const double gap = (distance - kMillionth) / track_length;
-    every =
-        std::max(every, std::floor((1 - gap) / (kMostIntervals * share)) + 1);
+  if (shown(every) > kMostMultiples) {
+    // That one more shows unless it is too close to the maximum's mark, which
+    // it first is at this k.
+    const double closest_share = (distance - kDistanceSlack) / track_length;
+    every = std::max(
+        every, std::floor((1 - closest_share) / (kMostIntervals * share)) + 1);
   }
-  if (Kept(values, multiples, every, track_length, distance) > kMost) {
+  if (shown(every) > kMostMultiples) {
+    // The first with no more multiples than may show.
     every = std::floor(multiples / kMostIntervals) + 1;
   }
 
   std::vector<ShownMark> marks = {{.share = 0, .end = true}};
-  const int kept =
-      static_cast<int>(Kept(values, multiples, every, track_length, distance));
+  const int kept = static_cast<int>(shown(every));
   marks.reserve(static_cast<std::size_t>(kept) + 2);
   for (int i = 1; i <= kept; ++i) {
     marks.push_back({.share = values.ShareAt(i * every)});
@@ -106,7 +117,7 @@ ShownMark *MarkAt(std::vector<ShownMark> &marks, double at) {
   const auto nearest = std::ranges::min_element(
       marks, {},
       [at](const ShownMark &mark) { return std::abs(mark.share - at); });
-  return std::abs(nearest->share - at) <= kMillionth ? &*nearest : nullptr;
+  return std::abs(nearest->share - at) <= kShareSlack ? &*nearest : nullptr;
 }
 
 // The marks of a list's values: the lowest, the highest, the middle and then

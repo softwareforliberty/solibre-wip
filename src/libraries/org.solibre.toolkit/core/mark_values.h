@@ -76,7 +76,8 @@ class MarkValues {
   [[nodiscard]] double Above(double value) const;
 
   /// How many intervals there are between the end marks, a part one at the
-  /// maximum's end counted.
+  /// maximum's end counted. A list has no intervals, so this, `Even` and
+  /// `ShareAt` mean nothing for one: ask `Listed` first.
   [[nodiscard]] double Intervals() const;
 
   /// Whether the interval divides the range into a whole number of intervals.

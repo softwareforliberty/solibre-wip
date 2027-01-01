@@ -374,10 +374,10 @@ Properties SliderTickLineLook(Axis axis, const TickLineSizes &sizes) {
   // Half the knob less half a mark at the start, and half of each at the end,
   // in half units.
   (row ? properties.container.padding_left : properties.container.padding_top) =
-      Halves(sizes.knob_size - sizes.mark);
+      Halves(sizes.knob_size - sizes.mark_thickness);
   (row ? properties.container.padding_right
        : properties.container.padding_bottom) =
-      Halves(sizes.knob_size + sizes.mark);
+      Halves(sizes.knob_size + sizes.mark_thickness);
   return properties;
 }
 
