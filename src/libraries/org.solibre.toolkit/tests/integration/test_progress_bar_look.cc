@@ -15,6 +15,7 @@
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../api/harness.h"
 #include "../loopback_platform.h"
+#include "../pixels.h"
 #include "../replaced_worker.h"
 #include "api/core_access.h"
 #include "core/layout.h"
@@ -49,6 +50,7 @@ using solibre::toolkit::testing::GiveTheWorker;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::Loopback;
+using solibre::toolkit::testing::PixelsIn;
 using solibre::toolkit::testing::SentToANewWorker;
 using solibre::toolkit::testing::StageOptions;
 
@@ -314,20 +316,6 @@ LabeledDrawing DrawnLabeled(Variant variant, bool enabled) {
               rig.Join().loop->Mirror().Committed(kWindow)->tree, kWindowSize,
               variant),
           .boxes = boxes};
-}
-
-// The pixels of `image` whose centers lie in `box`.
-std::vector<std::uint32_t> PixelsIn(
-    const solibre::display::testing::Image &image, const RectF &box) {
-  std::vector<std::uint32_t> pixels;
-  for (int y = static_cast<int>(box.y);
-       y < static_cast<int>(box.y + box.height); ++y) {
-    for (int x = static_cast<int>(box.x);
-         x < static_cast<int>(box.x + box.width); ++x) {
-      pixels.push_back(image.At(x, y));
-    }
-  }
-  return pixels;
 }
 
 // R4: the label dims as a Label does, and the track and bar draw unchanged.

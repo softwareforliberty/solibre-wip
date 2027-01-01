@@ -14,11 +14,11 @@
 #include "../api/harness.h"
 #include "../app_rig.h"
 #include "../loopback_platform.h"
+#include "../pixels.h"
 #include "../replaced_worker.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/tokens.h"
-#include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
@@ -41,6 +41,7 @@ using solibre::toolkit::ProgressDialogOptions;
 using solibre::toolkit::testing::AppStage;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::PixelOf;
 using solibre::toolkit::testing::PressCloseButton;
 // jscpd:ignore-end
 
@@ -116,10 +117,6 @@ std::uint32_t PixelAt(const solibre::display::testing::Image &image,
   return image.At(static_cast<int>(box.x + (box.width * across)),
                   static_cast<int>(box.y + (box.height / 2))) &
          0xFFFFFFU;
-}
-
-std::uint32_t PixelOf(const solibre::display::Colour &colour) {
-  return solibre::display::testing::Rgb(colour.red, colour.green, colour.blue);
 }
 
 // Expects the track of `rig`, laid out at `size` and half filled, drawn in

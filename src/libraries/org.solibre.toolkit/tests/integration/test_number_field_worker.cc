@@ -6,6 +6,7 @@
 // look, also after the worker is replaced.
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -18,8 +19,10 @@
 #include "../api/harness.h"
 #include "../app_rig.h"
 #include "../loopback_platform.h"
+#include "../pixels.h"
 #include "../replaced_worker.h"
 #include "core/layout.h"
+#include "core/tokens.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
@@ -55,6 +58,8 @@ using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::KeepFrames;
 using solibre::toolkit::testing::kReturnKey;
 using solibre::toolkit::testing::NodesOf;
+using solibre::toolkit::testing::PixelOf;
+using solibre::toolkit::testing::PixelsIn;
 using solibre::toolkit::testing::SentToANewWorker;
 
 constexpr std::uint32_t kWindow = 1;
@@ -352,22 +357,31 @@ void TestTheWindowLosingKeyboardFocusCommitsNothing() {
   Expect(rig.heard.empty());
 }
 
-// The pixels of `box`, at scale 1.
-std::vector<std::uint32_t> PixelsIn(
-    const solibre::display::testing::Image &image, const RectF &box) {
-  std::vector<std::uint32_t> pixels;
-  const int bottom = static_cast<int>(box.y + box.height);
-  const int right = static_cast<int>(box.x + box.width);
-  for (int y = static_cast<int>(box.y); y < bottom; ++y) {
-    for (int x = static_cast<int>(box.x); x < right; ++x) {
-      pixels.push_back(image.At(x, y));
-    }
-  }
-  return pixels;
+// The pixel `along` units from the start of `box`, halfway down it.
+std::uint32_t PixelAt(const solibre::display::testing::Image &image,
+                      const RectF &box, int along) {
+  return image.At(static_cast<int>(box.x) + along,
+                  static_cast<int>(box.y + (box.height / 2))) &
+         0xFFFFFFU;
+}
+
+// Whether a pixel of `box` is exactly `colour`, as the middle of a text's
+// strokes is. The rounded corners are left out, as they show the window's
+// background, which a text may share its color with.
+bool Holds(const solibre::display::testing::Image &image, const RectF &box,
+           std::uint32_t colour) {
+  constexpr float kRadius = 6;
+  const RectF between{.x = box.x + kRadius,
+                      .y = box.y,
+                      .width = box.width - (2 * kRadius),
+                      .height = box.height};
+  return std::ranges::any_of(PixelsIn(image, between), [colour](auto pixel) {
+    return (pixel & 0xFFFFFFU) == colour;
+  });
 }
 
 // Covers: basic-widgets R1, R20: a field with the two buttons one above the
-// other at its end, in light and in dark.
+// other at its end, in the theme's colors in light and in dark.
 void TestTheLookInLightAndDark() {
   Rig rig;
 
@@ -385,10 +399,20 @@ void TestTheLookInLightAndDark() {
   Expect(down.width == 24 && down.height == 18);
   Expect(up.x == field.x + field.width + 4 && up.y == field.y);
   Expect(down.x == up.x && down.y == up.y + up.height);
-  const auto light = rig.Worker().Drawn(tree, kSize, Variant::kLight);
-  const auto dark = rig.Worker().Drawn(tree, kSize, Variant::kDark);
-  for (const RectF &box : {field, up, down}) {
-    Expect(PixelsIn(light, box) != PixelsIn(dark, box));
+  for (const Variant variant : {Variant::kLight, Variant::kDark}) {
+    const auto image = rig.Worker().Drawn(tree, kSize, variant);
+    const auto colour = [&rig, variant](const char *role) {
+      return PixelOf(solibre::display::ResolveColour(rig.Worker().ThemeOf(),
+                                                     variant, role));
+    };
+    // The border is the field's edge, and its fill lies before its text.
+    Expect(PixelAt(image, field, 0) == colour("field.border"));
+    Expect(PixelAt(image, field, 4) == colour("field.fill"));
+    Expect(Holds(image, field, colour("text.body")));
+    for (const RectF &button : {up, down}) {
+      Expect(PixelAt(image, button, 3) == colour("button.fill"));
+      Expect(Holds(image, button, colour("button.text")));
+    }
   }
 }
 
