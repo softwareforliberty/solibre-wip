@@ -8,7 +8,7 @@ Paths: `<D>` is `src/services/org.solibre.display`, `<K>` is
 
 A library (the libraries guide) for the toolkit, whose public API grows, and a
 desktop app, the demo, which shows it. The display service gains theme roles
-and no code.
+and one fix to its worker, and no other code.
 
 ## Approach
 
@@ -212,6 +212,13 @@ slider (box, report-size while marks are on)
   mode turns it compact. A strip left behind by a compact pane stays as it was,
   hidden.
 
+### Display worker (`<D>/display-worker/core/window_scene.cc`)
+
+- **Job:** R10's first frames. A window's scene notes the boxes that ask for
+  their size when it is shown, as on each later commit, so its first layout
+  sends their `box-sized`.
+- **Interface:** none changes: no message, field or protocol version.
+
 ## Boundary types
 
 | Boundary | Types | Converted in |
@@ -280,7 +287,8 @@ Two branches are open beside this one. Conflicts are likely in:
 
 This task leaves alone the `Makefile`, `edits.*`, `widget_node.*`, `node_state.*`,
 `window_model.*`, `dispatch.*`, the protocol and the worker, which
-`controls-state-in-app-part-1` changes. Whichever branch merges second takes
+`controls-state-in-app-part-1` changes, but for one line of the worker's
+`window_scene.cc`. Whichever branch merges second takes
 `demo-boxes.txt` and the pictures again after its rebase, never by hand.
 
 ## Testing
@@ -305,7 +313,9 @@ This task leaves alone the `Makefile`, `edits.*`, `widget_node.*`, `node_state.*
 - **R10, R16 to R18, R31, R34, with the real worker:** beside
   `test_pointer_loop.cc`. They hold the app's turn back to show that nothing
   moves until it answers, and resize a window to show the marks move with the
-  track in one frame.
+  track in one frame. A window that commits nothing after it opens shows its
+  marks, and `test_window_scene.cc` checks that a box which asks in the first
+  commit is told its size once.
 - **`slider ticks` case (R23):** `slider_ticks_case.h`, run by the program that
   runs `slider_case.h`. Its run lets the worker lay out and report the lengths
   before the picture is taken, which `slider_case.h` doesn't do, as without
@@ -339,7 +349,7 @@ finds them and doesn't change.
 | R6 | Mark values; Tick layout |
 | R7 | Tick line |
 | R8, R9 | Tick layout |
-| R10 | Tick line; Slider (flows 2, 3) |
+| R10 | Tick line; Slider (flows 2, 3); Display worker |
 | R11, R12, R13 | Tick layout; Looks; Tick line |
 | R14 | Theme; Tick line |
 | R15 | Tick layout |
@@ -382,3 +392,4 @@ a rule for them would be a gate change for little gain:
 | --- | --- | --- | --- |
 | 2027-01-01 | Stack sidebar (new, R35) | The strip is made only while the pane is compact | Making it in the demo's first turn took the turn past the limit of 4,096 changes |
 | 2027-01-01 | Demo (Testing) | The check at 360 units wide is in `test_demo_worker.cc` | `test_demo_window.cc` runs over a fake platform, which lays nothing out |
+| 2027-01-01 | Display worker (new) | A window's scene notes the boxes that ask for their size when it is shown, not only on a later commit | A window that committed nothing more showed a slider with no marks (R10). Approved by the user |

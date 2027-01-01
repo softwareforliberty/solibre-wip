@@ -104,6 +104,14 @@ class Rig {
     }
   }
 
+  // Shows the window anew with what the app has set, as a window's first
+  // commit does: its scene hears `OnCreate`, and of no commit.
+  void Create() {
+    (void)trees_.Commit();
+    scene_ = std::make_unique<WindowScene>(1, trees_.Committed(1)->tree);
+    scene_->OnCreate(kNow, styling_);
+  }
+
   // Commits what the app changed and tells the scene.
   void Commit(std::int64_t now = kNow) {
     const solibre::display::CommitResult result = trees_.Commit();
@@ -2915,6 +2923,20 @@ void TestABoxThatReportsSizeIsToldItOnceAndAgainOnlyWhenItChanges() {
   Expect(Sized(rig) == "5:30x10 ");
 }
 
+// Covers: toolkit-showcase R21, slider-follow-ups R10: a box that asks in the
+// window's first commit is told its size with no second commit, and a later
+// commit that leaves its size alone doesn't tell it again.
+void TestABoxThatAsksInTheFirstCommitIsToldItsSizeOnce() {
+  Rig rig;
+  ReportingBox(rig, 10);
+  rig.Create();
+  (void)rig.Frame();
+  Expect(Sized(rig) == "5:10x10 ");
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Sized(rig).empty());
+}
+
 // What `TakeHovered` gave, as `1:5+ ` for the pointer coming onto node 5 of
 // window 1 and `1:5- ` for it leaving.
 std::string Told(Rig &rig) {
@@ -3577,5 +3599,6 @@ int main() {
   TestHoveredGivesALeaveThenAnEnterAsThePointerCrossesTwoButtons();
   TestHoveredIsOnlyForButtonsThatAskedAndEndsWithTheButton();
   TestABoxThatReportsSizeIsToldItOnceAndAgainOnlyWhenItChanges();
+  TestABoxThatAsksInTheFirstCommitIsToldItsSizeOnce();
   return check_status();
 }

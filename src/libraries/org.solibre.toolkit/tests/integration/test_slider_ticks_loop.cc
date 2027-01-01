@@ -2,8 +2,6 @@
 //
 // A slider's tick marks in a real worker's layout: each is where the knob is at
 // its value, and a resize moves them with the track before the app hears of it.
-// A window reports no size before its second commit, so each case commits a
-// change once the window is open.
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <cmath>
@@ -129,8 +127,6 @@ void CheckMarksMeetTheKnob(double scale, int length, Orientation orientation,
     Expect(slider.SetValue(value).has_value());
   };
 
-  InTheApp(rig, [turn_to] { turn_to(1); });
-  InTheApp(rig, [turn_to] { turn_to(0); });
   for (int mark = 0; mark <= 10; ++mark) {
     rig.Loop().Then([&, mark] {
       const auto at = static_cast<std::size_t>(vertical ? 10 - mark : mark);
@@ -158,6 +154,17 @@ void TestEachMarkIsWithinADevicePixelOfTheKnobAtItsValue() {
 }
 
 // Covers: slider-follow-ups R10
+void TestAWindowThatCommitsNothingMoreShowsItsMarks() {
+  Rig rig;
+  Slider &slider = SliderIn(rig, 50);
+  Expect(slider.SetTickMarks().has_value());
+
+  rig.Loop().Then([&] { Expect(MarkBoxes(rig, slider).size() == 11); });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: slider-follow-ups R10
 void TestAResizeMovesTheMarksWithTheTrackInOneFrame() {
   Rig rig;
   Slider &slider = SliderIn(rig, 0);
@@ -165,9 +172,6 @@ void TestAResizeMovesTheMarksWithTheTrackInOneFrame() {
   Expect(slider.SetTickMarks().has_value());
   constexpr SizeD kSmaller{.width = 300, .height = 400};
 
-  InTheApp(rig, [&slider] { Expect(slider.SetValue(1).has_value()); });
-  rig.Loop().Then([] {});
-  rig.Loop().Then([] {});
   rig.Loop().Then([&] {
     Expect(!MarkBoxes(rig, slider).empty());
     Expect(rig.Worker()
@@ -210,14 +214,6 @@ void PressAt(Rig &rig, double x, double y) {
   }
 }
 
-// Has the app commit twice more, as a window reports no size before, and
-// leaves `slider` at 50.
-void CommitAgain(Rig &rig, Slider &slider) {
-  InTheApp(rig, [&slider] { Expect(slider.SetValue(51).has_value()); });
-  InTheApp(rig, [&slider] { Expect(slider.SetValue(50).has_value()); });
-  rig.Loop().Then([] {});
-}
-
 // Presses a slider of 160 units at 50, marked every 10 percent: near the top
 // of its knob, on the mark for 90 and on the space beside the mark for 30, and
 // checks the value after each. A disabled slider takes none of them.
@@ -227,7 +223,6 @@ void CheckPresses(TickMarkBar bar, bool enabled) {
   Expect(slider.SetTickMarkBar(bar).has_value());
   Expect(slider.SetTickMarks().has_value());
   Expect(slider.SetEnabled(enabled).has_value());
-  CommitAgain(rig, slider);
 
   const auto press = [&rig, &slider](
                          const std::function<std::pair<double, double>()> &at,
@@ -321,7 +316,7 @@ void CheckPressesPastTheBox(Rig &rig, Slider &slider, bool vertical) {
 }
 
 // A slider at 50 in the rig, marked every 10 percent, at its own thickness or
-// at `thickness`, which the next commit shows.
+// at `thickness`.
 Slider &MarkedSliderIn(Rig &rig, Orientation orientation, TickMarkBar bar,
                        std::optional<int> thickness) {
   Slider &slider = SliderIn(rig, 50, orientation);
@@ -333,7 +328,6 @@ Slider &MarkedSliderIn(Rig &rig, Orientation orientation, TickMarkBar bar,
   }
   Expect(slider.SetTickMarkBar(bar).has_value());
   Expect(slider.SetTickMarks().has_value());
-  CommitAgain(rig, slider);
   return slider;
 }
 
@@ -393,6 +387,7 @@ int main() {
   TestAPressOnTheKnobAMarkAndTheSpaceRoundIt();
   TestEachMarkIsWithinADevicePixelOfTheKnobAtItsValue();
   TestAResizeMovesTheMarksWithTheTrackInOneFrame();
+  TestAWindowThatCommitsNothingMoreShowsItsMarks();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

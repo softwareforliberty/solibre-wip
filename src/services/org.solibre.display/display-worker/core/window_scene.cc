@@ -1164,6 +1164,7 @@ void WindowScene::FindWantedRows(std::int64_t now) {
 }
 
 void WindowScene::OnCreate(std::int64_t now, const Styling &styling) {
+  NoteSizeBoxes();
   motion_.OnCreate(*tree_, now, {.theme = styling.theme, .variant = variant_});
 }
 

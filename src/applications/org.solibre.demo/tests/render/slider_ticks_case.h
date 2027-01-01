@@ -98,7 +98,7 @@ inline display::testing::Image SliderTicksImage(display::Variant variant,
   solibre::testing::Expect(content.has_value());
   toolkit::Box &board = content->get();
   // jscpd:ignore-end
-  toolkit::Slider &first = Marked(board, 0, 0);
+  Marked(board, 0, 0);
   Marked(board, 1, 50);
   Marked(board, 2, 100);
   const std::uint32_t focused =
@@ -113,16 +113,7 @@ inline display::testing::Image SliderTicksImage(display::Variant variant,
     solibre::testing::Expect(upright.SetTickMarks().has_value());
     x += 48;
   }
-  // A window reports no size before its second commit, so the app commits a
-  // change once it is open, and then has turns to hear the sizes and send the
-  // marks.
-  for (const double value : {1.0, 0.0}) {
-    joined.loop->Then([&joined, &first, value] {
-      joined.application.Post([&first, value] {
-        solibre::testing::Expect(first.SetValue(value).has_value());
-      });
-    });
-  }
+  // The app has turns to hear the sizes and send the marks.
   joined.loop->Then([] {});
   joined.loop->Then([] {});
   solibre::testing::Expect(joined.Run() == 1);

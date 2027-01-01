@@ -16,6 +16,8 @@ marks. A slider without tick marks doesn't change.
 - Locking the knob to them, as an option.
 - Their theme roles.
 - The demo's Slider section, tests, reference pictures and docs.
+- One fix in the display service: a box that asks for its size in a window's
+  first commit is told it on the window's first layout.
 
 **Out of scope:**
 
@@ -212,7 +214,8 @@ defaults.
   track in the same frame. Which marks are left out may follow once the app
   has heard the new length; until then those shown before stay. A slider whose
   length the app doesn't know yet may show its first frame without marks.
-  Nothing else in the window moves when they appear.
+  They then appear with no other change by the app, in a window it opens and
+  leaves alone too. Nothing else in the window moves when they appear.
 
 ### How they look
 
@@ -401,7 +404,10 @@ std::expected<void, Error> SetLocksToTickMarks(bool locks);
 message, message number or field. The marks are `box` nodes with properties
 that `set-box` has today, and the app can hear a slider's length through the
 existing `report-size` and `box-sized`. So nothing here clashes with
-`vibe/controls-state-in-app-part-1`.
+`vibe/controls-state-in-app-part-1`. The one change to what the worker does:
+it sends `box-sized` for a box that asks in a window's first commit on that
+window's first layout, as toolkit-showcase R21 says, where it waited for a
+second commit.
 
 ## Quality requirements
 
@@ -511,3 +517,4 @@ None.
 | 2027-01-01 | R35 (new) | A stack sidebar makes its compact strip only while it is compact | With R20's new sliders the demo's first turn wanted 4,147 changes, over the limit of 4,096: the toolkit stopped at 4,093 and the compact strip lost every row after `Controls`, with no error. After, the turn counts 3,737 |
 | 2027-01-01 | R20, A5 | The two upright sliders with tick marks are labeled `Vertical marks` and `Vertical marks, step` | The longer labels didn't fit two abreast in the 312 units of content at the least window width (R21) |
 | 2027-01-01 | Interfaces | `SetTickMarkValues` takes its list by value | It keeps the list it is given, so it takes it to move from; calls are written and behave the same |
+| 2027-01-01 | R10, Scope, Interfaces | The marks appear in a window that commits nothing after it opens, for which the worker sends `box-sized` on a window's first layout | The worker noted the asking boxes only on a later commit, so such a window showed no marks, for good. Approved by the user |

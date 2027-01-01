@@ -370,18 +370,11 @@ void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
   CheckRightWaitsForTheAppAndGivesSeventyFive(rig, slider);
 }
 
-// A slider at 50, locked to marks every 25, which show by the next step: a
-// window reports no size before the app commits again.
+// A slider at 50, locked to marks every 25, which show by the next step.
 Slider &LockedSliderIn(Rig &rig) {
   Slider &slider = SliderIn(rig, 50);
   Expect(slider.SetTickMarkInterval(25).has_value());
   Expect(slider.SetLocksToTickMarks(true).has_value());
-  for (const double value : {75.0, 50.0}) {
-    rig.Loop().Then([&rig, &slider, value] {
-      rig.joined.application.Post(
-          [&slider, value] { Expect(slider.SetValue(value).has_value()); });
-    });
-  }
   rig.Loop().Then([&slider] {
     // The marks' line holds a cell before its first mark and one for each.
     const auto &lines = CoreAccess::StateOf(slider).Children();
