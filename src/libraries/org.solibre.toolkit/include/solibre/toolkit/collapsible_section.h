@@ -51,8 +51,9 @@ class SOLIBRE_TOOLKIT_EXPORT CollapsibleSection final : public Widget {
   ~CollapsibleSection() override;
 
   /// Sets the title. `Error::kOutOfRange` for one `Make` refuses, changing
-  /// nothing.
-  [[nodiscard]] std::expected<void, Error> SetTitle(const std::string &title);
+  /// nothing. In a turn already full of changes, the window may keep the old
+  /// title.
+  [[nodiscard]] std::expected<void, Error> SetTitle(std::string title);
   /// The title.
   [[nodiscard]] const std::string &Title() const;
   /// Expands or collapses the section, without calling `OnToggled`.

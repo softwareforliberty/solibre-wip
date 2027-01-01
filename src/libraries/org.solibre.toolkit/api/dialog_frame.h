@@ -72,8 +72,8 @@ class DialogState {
   }
 
   /// Sets the dialog's text: the label's refusal, and then the old text stays.
-  [[nodiscard]] std::expected<void, Error> SetText(const std::string &text) {
-    return text_->SetText(text);
+  [[nodiscard]] std::expected<void, Error> SetText(std::string text) {
+    return text_->SetText(std::move(text));
   }
 
   /// Enables or disables the button at `index` from the start of the row. A

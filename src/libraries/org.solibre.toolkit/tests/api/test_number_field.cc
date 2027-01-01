@@ -196,8 +196,11 @@ void TestTypedTextEnablesTheButtonsAsItIsTypedAndIsWhatTheValueReads() {
 void TestALinkedLabelAndSetLabelNameTheField() {
   Harness harness;
   Box &box = ContentOf<Box>(harness);
-  Label &label = box.Add(std::make_unique<Label>(std::string("Width"))).value();
-  NumberField &number_field = box.Add(std::make_unique<NumberField>()).value();
+  auto added = box.Add(std::make_unique<Label>(std::string("Width")));
+  auto field = box.Add(std::make_unique<NumberField>());
+  Expect(added.has_value() && field.has_value());
+  Label &label = added->get();
+  NumberField &number_field = field->get();
   Expect(label.SetFor(number_field).has_value());
 
   // Nodes: the box 1, the label 2, the number field's row 3 and its field 4.

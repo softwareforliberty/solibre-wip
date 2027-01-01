@@ -105,8 +105,8 @@ ProgressDialog::Show(Application &application,
       });
 }
 
-std::expected<void, Error> ProgressDialog::SetText(const std::string &text) {
-  return detail::DialogFrame::State(*this).SetText(text);
+std::expected<void, Error> ProgressDialog::SetText(std::string text) {
+  return detail::DialogFrame::State(*this).SetText(std::move(text));
 }
 
 std::expected<void, Error> ProgressDialog::SetValue(

@@ -336,6 +336,20 @@ void TestTheCheckRunsForTheStartingTextAndDisablesOk() {
   Expect(!OkIsEnabled(harness));
 }
 
+// A `std::function` that holds nothing, as an app passing on one it never set
+// gives, is no check.
+void TestAnEmptyCheckIsNoCheck() {
+  Harness harness;
+  const std::function<bool(const std::string &)> unset;
+  Expect(
+      InputDialog::Show(harness.App(), std::nullopt, "T", "x", {.check = unset})
+          .has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(OkIsEnabled(harness));
+}
+
 void TestTheCheckRunsAfterEachEdit() {
   Harness harness;
   std::vector<std::string> seen;
@@ -436,6 +450,7 @@ int main() {
   TestTheFieldHoldsTheMaximumLengthAsked();
   TestAFieldOptionOutsideItsLimitsIsRefusedShowingNothing();
   TestTheCheckRunsForTheStartingTextAndDisablesOk();
+  TestAnEmptyCheckIsNoCheck();
   TestTheCheckRunsAfterEachEdit();
   TestWhileTheCheckSaysNoEnterAnswersNothing();
   TestAClickOnOkAfterARefusedEditAnswersNothing();

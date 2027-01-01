@@ -75,12 +75,11 @@ CollapsibleSection::Make(Application &application, const std::string &title) {
   return section;
 }
 
-std::expected<void, Error> CollapsibleSection::SetTitle(
-    const std::string &title) {
+std::expected<void, Error> CollapsibleSection::SetTitle(std::string title) {
   if (!detail::IsTitle(title, kMostTitle)) {
     return std::unexpected(Error::kOutOfRange);
   }
-  title_ = title;
+  title_ = std::move(title);
   Refresh();
   return {};
 }

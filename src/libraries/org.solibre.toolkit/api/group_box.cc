@@ -79,16 +79,16 @@ std::expected<std::unique_ptr<GroupBox>, Error> GroupBox::Make(
 }
 
 std::expected<void, Error> GroupBox::SetTitle(
-    const std::optional<std::string> &title) {
+    std::optional<std::string> title) {
   if (!TitleOk(title)) {
     return std::unexpected(Error::kOutOfRange);
   }
-  title_ = title;
-  Ignore(title_label_->SetText(title.value_or("")));
+  title_ = std::move(title);
+  Ignore(title_label_->SetText(title_.value_or("")));
   // Gives way to a name `SetLabel` gave.
-  Ignore(detail::edit::SetButtonLabel(Node().State(), title.value_or("")));
+  Ignore(detail::edit::SetButtonLabel(Node().State(), title_.value_or("")));
   // A row is a box, which can always be hidden.
-  Ignore(detail::Parts::Hide(*title_row_, !title));
+  Ignore(detail::Parts::Hide(*title_row_, !title_));
   return {};
 }
 

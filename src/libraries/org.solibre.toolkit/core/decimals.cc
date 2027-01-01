@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -65,9 +64,7 @@ Decimal RoundTo(double value, int places) {
   char *const end = buffer.data() + buffer.size();
   const auto written =
       std::to_chars(buffer.data(), end, value, std::chars_format::fixed);
-  const std::string_view digits(
-      buffer.data(),
-      static_cast<std::size_t>(std::distance(buffer.data(), written.ptr)));
+  const std::string_view digits(buffer.data(), written.ptr);
   // A finite number's fixed digits always read as a number.
   return ParseDecimal(digits, places).value_or(Decimal{.places = places});
 }

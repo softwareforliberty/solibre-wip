@@ -189,7 +189,10 @@ the field stays. Only the number field calls it.
 - **Interface:** `DialogState`, moved out of `dialog.cc`, and
   `DialogFrame::Open(application, dialog, owner, title, text, shape)`. The
   shape is the buttons, an optional content widget that goes between the text
-  and the buttons, the height, and whether there is a close button.
+  and the buttons, the height, and whether there is a close button. It also
+  says whether the one button is both cancel and default (`message`, for
+  `MessageDialog`), and whether there may be none (`may_be_buttonless`, for
+  the progress dialog).
   `DialogState` keeps the text's label and the buttons, which a dialog
   reaches only through its `SetText(text)`, which passes on the label's
   refusal, and `EnableButton(index, bool)`.
@@ -221,7 +224,7 @@ owner and stacking, its text, that it can't be resized, who owns it, `Raise`,
   - `std::string start`, empty as a field's text may be;
   - `std::optional<std::string> placeholder`;
   - `std::optional<int> max_length`, `TextField`'s own when none;
-  - `std::optional<std::function<bool(const std::string &)>> check`;
+  - `std::function<bool(const std::string &)> check`, empty for every text;
   - `std::string ok = "OK"` and `std::string cancel = "Cancel"`, as
     `MessageDialog`'s button has a default.
 - **Entry points:** `<solibre/toolkit/input_dialog.h>`.
@@ -469,4 +472,5 @@ window.
 | 2026-12-31 | Stepper | `SetFirstFocus(bool)` added | The demo's stepper must not take the window's first focus (toolkit-showcase R31) |
 | 2027-01-01 | Number field, Number field model | Renamed from the stepper, with its class, files and demo section | The user's decision (spec change log) |
 | 2027-01-01 | Decimals | A number too large becomes one more than the largest count, not that count | The number field took a value beyond a limit of 1,000,000,000 at 6 places for the limit |
+| 2027-01-01 | Input dialog | `check` is a `std::function`, not an optional one | An engaged optional holding an empty function was called, which ends a build without exceptions |
 | 2027-01-01 | Turn's changes | A node that leaves unsent takes back what it added to the turn's count, and nothing once that transaction has gone | Rebuilt content filled the turn; taking back after a transaction had gone wrapped the count and froze every window's edits |

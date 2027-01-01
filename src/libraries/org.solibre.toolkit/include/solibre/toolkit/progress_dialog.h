@@ -59,7 +59,7 @@ class SOLIBRE_TOOLKIT_EXPORT ProgressDialog final : public Dialog {
 
   /// Sets the dialog's text, which the dialog keeps its size for. A text that
   /// showing the dialog would refuse is refused, and the old one stays.
-  [[nodiscard]] std::expected<void, Error> SetText(const std::string &text);
+  [[nodiscard]] std::expected<void, Error> SetText(std::string text);
   /// Sets the bar's value as `ProgressBar::SetValue` does. Reaching 1 leaves
   /// the dialog open.
   [[nodiscard]] std::expected<void, Error> SetValue(

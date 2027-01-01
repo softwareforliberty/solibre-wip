@@ -31,8 +31,7 @@ struct InputDialogOptions {
   /// Says whether a text is acceptable, or none for every text. It runs for
   /// the starting text and after each edit, and while it says no, the default
   /// button is disabled and Enter answers nothing.
-  std::optional<std::function<bool(const std::string &text)>> check =
-      std::nullopt;
+  std::function<bool(const std::string &text)> check = nullptr;
   /// The default button's text, 1 to 64 bytes.
   std::string ok = "OK";
   /// The cancel button's text, 1 to 64 bytes.

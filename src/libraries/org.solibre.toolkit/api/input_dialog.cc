@@ -79,7 +79,7 @@ std::expected<std::reference_wrapper<InputDialog>, Error> InputDialog::Show(
   detail::DialogState &state = detail::DialogFrame::State(*dialog);
   if (options.check) {
     const auto judge =
-        [&state, check = *std::move(options.check)](const std::string &value) {
+        [&state, check = std::move(options.check)](const std::string &value) {
           state.EnableButton(kOkButton, check(value));
         };
     judge(asked.Text());

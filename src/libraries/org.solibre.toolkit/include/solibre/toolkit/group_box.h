@@ -47,9 +47,10 @@ class SOLIBRE_TOOLKIT_EXPORT GroupBox final : public Widget {
   ~GroupBox() override;
 
   /// Sets or removes the title. `Error::kOutOfRange` for one `Make` refuses,
-  /// changing nothing.
+  /// changing nothing. In a turn already full of changes, the window may keep
+  /// the old title.
   [[nodiscard]] std::expected<void, Error> SetTitle(
-      const std::optional<std::string> &title);
+      std::optional<std::string> title);
   /// The title, or none.
   [[nodiscard]] const std::optional<std::string> &Title() const;
 
