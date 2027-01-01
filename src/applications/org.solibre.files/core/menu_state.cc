@@ -52,8 +52,7 @@ MenuState MenuStateOf(const MenuFacts &facts) {
       .enclosing_folder = target && facts.can_enclose,
       .go_to = target,
       .undo_title = facts.undo_title,
-      .hidden_title =
-          facts.hidden_shown ? "Hide Hidden Files" : "Show Hidden Files",
+      .hidden_checked = facts.hidden_shown,
   };
 }
 

@@ -208,11 +208,11 @@ void TestTheUndoItemTakesItsTitleAndStateFromTheStep() {
   Expect(!MenuStateOf(Window()).undo);
 }
 
-void TestTheHiddenFilesItemsTitleFollowsTheWindow() {
+void TestTheHiddenFilesItemsMarkFollowsTheWindow() {
   MenuFacts facts = Window();
-  Expect(MenuStateOf(facts).hidden_title == "Show Hidden Files");
+  Expect(!MenuStateOf(facts).hidden_checked);
   facts.hidden_shown = true;
-  Expect(MenuStateOf(facts).hidden_title == "Hide Hidden Files");
+  Expect(MenuStateOf(facts).hidden_checked);
 }
 
 void TestBackAndForwardFollowTheHistoryEnds() {
@@ -282,7 +282,7 @@ int main() {
   TestEmptyTrashFollowsTheTrashHoldingAnEntry();
   TestTheSidebarItemsFollowWhatMayBePinnedOrUnpinned();
   TestTheUndoItemTakesItsTitleAndStateFromTheStep();
-  TestTheHiddenFilesItemsTitleFollowsTheWindow();
+  TestTheHiddenFilesItemsMarkFollowsTheWindow();
   TestBackAndForwardFollowTheHistoryEnds();
   TestEnclosingFolderNeedsAWindowWithAnEnclosingFolder();
   TestEnabledGivesTheStateOfEachCommandsItem();

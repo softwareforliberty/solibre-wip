@@ -312,6 +312,8 @@ isn't the glossary's bundle Kind.
 - **R24:** Show Hidden Files and Hide Hidden Files (the item's title as the
   target window is; Super+Shift+., R41) show or leave out hidden entries in
   that window only. A new window leaves them out.
+  Now: the item is always `Show Hidden Files`, a checkable item (toolkit-polish
+  R46) checked while the target window shows hidden entries.
 - **R25:** A regular file's kind text and icon come from its extension,
   as [Kinds](#kinds) says; one with no listed extension stays `Document`
   with the `document` icon.
@@ -475,7 +477,7 @@ isn't the glossary's bundle Kind.
 | | `Move to Trash`, `Put Back`, `Empty Trash…` | R7, R9, R10 |
 | | `Add to Sidebar`, `Remove from Sidebar` | R19 |
 | `Edit` | `Undo …` (Super+Z) | R12 |
-| `View` | `Show Hidden Files` / `Hide Hidden Files`, `Filter` (Super+F) | while Files has a window |
+| `View` | `Show Hidden Files` (checked while shown), `Filter` (Super+F) | while Files has a window |
 | `Go` | `Back`, `Forward`, `Go to Folder…` (Super+Shift+G) | Back and Forward at desktop R55's ends |
 
 With no folder window, every item but `New Window` is disabled: each acts on
@@ -692,3 +694,4 @@ None.
 | 2026-12-25 | R26 | A `Now: toolkit-polish R34, R45` line: the bar is full-width and small, 22 high, holding one growing centered label | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-31 | Out of scope, R3, R4, R7, R11, R14, R15, R19, R29, R41, Menus, Messages, Trash folder | `Now: files-whole-filesystem` lines: Files reaches the whole filesystem (Computer, path bar from `Computer`, any absolute path in Go to Folder with `Type a path that starts with / or ~`, Enclosing Folder on Super+Up, pins and remembered windows anywhere, Trash origins anywhere outside the Trash); New Folder, Rename, Duplicate and Move to Trash are disabled where the folder isn't writable | files-whole-filesystem R17 (build batch 6, entry 6.1) |
 | 2027-01-01 | R14 | A `Now:` line: `‹`, `›` and the filter field never shrink; the path bar's place takes the toolbar's shortfall | A deep folder's path bar shrank Back and Forward until their arrows were hidden (user report) |
+| 2027-01-01 | R24, Menus | A `Now:` line: the item stays `Show Hidden Files` and carries a check mark while hidden entries show, instead of its title becoming `Hide Hidden Files` | The user asked for a checked item, which the toolkit has had since toolkit-polish R46 |

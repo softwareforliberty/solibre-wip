@@ -189,6 +189,10 @@ bool ItemEnabled(const Rig &rig, const std::string &title) {
   return ItemNamed(rig, title).value_or(app::MenuItem{}).enabled;
 }
 
+bool ItemChecked(const Rig &rig, const std::string &title) {
+  return ItemNamed(rig, title).value_or(app::MenuItem{}).checked;
+}
+
 void Pick(Rig &rig, const std::string &title) {
   Expect(rig.Worker()
              .Core()
@@ -839,8 +843,9 @@ void TestEnterDoesNothingInTheEmptyTrashQuestion() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: files-app R29: Files opens a window for each remembered window, on
-// its folder, and the record follows a change.
+// Covers: files-app R24, R29: Files opens a window for each remembered window,
+// on its folder, and the record follows a change; Show Hidden Files keeps its
+// title and carries a check mark while the window shows hidden entries.
 void TestRememberedWindowsOpenAndTheirChangesAreRecorded() {
   Rig rig(
       [](Rig &made) {
@@ -856,6 +861,10 @@ void TestRememberedWindowsOpenAndTheirChangesAreRecorded() {
     Expect((Made(rig) == std::vector<std::uint32_t>{1, 2}));
     Expect(TitleOf(rig, 1) == "Documents" && TitleOf(rig, 2) == "Home");
     Focus(rig, 1);
+    Expect(ItemNamed(rig, "Show Hidden Files")
+               .value_or(app::MenuItem{})
+               .checkable);
+    Expect(!ItemChecked(rig, "Show Hidden Files"));
     Pick(rig, "Show Hidden Files");
   });
   Wait(rig, 1);
@@ -864,6 +873,9 @@ void TestRememberedWindowsOpenAndTheirChangesAreRecorded() {
     Expect(rig.windows.Records().size() == 2 &&
            rig.windows.Records().at(0).hidden);
     Expect(rig.windows.Records().at(0).descending);
+    Expect(ItemChecked(rig, "Show Hidden Files"));
+    Expect(ItemsOf(rig, "View") ==
+           (std::vector<std::string>{"Show Hidden Files|", "Filter|Super+F"}));
   });
   rig.RunWithNothingRejected();
 }
@@ -996,7 +1008,7 @@ void TestAMenuPickClosesTheRenameFieldAndClearsTheMessage() {
     PressKey(rig, 1, kLetterX, "x");
   });
   Wait(rig, 1);
-  rig.Loop().Then([&rig] { Pick(rig, "Hide Hidden Files"); });
+  rig.Loop().Then([&rig] { Pick(rig, "Show Hidden Files"); });
   Wait(rig, 1);
   Wait(rig, 100);
   rig.Loop().Then([&rig] {

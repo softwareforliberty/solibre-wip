@@ -69,7 +69,8 @@ starts with / or ~`, and a path that isn't a folder shows `There's no folder at
 Super+F, or the filter field, narrows the rows to the names that contain what you
 type, without regard to case; Escape clears it. Click a column header to sort by it
 and again to reverse. `Show Hidden Files` in the `View` menu shows the entries whose
-names begin with `.` in that window.
+names begin with `.` in that window, and carries a check mark while they show;
+pick it again to leave them out.
 
 ## See what something is
 

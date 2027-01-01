@@ -148,6 +148,28 @@ constexpr std::array<Spec, 19> kSpecs{{
      .ellipsis = true},
 }};
 
+// Adds the item of `spec` to `menu`, after a separator when it has one: the
+// item, or null when the toolkit refused. Show Hidden Files is checkable from
+// the start, so the menu keeps the mark's place before the first state comes
+// (R24).
+toolkit::MenuItem *AddSpecItem(toolkit::Menu &menu, const Spec &spec) {
+  if (spec.separated && !menu.AddSeparator()) {
+    return nullptr;
+  }
+  const std::string title =
+      spec.ellipsis ? std::string(spec.title).append(fileoperations::kEllipsis)
+                    : std::string(spec.title);
+  const auto item = menu.AddItem(title, spec.shortcut);
+  if (!item) {
+    return nullptr;
+  }
+  if (spec.command == Command::kToggleHidden &&
+      !item->get().SetChecked(false)) {
+    return nullptr;
+  }
+  return &item->get();
+}
+
 }  // namespace
 
 FilesMenus::FilesMenus(toolkit::Application &application, Picked picked)
@@ -165,19 +187,12 @@ bool FilesMenus::Build() {
       menu = &added->get();
       menu_title = spec.menu;
     }
-    if (spec.separated && !menu->AddSeparator()) {
+    toolkit::MenuItem *const item = AddSpecItem(*menu, spec);
+    if (item == nullptr) {
       return false;
     }
-    const std::string title =
-        spec.ellipsis
-            ? std::string(spec.title).append(fileoperations::kEllipsis)
-            : std::string(spec.title);
-    const auto item = menu->AddItem(title, spec.shortcut);
-    if (!item) {
-      return false;
-    }
-    item->get().OnPicked([this, command = spec.command] { picked_(command); });
-    items_.at(static_cast<std::size_t>(spec.command)) = &item->get();
+    item->OnPicked([this, command = spec.command] { picked_(command); });
+    items_.at(static_cast<std::size_t>(spec.command)) = item;
   }
   return true;
 }
@@ -195,8 +210,8 @@ void FilesMenus::Apply(const MenuState &state) {
       const auto titled = item->SetTitle(state.undo_title);
       static_cast<void>(titled);
     } else if (spec.command == Command::kToggleHidden) {
-      const auto titled = item->SetTitle(state.hidden_title);
-      static_cast<void>(titled);
+      const auto checked = item->SetChecked(state.hidden_checked);
+      static_cast<void>(checked);
     }
   }
 }

@@ -54,7 +54,8 @@ struct MenuFacts {
   bool can_enclose = false;
 };
 
-/// Each item's enabled state, and the two titles that change.
+/// Each item's enabled state, the undo item's title and the hidden item's
+/// check mark.
 struct MenuState {
   bool new_window = false;
   bool new_folder = false;
@@ -76,8 +77,8 @@ struct MenuState {
   bool enclosing_folder = false;
   bool go_to = false;
   std::string undo_title;
-  /// `Show Hidden Files` or `Hide Hidden Files`.
-  std::string hidden_title;
+  /// Whether `Show Hidden Files` shows its check mark.
+  bool hidden_checked = false;
 
   /// Whether the item of `command` is enabled.
   [[nodiscard]] bool Enabled(Command command) const;

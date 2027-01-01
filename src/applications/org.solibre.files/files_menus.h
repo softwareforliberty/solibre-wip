@@ -32,7 +32,8 @@ class FilesMenus {
   /// Makes the four menus, with a separator between the `File` groups;
   /// whether the toolkit let it.
   [[nodiscard]] bool Build();
-  /// Gives each item its enabled state and the two items their titles.
+  /// Gives each item its enabled state, Undo its title and Show Hidden Files
+  /// its check mark.
   void Apply(const MenuState &state);
 
  private:

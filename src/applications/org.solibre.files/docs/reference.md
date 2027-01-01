@@ -51,7 +51,7 @@ resizable.
 | --- | --- |
 | `File` | `New Window` (Super+N), `New Folder` (Super+Shift+N), `Open` (Super+O), `Close Window`; `Properties` (Super+I), `Rename`, `Duplicate` (Super+D); `Move to Trash`, `Put Back`, `Empty Trash…`; `Add to Sidebar`, `Remove from Sidebar` |
 | `Edit` | `Undo …` (Super+Z) |
-| `View` | `Show Hidden Files` or `Hide Hidden Files`, `Filter` (Super+F) |
+| `View` | `Show Hidden Files` (checked while hidden entries show), `Filter` (Super+F) |
 | `Go` | `Back`, `Forward`, `Enclosing Folder`, `Go to Folder…` (Super+Shift+G) |
 
 An item that can't act is disabled. Files has no Settings, so `Settings…` in its app
