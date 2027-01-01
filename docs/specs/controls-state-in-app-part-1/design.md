@@ -271,6 +271,10 @@ None new.
   so it isn't it. Every fake-clock wait for that frame is added to the real
   time, so the worker's 16 ms pacing can't hide. Each press is held, and each
   click followed by a pause, until the looks it changed have settled.
+- **Q2's window:** the split view is the window's content, its sidebar pane 200
+  wide at first holding a `SidebarList` of 20 rows, its content pane a plain
+  column of 20 labels that wrap onto a second line. One press holds for all 200
+  drags, each 4 units on from the last, between widths of 180 and 300 and back.
 - **Q3:** the public headers' diff holds comments only, and the exported names
   of the two builds are compared by hand once, as the audit may not grow.
 
@@ -329,4 +333,5 @@ No gate rule or breach is added or changed.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2027-01-01 | Testing | The timed check stops at the first frame drawn that looks different because of the app's state | The frame made at the commit draws nothing new, and Q1 speaks of what is drawn |
+| 2027-01-01 | Testing | Q2's window is written out: what its panes hold and how the divider is dragged | Q2 gives the window's size and what it holds, and the figure depends on the rest |
 | 2027-01-01 | Approach | The decision record is 0048, not 0047 | master's 0047 is now the record about Files |
