@@ -476,6 +476,7 @@ MenuFacts FilesMain::FactsOf(FilesWindow *target) {
       path && fileoperations::IsProtected(places_, *path);
   facts.in_trash = browser.ShowsTrash();
   facts.readable = browser.Readable();
+  facts.writable = browser.Writable();
   // Only a Trash entry (R9): not what a trashed folder holds.
   facts.can_put_back = facts.in_trash && path &&
                        fileoperations::IsTrashEntry(places_, *path) &&

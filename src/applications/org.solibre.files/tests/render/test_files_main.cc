@@ -1,4 +1,4 @@
-// Covers: desktop R53; app-framework R18
+// Covers: desktop R53; app-framework R18; files-whole-filesystem R10, R11, R12
 //
 // Files as an app over the whole scene worker: its `File` menu, the windows it
 // opens at its start, on `New Window` and on `reopen`, up to 8, the window
@@ -432,9 +432,10 @@ bool HasText(const Rig &rig, std::uint32_t window, const std::string &text) {
          }) != 0;
 }
 
-// A click on the button that holds `text`, in a window of `size` units.
+// A click on the button that holds `text`, in a window of `size` units, whose
+// press the input made at `time_ms`.
 void ClickButtonHolding(Rig &rig, std::uint32_t window, const std::string &text,
-                        SizeD size) {
+                        SizeD size, std::uint64_t time_ms = 0) {
   NodeId node = TextNodeWhere(
       rig, window, [&text](const std::string &each) { return each == text; });
   Expect(node != 0);
@@ -452,7 +453,7 @@ void ClickButtonHolding(Rig &rig, std::uint32_t window, const std::string &text,
     box.x += list.x;
     box.y += list.y;
   }
-  solibre::toolkit::testing::Click(rig.Worker(), box, window);
+  solibre::toolkit::testing::Click(rig.Worker(), box, window, time_ms * 1000);
 }
 
 std::string TitleOf(const Rig &rig, std::uint32_t window) {
@@ -1447,11 +1448,144 @@ void TestPutBackRefusesAnEntryInsideATrashedFolder() {
   rig.RunWithNothingRejected();
 }
 
+// Go to Folder… to the absolute `path`: its field opens holding `~`, so it is
+// emptied first.
+void GoToPath(Rig &rig, const std::string &path) {
+  OpenGoToField(rig);
+  rig.Loop().Then([&rig, path] {
+    for (int press = 0; press < 16; ++press) {
+      PressKey(rig, 1, kBackSpace);
+    }
+    TypeText(rig, path);
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kReturn); });
+  Wait(rig, 100);
+}
+
+// Covers: files-whole-filesystem R10: in a folder that can't be read, New
+// Folder is disabled.
+void TestNewFolderIsDisabledInAFolderThatCannotBeRead() {
+  Rig rig(
+      [](Rig &made) { made.folders.Fail("/virtual/processes/1/fd", EACCES); });
+  rig.Loop().Then([&rig] { Focus(rig, 1); });
+  GoToPath(rig, "/virtual/processes/1/fd");
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "fd");
+    Expect(!ItemEnabled(rig, "New Folder"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R12: in `/users` the `user` row, the home
+// folder's own, can be neither renamed nor moved to the Trash.
+void TestAFolderAboveTheTrashCannotBeRenamedOrTrashed() {
+  Rig rig([](Rig &made) { made.folders.Set("/users", {Folder("user")}); });
+  rig.Loop().Then([&rig] { Focus(rig, 1); });
+  GoToPath(rig, "/users");
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kDown); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "users");
+    Expect(!ItemEnabled(rig, "Rename") && !ItemEnabled(rig, "Move to Trash"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// A read-only folder `ro` in the home folder, holding the document `a.txt`.
+void ArrangeReadOnly(Rig &rig) {
+  rig.folders.Set(kHome, {Folder("ro")});
+  rig.disk.AddFolders(kHome + "/ro");
+  rig.folders.Set(kHome + "/ro", {Document("a.txt", 5)});
+  rig.folders.unwritable.insert(kHome + "/ro");
+  rig.disk.Add(kHome + "/ro/a.txt", Kind::kDocument, 5);
+}
+
+// Opens `ro` and selects its document.
+void OpenReadOnlyAndSelectItsDocument(Rig &rig) {
+  FocusAndSelectTheFirstRow(rig);
+  rig.Loop().Then([&rig] { Pick(rig, "Open"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kDown); });
+  Wait(rig, 1);
+}
+
+// Covers: files-whole-filesystem R11: in a folder that can't be written, the
+// four File items that change it are disabled.
+void TestAReadOnlyFolderDisablesTheItemsThatChangeIt() {
+  Rig rig(ArrangeReadOnly);
+  OpenReadOnlyAndSelectItsDocument(rig);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "ro");
+    Expect(!ItemEnabled(rig, "New Folder") && !ItemEnabled(rig, "Rename"));
+    Expect(!ItemEnabled(rig, "Duplicate") &&
+           !ItemEnabled(rig, "Move to Trash"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R11: in a folder that can't be written, F2,
+// Enter, Super+Backspace, a menu pick of Duplicate or New Folder and the slow
+// second click change nothing and open no field.
+void TestAReadOnlyFolderTakesNoKeyOrClickThatChangesIt() {
+  Rig rig(ArrangeReadOnly);
+  OpenReadOnlyAndSelectItsDocument(rig);
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] {
+    Expect((FieldTexts(rig, 1) == std::vector<std::string>{""}));
+    PressKey(rig, 1, kReturn);
+    PressKey(rig, 1, kSuperL);
+    PressKey(rig, 1, kBackSpace);
+    ReleaseKey(rig, 1, kBackSpace);
+    ReleaseKey(rig, 1, kSuperL);
+    Pick(rig, "Duplicate");
+    Pick(rig, "New Folder");
+  });
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    ClickButtonHolding(rig, 1, "a.txt", kWindowSize, 1000);
+    ClickButtonHolding(rig, 1, "a.txt", kWindowSize, 3000);
+  });
+  Wait(rig, 600);
+  rig.Loop().Then([&rig] {
+    Expect((FieldTexts(rig, 1) == std::vector<std::string>{""}));
+    Expect(rig.disk.Has(kHome + "/ro/a.txt"));
+    Expect(!rig.disk.Has(kItems + "/a.txt"));
+    Expect(!rig.disk.Has(kHome + "/ro/untitled folder"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R11: after Back to a writable folder the
+// items and F2 work again.
+void TestBackToAWritableFolderEnablesTheItemsAgain() {
+  Rig rig(ArrangeReadOnly);
+  OpenReadOnlyAndSelectItsDocument(rig);
+  rig.Loop().Then([&rig] { Pick(rig, "Back"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "Home");
+    Expect(ItemEnabled(rig, "New Folder"));
+    PressKey(rig, 1, kDown);
+  });
+  Wait(rig, 1);
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] {
+    Expect((FieldTexts(rig, 1) == std::vector<std::string>{"", "ro"}));
+  });
+  rig.RunWithNothingRejected();
+}
+
 // jscpd:ignore-end
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestNewFolderIsDisabledInAFolderThatCannotBeRead();
+  TestAFolderAboveTheTrashCannotBeRenamedOrTrashed();
+  TestAReadOnlyFolderDisablesTheItemsThatChangeIt();
+  TestAReadOnlyFolderTakesNoKeyOrClickThatChangesIt();
+  TestBackToAWritableFolderEnablesTheItemsAgain();
   TestFilesOpensAWindowAndHasTheFourMenusOfTheMenusTable();
   TestNewWindowOpensAnotherAndIsNeverDisabled();
   TestAWindowTheDisplayRefusesOpensNothingAndFilesCarriesOn();
