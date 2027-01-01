@@ -477,6 +477,22 @@ void TestASetSelectedRefusedForRoomChangesNothing() {
   Expect(rig.heard.empty());
 }
 
+// Covers: controls-state-in-app-part-1 R10: two options that already wait to
+// be sent need no more room, so their set goes through in a full turn.
+void TestASetSelectedOfWaitingOptionsGoesThroughInAFullTurn() {
+  Group rig;
+  Application &app = rig.harness.App();
+
+  InTurns(rig.harness, {[] {},
+                        [&app, &rig] {
+                          Expect(rig.group.SetSelected(1).has_value());
+                          while (app.OpenDocument("/home/user/a.txt")) {
+                          }
+                          Expect(rig.group.SetSelected(0).has_value());
+                          Expect(rig.group.Selected() == 0);
+                        }});
+}
+
 // Covers: controls-state-in-app-part-1 R9: a handler may destroy its group,
 // and keeps what it captured while it runs. The column is node 1, the group 2
 // and its second option 5.
@@ -724,6 +740,7 @@ int main() {
   TestArrowsOfAHiddenGroupReachTheListOrTheKeyHandler();
   TestTwoWaitingDownKeysSelectTheOptionTwoOn();
   TestASetSelectedRefusedForRoomChangesNothing();
+  TestASetSelectedOfWaitingOptionsGoesThroughInAFullTurn();
   TestAHandlerMayDestroyItsGroup();
   TestAClickOnTheSelectedOptionChangesNothing();
   TestAClickOnAnOptionOfADisabledGroupChangesNothing();

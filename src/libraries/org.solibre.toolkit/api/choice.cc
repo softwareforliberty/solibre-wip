@@ -153,6 +153,28 @@ class RadioOption final : public Widget {
   std::unique_ptr<Label> text_;
 };
 
+namespace {
+
+// The mark of the option at `each` while the one at `selected` is on.
+ChoiceMark MarkAt(std::size_t each, std::size_t selected) {
+  return each == selected ? ChoiceMark::kOn : ChoiceMark::kOff;
+}
+
+// The messages that selecting the option at `selected` adds to the turn.
+std::size_t RoomToSelect(
+    const std::vector<std::unique_ptr<RadioOption>> &options,
+    std::size_t selected) {
+  std::size_t needed = 0;
+  for (std::size_t each = 0; each < options.size(); ++each) {
+    const NodeState &option = options.at(each)->Node().State();
+    if (edit::ChoiceMarkOf(option) != MarkAt(each, selected)) {
+      needed += option.RecordRoom();
+    }
+  }
+  return needed;
+}
+
+}  // namespace
 }  // namespace detail
 
 RadioGroup::RadioGroup()
@@ -218,18 +240,19 @@ std::expected<void, Error> RadioGroup::SetSelected(std::size_t index) {
   if (index >= options_.size()) {
     return std::unexpected(Error::kOutOfRange);
   }
+  const bool moves = index != Selected();
   // A move changes two options. Both must fit, as a set refused between them
   // would leave the group half changed (controls-state-in-app-part-1 R10).
-  const bool moves = index != Selected();
-  if (moves) {
-    if (const auto room = detail::edit::CheckRoom(Node().State(), 2); !room) {
+  if (const std::size_t needed = detail::RoomToSelect(options_, index);
+      needed > 0) {
+    if (const auto room = detail::edit::CheckRoom(Node().State(), needed);
+        !room) {
       return room;
     }
   }
   for (std::size_t each = 0; each < options_.size(); ++each) {
     if (const auto set = detail::edit::SetChoiceMark(
-            options_.at(each)->Node().State(),
-            each == index ? ChoiceMark::kOn : ChoiceMark::kOff);
+            options_.at(each)->Node().State(), detail::MarkAt(each, index));
         !set) {
       return set;
     }

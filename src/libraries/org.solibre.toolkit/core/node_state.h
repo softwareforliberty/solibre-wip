@@ -322,6 +322,12 @@ class NodeState {
   /// Whether the window the node is in has room in its transaction for `more`
   /// messages; always, for a node in no window.
   [[nodiscard]] std::expected<void, Error> CheckRoom(std::size_t more) const;
+  /// The messages a change to the node's record adds to that transaction: one,
+  /// or none while the window has not announced the node or its record already
+  /// waits to be sent.
+  [[nodiscard]] std::size_t RecordRoom() const {
+    return announced_ && !props_dirty_ ? 1 : 0;
+  }
 
   /// Records a transition, an animation or the end of one, which the worker is
   /// sent once. The error for the rule broken, and nothing changes.
