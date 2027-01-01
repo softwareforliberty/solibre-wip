@@ -187,8 +187,8 @@ struct Placement {
   std::uint32_t row = 0;
 };
 
-/// What one node added to the count of a transaction's changes, and which
-/// transaction that was.
+/// What one node, focus move, scroll or focus request added to the count of
+/// a transaction's changes, and which transaction that was.
 struct CountedChanges {
   std::uint64_t transaction = 0;
   std::size_t messages = 0;

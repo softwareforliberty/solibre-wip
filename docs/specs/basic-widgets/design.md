@@ -128,10 +128,13 @@ comment ([Dialog frame](#dialog-frame)).
   leaves. A turn that sends nothing starts the count again, for nothing it
   counted is then owed.
 - **Depends on:** the node model.
-- **Interface:** `PendingChanges::Add(more, node)` and `Drop(node)`, where
-  `node` is the `CountedChanges` a node keeps. `Reset` starts a new
-  transaction, so nothing a node added to an earlier one is taken back: the
-  nodes of a window that closes are left out of a transaction unsent.
+- **Interface:** `PendingChanges::Add(more, counted)` and `Drop(counted)`,
+  where `counted` is the `CountedChanges` that whatever may be dropped unsent
+  keeps: a node, a focus move, a scroll or a focus request.
+  `NodeState::RecordRoom` is the one rule for what a node's record costs.
+  `Reset` starts a new transaction, so nothing added to an earlier one is
+  taken back: the nodes of a window that closes are left out of a transaction
+  unsent.
 - **Entry points:** `toolkit/core/window_model.h`, private to the toolkit.
 
 ### GroupBox

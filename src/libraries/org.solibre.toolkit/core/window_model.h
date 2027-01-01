@@ -43,21 +43,22 @@ class PendingChanges {
   [[nodiscard]] std::expected<void, Error> Room(std::size_t more) const;
   /// Counts `more` messages.
   void Add(std::size_t more) { count_ += more; }
-  /// Counts `more` messages for the node that keeps `node`.
-  void Add(std::size_t more, CountedChanges &node) {
-    if (node.transaction != transaction_) {
-      node = {.transaction = transaction_, .messages = 0};
+  /// Counts `more` messages that may yet be dropped unsent, and notes them
+  /// in `counted`, which whatever would send them keeps.
+  void Add(std::size_t more, CountedChanges &counted) {
+    if (counted.transaction != transaction_) {
+      counted = {.transaction = transaction_, .messages = 0};
     }
-    node.messages += more;
+    counted.messages += more;
     count_ += more;
   }
-  /// Stops counting what `node` added, which will not be sent after all.
+  /// Stops counting what `counted` notes, which will not be sent after all.
   /// What it added to a transaction that has gone is no longer counted.
-  void Drop(CountedChanges &node) {
-    if (node.transaction == transaction_) {
-      count_ -= node.messages;
+  void Drop(CountedChanges &counted) {
+    if (counted.transaction == transaction_) {
+      count_ -= counted.messages;
     }
-    node = {};
+    counted = {};
   }
   /// Counts nothing: the transaction was sent.
   void Reset() {
