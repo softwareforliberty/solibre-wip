@@ -48,7 +48,7 @@ using toolkit::TickMarkThickness;
 constexpr int kVerticalHeight = 120;
 
 // Adds to `box` a label `name` and `made`, which the label names.
-Result<std::reference_wrapper<Slider>> AddLabelled(
+Result<std::reference_wrapper<Slider>> AddLabeled(
     Container &box, const std::string &name,
     Result<std::unique_ptr<Slider>> made) {
   if (!made) {
@@ -76,7 +76,7 @@ Result<std::reference_wrapper<Slider>> AddSlider(
   if (!line) {
     return std::unexpected(line.error());
   }
-  return AddLabelled(line->get(), name, std::move(made));
+  return AddLabeled(line->get(), name, std::move(made));
 }
 
 // Adds to `line` an upright slider at `value` of 100, its label above it.
@@ -87,7 +87,7 @@ Result<std::reference_wrapper<Slider>> AddUpright(Row &line,
   if (!column) {
     return std::unexpected(column.error());
   }
-  const auto slider = AddLabelled(
+  const auto slider = AddLabeled(
       column->get(), name, Slider::Make(0, 100, value, Orientation::kVertical));
   if (!slider) {
     return slider;

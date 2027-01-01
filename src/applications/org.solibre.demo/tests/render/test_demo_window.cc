@@ -633,14 +633,14 @@ Batch PressDown(std::uint32_t slider, int y) {
                                   .time = 0});
 }
 
-// A left press 101 units along a horizontal slider's box of 160, whose track
-// runs from 8 to 152: 64.6 of 100, clear of the knob.
-Batch PressAlong(std::uint32_t slider) {
+// A left press `x` units along a horizontal slider's box of 160, whose track
+// runs from 8 to 152. By default 101 along: 64.6 of 100, clear of the knob.
+Batch PressAlong(std::uint32_t slider, int x = 101) {
   return Messages(app::BoxPointer{.window = kWindow,
                                   .node = slider,
                                   .kind = app::BoxPointerKind::kPress,
                                   .button = app::BoxButton::kLeft,
-                                  .x = 101 * 256,
+                                  .x = x * 256,
                                   .y = 12 * 256,
                                   .width = 160 * 256,
                                   .height = 24 * 256,
@@ -854,17 +854,7 @@ void TestTheLockedSliderShowsItsChoicesTogether() {
 std::uint16_t LockedShareAfterAPressAt(std::uint32_t slider, int x) {
   Demo demo;
   Expect(demo.window->ShowPage(kControls).has_value());
-  Expect(demo.harness.Run(
-             {Messages(app::BoxPointer{.window = kWindow,
-                                       .node = slider,
-                                       .kind = app::BoxPointerKind::kPress,
-                                       .button = app::BoxButton::kLeft,
-                                       .x = x * 256,
-                                       .y = 12 * 256,
-                                       .width = 160 * 256,
-                                       .height = 24 * 256,
-                                       .modifiers = 0,
-                                       .time = 0})}) == 1);
+  Expect(demo.harness.Run({PressAlong(slider, x)}) == 1);
   return FilledShare(demo.harness.Platform(), slider);
 }
 
