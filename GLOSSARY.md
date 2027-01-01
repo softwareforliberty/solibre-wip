@@ -207,6 +207,13 @@ app and decides each change, and the scene worker draws it. The toolkit's
 `Slider`.
 _Avoid:_ scale, track bar, range input, scrubber
 
+**Tick mark:**
+One of the small lines beside a slider that mark values in its range, where
+the app sets, touching neither its track nor its knob; a slider has none
+unless the app turns them on, and when the app locks its knob to them, it
+stops only at their values, those of marks left out for space included.
+_Avoid:_ guide line, guide, notch, tick (alone: a checkbox's is a check)
+
 **Pointer area:**
 A part of a window whose presses, drags and releases of the pointer the
 scene worker forwards to the app, each with its place in the area; it holds
