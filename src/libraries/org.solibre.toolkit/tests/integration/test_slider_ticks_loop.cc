@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -209,6 +210,14 @@ void PressAt(Rig &rig, double x, double y) {
   }
 }
 
+// Has the app commit twice more, as a window reports no size before, and
+// leaves `slider` at 50.
+void CommitAgain(Rig &rig, Slider &slider) {
+  InTheApp(rig, [&slider] { Expect(slider.SetValue(51).has_value()); });
+  InTheApp(rig, [&slider] { Expect(slider.SetValue(50).has_value()); });
+  rig.Loop().Then([] {});
+}
+
 // Presses a slider of 160 units at 50, marked every 10 percent: near the top
 // of its knob, on the mark for 90 and on the space beside the mark for 30, and
 // checks the value after each. A disabled slider takes none of them.
@@ -218,9 +227,7 @@ void CheckPresses(TickMarkBar bar, bool enabled) {
   Expect(slider.SetTickMarkBar(bar).has_value());
   Expect(slider.SetTickMarks().has_value());
   Expect(slider.SetEnabled(enabled).has_value());
-  InTheApp(rig, [&slider] { Expect(slider.SetValue(51).has_value()); });
-  InTheApp(rig, [&slider] { Expect(slider.SetValue(50).has_value()); });
-  rig.Loop().Then([] {});
+  CommitAgain(rig, slider);
 
   const auto press = [&rig, &slider](
                          const std::function<std::pair<double, double>()> &at,
@@ -266,9 +273,102 @@ void TestAPressOnTheKnobAMarkAndTheSpaceRoundIt() {
   }
 }
 
+// A mark across its slider: where it starts from the knob's center, and how
+// long it is.
+using Reach = std::vector<std::pair<double, double>>;
+
+Reach ReachOf(Rig &rig, const Slider &slider, bool vertical) {
+  const RectF knob = BoxesOf(rig, slider, vertical).knob;
+  const double center =
+      vertical ? knob.x + (knob.width / 2) : knob.y + (knob.height / 2);
+  Reach reach;
+  for (const RectF &mark : MarkBoxes(rig, slider)) {
+    reach.emplace_back((vertical ? mark.x : mark.y) - center,
+                       vertical ? mark.width : mark.height);
+  }
+  return reach;
+}
+
+// Presses beside the mark for 90, `past` units beyond the far edge of the
+// slider's box, and checks that the mark reaches that far.
+void PressBesideNinety(Rig &rig, const Slider &slider, bool vertical,
+                       double past) {
+  // Second from the maximum, where a column starts.
+  const std::size_t ninety = vertical ? 1 : 9;
+  const auto marks = MarkBoxes(rig, slider);
+  Expect(marks.size() == 11);
+  if (marks.size() != 11) {
+    return;
+  }
+  const RectF &mark = marks.at(ninety);
+  const RectF box = rig.BoxOfWidget(slider);
+  const double at = (vertical ? box.x + box.width : box.y + box.height) + past;
+  Expect((vertical ? mark.x + mark.width : mark.y + mark.height) > at);
+  PressAt(rig, vertical ? at : mark.x + 0.5, vertical ? mark.y + 0.5 : at);
+}
+
+// The steps that press the part of a mark outside a thin slider's box, which
+// does nothing, and then beside it inside the box, which takes the value.
+void CheckPressesPastTheBox(Rig &rig, Slider &slider, bool vertical) {
+  rig.Loop().Then([&rig, &slider, vertical] {
+    PressBesideNinety(rig, slider, vertical, 1);
+  });
+  rig.Loop().Then([&rig, &slider, vertical] {
+    Expect(slider.Value() == 50);
+    PressBesideNinety(rig, slider, vertical, -1);
+  });
+  rig.Loop().Then([&slider] { Expect(std::abs(slider.Value() - 90) < 1.5); });
+}
+
+// The marks across a slider at 50, marked every 10 percent, at its own
+// thickness or at `thickness`. Where that is thinner than the marks reach,
+// presses past its box too.
+Reach MarksAcross(Orientation orientation, TickMarkBar bar,
+                  std::optional<int> thickness) {
+  const bool vertical = orientation == Orientation::kVertical;
+  Rig rig;
+  Slider &slider = SliderIn(rig, 50, orientation);
+  if (thickness) {
+    Expect((vertical ? slider.SetWidth(Length::Units(*thickness))
+                     : slider.SetHeight(Length::Units(*thickness)))
+               .has_value());
+  }
+  Expect(slider.SetTickMarkBar(bar).has_value());
+  Expect(slider.SetTickMarks().has_value());
+  CommitAgain(rig, slider);
+
+  Reach reach;
+  rig.Loop().Then([&] {
+    reach = ReachOf(rig, slider, vertical);
+    const RectF box = rig.BoxOfWidget(slider);
+    const double across = vertical ? box.width : box.height;
+    Expect(!thickness || across == *thickness);
+  });
+  if (thickness == 24) {
+    CheckPressesPastTheBox(rig, slider, vertical);
+  }
+
+  rig.RunWithNothingRejected();
+  return reach;
+}
+
+// Covers: slider-follow-ups R13, R16
+void TestAnotherThicknessKeepsTheMarksAndAPressPastTheBoxDoesNothing() {
+  for (const Orientation orientation :
+       {Orientation::kHorizontal, Orientation::kVertical}) {
+    for (const auto bar : {TickMarkBar::kCentered, TickMarkBar::kNotCentered}) {
+      const Reach own = MarksAcross(orientation, bar, std::nullopt);
+      Expect(own.size() == 11);
+      Expect(MarksAcross(orientation, bar, 24) == own);
+      Expect(MarksAcross(orientation, bar, 80) == own);
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
+  TestAnotherThicknessKeepsTheMarksAndAPressPastTheBoxDoesNothing();
   TestAPressOnTheKnobAMarkAndTheSpaceRoundIt();
   TestEachMarkIsWithinADevicePixelOfTheKnobAtItsValue();
   TestAResizeMovesTheMarksWithTheTrackInOneFrame();

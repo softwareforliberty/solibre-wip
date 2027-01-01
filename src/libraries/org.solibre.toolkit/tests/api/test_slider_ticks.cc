@@ -394,18 +394,45 @@ void TestRemovingTheMarksLeavesASliderAsOneThatNeverHadAny() {
   Expect(!BoxOf(harness, 1).report_size);
 }
 
+// Covers: slider-follow-ups R1, R23
+void TestRemovingTheMarksForgetsTheirFormAndKeepsTheLookAndTheLock() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 50);
+  Expect(slider.SetTickMarkInterval(25).has_value());
+  Expect(slider.SetTickMarkColor(TickMarkColor::kFaint).has_value());
+  Expect(slider.SetLocksToTickMarks(true).has_value());
+
+  InTurns(harness,
+          {[] {},
+           [&] {
+             Expect(slider.RemoveTickMarks().has_value());
+             Expect(slider.SetTickMarks().has_value());
+           }},
+          {Messages(Heard(160))});
+
+  Expect(MarkCountOf(slider) == 11);
+  Expect(Nth(MarksOf(MarksLineOf(slider), 1), 0).container.fill ==
+         "slider.tick.faint");
+  Expect(slider.SetValue(42).has_value());
+  Expect(slider.Value() == 40);
+}
+
+// How many messages a run sends for a slider at 40 that no call touches.
+std::size_t SentByAnUntouchedSlider() {
+  Harness harness;
+  [[maybe_unused]] const Slider &untouched = MakeSlider(harness, 40);
+  Expect(harness.Run() == 1);
+  return harness.Platform().Sent().size();
+}
+
 // Covers: slider-follow-ups R19
 void TestRemovingMarksThatAreNotOnSendsNothing() {
-  Harness plain;
-  [[maybe_unused]] const Slider &untouched = MakeSlider(plain, 40);
-  Expect(plain.Run() == 1);
-
   Harness harness;
   Slider &slider = MakeSlider(harness, 40);
   Expect(slider.RemoveTickMarks().has_value());
   Expect(harness.Run() == 1);
 
-  Expect(harness.Platform().Sent().size() == plain.Platform().Sent().size());
+  Expect(harness.Platform().Sent().size() == SentByAnUntouchedSlider());
 }
 
 // Covers: slider-follow-ups R4
@@ -610,8 +637,9 @@ std::size_t Index(Value value) {
 }
 
 // Whether the marks of `slider`, whose 41 values are marked and which heard
-// 160 units, are as `choices` says (R11, R12).
-bool IsDrawnAs(const Slider &slider, const Choices &choices) {
+// 160 units, are as `choices` says (R11, R12). A vertical slider swaps across
+// for along: its thickness is a width, and its marks are beside the knob.
+bool IsDrawnAs(const Slider &slider, const Choices &choices, bool vertical) {
   // By size, then by whether some marks are longer, then by whether the marks
   // are on one side with the bar not centered.
   constexpr std::array<std::array<std::array<int, 2>, 2>, 3> kThickness = {
@@ -636,18 +664,25 @@ bool IsDrawnAs(const Slider &slider, const Choices &choices) {
   const std::size_t count = kCount.at(Index(choices.distance));
   const std::size_t sides = choices.sides == TickMarkSides::kBoth ? 2 : 1;
   const NodeState &line = MarksLineOf(slider);
-  if (line.Props().item.height != thickness || MarkCountOf(slider) != count) {
+  const auto across =
+      vertical ? line.Props().item.width : line.Props().item.height;
+  if (across != thickness || MarkCountOf(slider) != count) {
     return false;
   }
   const auto is = [&](std::size_t cell, int length) {
     const auto marks = MarksOf(line, cell);
     const int width = static_cast<int>(Index(choices.thickness)) + 1;
-    return marks.size() == sides && IsAt(marks.at(0), 0, from, width, length) &&
+    const auto is_from = [&](const Properties &mark, int start) {
+      const auto [x, y] = vertical ? std::pair{start, 0} : std::pair{0, start};
+      const auto [wide, tall] =
+          vertical ? std::pair{length, width} : std::pair{width, length};
+      return IsAt(mark, x, y, wide, tall);
+    };
+    return marks.size() == sides && is_from(marks.at(0), from) &&
            marks.at(0).container.fill == kRole.at(Index(choices.color)) &&
            (sides == 1 ||
-            IsAt(marks.at(1), 0,
-                 center - 8 - kGap.at(Index(choices.size)) - length, width,
-                 length));
+            is_from(marks.at(1),
+                    center - 8 - kGap.at(Index(choices.size)) - length));
   };
   const auto &lines = CoreAccess::StateOf(slider).Children();
   const auto align = off ? app::Align::kStart : app::Align::kCentre;
@@ -656,26 +691,43 @@ bool IsDrawnAs(const Slider &slider, const Choices &choices) {
          lines.at(1)->Props().align_items == align;
 }
 
+// The choices, as the place of each in its enum, and the slider's direction,
+// to say which combination failed.
+std::string Describe(const Choices &choices, bool vertical) {
+  std::string text = vertical ? "vertical:" : "horizontal:";
+  for (const std::size_t index :
+       {Index(choices.sides), Index(choices.longer), Index(choices.distance),
+        Index(choices.bar), Index(choices.color), Index(choices.size),
+        Index(choices.thickness)}) {
+    text += " " + std::to_string(index);
+  }
+  return text + "\n";
+}
+
 // Covers: slider-follow-ups R11, R12, R23, R27
 void TestEveryCombinationOfTheChoicesIsTakenAndDrawn() {
   const auto all = EveryChoice();
   Expect(all.size() == 864);
-  Harness harness;
-  Slider &slider = MakeSlider(harness, 40);
-  std::size_t drawn = 0;
-  std::vector<std::function<void()>> turns = {
-      [&] { Expect(slider.SetTickMarkCount(41).has_value()); }};
-  for (const Choices &choices : all) {
-    turns.emplace_back([&slider, &drawn, choices] {
-      if (Choose(slider, choices) && IsDrawnAs(slider, choices)) {
-        ++drawn;
-      }
-    });
+  for (const Orientation orientation :
+       {Orientation::kHorizontal, Orientation::kVertical}) {
+    const bool vertical = orientation == Orientation::kVertical;
+    Harness harness;
+    Slider &slider = MakeSlider(harness, 40, orientation);
+    std::size_t tried = 0;
+    std::vector<std::function<void()>> turns = {
+        [&] { Expect(slider.SetTickMarkCount(41).has_value()); }};
+    for (const Choices &choices : all) {
+      turns.emplace_back([&slider, &tried, choices, vertical] {
+        ++tried;
+        Expect(Choose(slider, choices) && IsDrawnAs(slider, choices, vertical),
+               Describe(choices, vertical));
+      });
+    }
+
+    InTurns(harness, std::move(turns), {Messages(Heard(160, orientation))});
+
+    Expect(tried == all.size());
   }
-
-  InTurns(harness, std::move(turns), {Messages(Heard(160))});
-
-  Expect(drawn == all.size());
 }
 
 // Covers: slider-follow-ups R27
@@ -696,7 +748,20 @@ void TestEachClosestDistanceShowsAsManyMarksAsHaveRoom() {
 }
 
 // Covers: slider-follow-ups R28
-void TestAChoiceSetBeforeTheMarksAreOnSendsNothingAndIsKept() {
+void TestAChoiceSetBeforeTheMarksAreOnSendsNothing() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  Expect(Choose(slider, {.sides = TickMarkSides::kBoth,
+                         .bar = TickMarkBar::kNotCentered,
+                         .color = TickMarkColor::kFaint,
+                         .size = TickMarkSize::kAiry}));
+  Expect(harness.Run() == 1);
+
+  Expect(harness.Platform().Sent().size() == SentByAnUntouchedSlider());
+}
+
+// Covers: slider-follow-ups R28
+void TestAChoiceSetBeforeTheMarksAreOnIsKept() {
   Harness harness;
   Slider &slider = MakeSlider(harness, 40);
 
@@ -766,7 +831,7 @@ void TestALockedSliderStopsAtAMarkThatIsLeftOut() {
   std::size_t marks = 0;
 
   InTurns(harness,
-          {[&] { marks = MarkCountOf(slider); },
+          {[] {},
            [&] {
              marks = MarkCountOf(slider);
              Expect(slider.SetValue(42).has_value());
@@ -995,7 +1060,8 @@ int main() {
   TestADragSendsFourSharesAndKeepsTheLine();
   TestEveryCombinationOfTheChoicesIsTakenAndDrawn();
   TestEachClosestDistanceShowsAsManyMarksAsHaveRoom();
-  TestAChoiceSetBeforeTheMarksAreOnSendsNothingAndIsKept();
+  TestAChoiceSetBeforeTheMarksAreOnSendsNothing();
+  TestAChoiceSetBeforeTheMarksAreOnIsKept();
   TestAChoiceRunsNoHandlerAndKeepsTheValue();
   TestRemovingTheMarksCentersABarThatWasNot();
   TestEachFormGivesMarksAtTheValuesItDescribes();
@@ -1022,6 +1088,7 @@ int main() {
   TestALengthThatShowsOtherMarksSwapsTheLine();
   TestATrackShorterThanTheClosestDistanceShowsNoMarks();
   TestRemovingTheMarksLeavesASliderAsOneThatNeverHadAny();
+  TestRemovingTheMarksForgetsTheirFormAndKeepsTheLookAndTheLock();
   TestRemovingMarksThatAreNotOnSendsNothing();
   TestTurningTheMarksOnRunsNoHandlerAndKeepsTheValue();
   return check_status();
