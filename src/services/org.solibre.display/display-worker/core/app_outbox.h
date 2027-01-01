@@ -130,7 +130,10 @@ class AppOutbox {
   /// list or window.
   [[nodiscard]] static bool Same(const protocol::app::FromWorker &kept,
                                  const protocol::app::FromWorker &message);
-  [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
+  /// Whether `message` is kept when it can't be sent, a `region` only as
+  /// `regions` says.
+  [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message,
+                                  RegionKeeping regions);
   void Keep(const protocol::app::FromWorker &message,
             protocol::app::KeepDrags drags);
   /// Keeps `message`, a drag of a box of `window` that keeps `every` one; with

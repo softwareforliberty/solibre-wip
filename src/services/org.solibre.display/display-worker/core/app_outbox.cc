@@ -221,7 +221,10 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
       message);
 }
 
-bool AppOutbox::Keeps(const app::FromWorker &message) {
+bool AppOutbox::Keeps(const app::FromWorker &message, RegionKeeping regions) {
+  if (std::holds_alternative<app::Region>(message)) {
+    return regions == RegionKeeping::kKept;
+  }
   return HoldsAny<app::FieldFocus, app::BoxSized, app::Variant, app::RowsWanted,
                   app::Resized, app::AreaSet, app::AreaRefused, app::FoundApp,
                   app::AppState, app::Dismiss, app::CellsSet, app::CellsRefused,
@@ -452,9 +455,7 @@ void AppOutbox::Send(const app::FromWorker &message, app::KeepDrags drags,
     if (KeepMessage(messages_, *kept)) {
       queue_.push_back({.kind = Entry::Kind::kKept, .message = std::nullopt});
     }
-  } else if (std::holds_alternative<app::Region>(message)
-                 ? regions == RegionKeeping::kKept
-                 : Keeps(message)) {
+  } else if (Keeps(message, regions)) {
     Keep(message, drags);
   }
 }
