@@ -1,4 +1,4 @@
-// Covers: text-editor R17, R40; file-libraries R12
+// Covers: text-editor R17, R40; file-libraries R12; files-whole-filesystem R4
 //
 // The folder list as a view of its own: a sidebar and a content column over a
 // `Browser`, which tells its owner of a document's activation, takes the keys
@@ -49,6 +49,7 @@ using solibre::display::SizeD;
 namespace app = solibre::display::protocol::app;
 using solibre::display::Tree;
 using solibre::filechooser::Browser;
+using solibre::filechooser::Extent;
 using solibre::filechooser::FolderView;
 using solibre::filechooser::ListSelection;
 using solibre::filechooser::Reach;
@@ -275,6 +276,29 @@ void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
       Expect(ButtonOf(SceneOf(rig), button).container.fill ==
              (place == 5 ? "sidebar.item.fill.selected" : "sidebar.item"));
     }
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R4: at the whole extent the Computer button
+// comes first, and has the selected fill while `/` is shown, and no other
+// place has.
+void TestComputerIsSelectedWhileTheRootIsShown() {
+  Rig rig({}, {.extent = Extent::kWhole, .with_trash = true});
+  rig.Loop().Then([&rig] {
+    rig.folders.Set(std::string(1, '/'), {Folder("system")});
+    Expect(rig.browser.ShowFolder(std::string(1, '/')));
+    rig.view.Refresh();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const NodeId computer = ButtonHolding(SceneOf(rig), "Computer");
+    Expect(computer != 0);
+    Expect(computer < ButtonHolding(SceneOf(rig), "Home"));
+    Expect(ButtonOf(SceneOf(rig), computer).container.fill ==
+           "sidebar.item.fill.selected");
+    Expect(ButtonOf(SceneOf(rig), ButtonHolding(SceneOf(rig), "Home"))
+               .container.fill == "sidebar.item");
   });
   rig.RunWithNothingRejected();
 }
@@ -869,6 +893,7 @@ int main() {
   TestTheMessagesTakeTheListsPlace();
   TestTheSidebarHoldsPinsAndTheTrashInAScrollView();
   TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne();
+  TestComputerIsSelectedWhileTheRootIsShown();
   TestARowShowsItsPartsAndASelectionRestylesTwoRows();
   TestARowShowsTheIconOfItsKind();
   TestTheIconsComeFromTheTheme();

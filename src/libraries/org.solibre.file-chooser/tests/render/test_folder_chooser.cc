@@ -1,5 +1,6 @@
 // Covers: spreadsheet R32, R53; text-editor R25, R26; files-app R31;
-// toolkit-parts R41, R61; app-framework R14, R19, R29, R30
+// toolkit-parts R41, R61; app-framework R14, R19, R29, R30;
+// files-whole-filesystem R2, R7
 //
 // The Save and Open windows of Spreadsheet and Text Editor over the whole
 // worker, on a fake home folder: their size and parts, the folder the list
@@ -574,6 +575,7 @@ constexpr std::uint32_t kReturnKey = 0xff0d;
 constexpr std::uint32_t kBackSpaceKey = 0xff08;
 constexpr std::uint32_t kEscapeKey = 0xff1b;
 constexpr std::uint32_t kLeftKey = 0xff51;
+constexpr std::uint32_t kUpKey = 0xff52;
 constexpr std::uint32_t kRightKey = 0xff53;
 constexpr std::uint32_t kDownKey = 0xff54;
 const std::string kNoFolderLine = "There's no folder at";
@@ -795,18 +797,32 @@ void TestTheLineSitsBelowTheListAndShortensIt() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: file-libraries R6: a path outside the home folder is refused with the
-// windows' own line.
+// Covers: file-libraries R6; files-whole-filesystem R2, R7: a path outside the
+// home folder, and text that is no path, are refused with the windows' own
+// line.
 void TestAPathOutsideTheHomeFolderIsRefusedWithTheWindowsLine() {
-  Rig rig;
+  for (const std::string text : {"/etc", "/system", "foo"}) {
+    Rig rig;
+    Expect(rig.chooser->ShowOpen("", ""));
+    GoToText(rig, text, true);
+    rig.Loop().Then([&rig] {
+      Expect(TextNode(rig.Loop(),
+                      "Only folders in your home folder can be shown") != 0);
+      Expect(FieldTexts(rig).size() == 1);
+    });
+    rig.RunWithNothingRejected();
+  }
+}
+
+// Covers: files-whole-filesystem R2: the windows' sidebar has no Computer, and
+// no pinned folder outside the home folder.
+void TestTheWindowsHaveNoComputerAndNoPinOutsideTheHomeFolder() {
+  Rig rig({"/data", kHome + "/downloads"});
   Expect(rig.chooser->ShowOpen("", ""));
-  GoToText(rig, "/etc", true);
-  rig.Loop().Then([&rig] {
-    Expect(TextNode(rig.Loop(),
-                    "Only folders in your home folder can be shown") != 0);
-    Expect(FieldTexts(rig).size() == 1);
-  });
   rig.RunWithNothingRejected();
+  Expect(ButtonWith(rig.Loop(), "Computer") == 0);
+  Expect(ButtonWith(rig.Loop(), "data") == 0);
+  Expect(ButtonWith(rig.Loop(), "downloads") != 0);
 }
 
 // Covers: file-libraries R6: a click on a row or on a sidebar button closes
@@ -904,10 +920,10 @@ void TestAHiddenFolderIsShownAndSavedInto() {
   }
 }
 
-// Covers: file-libraries R5, R6: Super+Left and Super+Right stay the name
-// field's: they move nothing in the folders, and the windows have no Back or
-// Forward.
-void TestSuperLeftAndRightStayTheNameFields() {
+// Covers: file-libraries R5, R6; files-whole-filesystem R2, R7: Super+Left,
+// Super+Right and Super+Up stay the name field's: they move nothing in the
+// folders, and the windows have no Back, Forward or Enclosing Folder.
+void TestSuperLeftRightAndUpStayTheNameFields() {
   Rig rig;
   Expect(rig.chooser->ShowSave("abc", kHome + "/documents/sub", ""));
   rig.Loop().Then([&rig] {
@@ -915,6 +931,7 @@ void TestSuperLeftAndRightStayTheNameFields() {
     PressKey(rig, kWindow, kSuperKey);
     PressKey(rig, kWindow, kLeftKey);
     PressKey(rig, kWindow, kRightKey);
+    PressKey(rig, kWindow, kUpKey);
     ReleaseKey(rig, kSuperKey);
   });
   rig.Loop().Then([&rig] {
@@ -932,6 +949,7 @@ void TestSuperLeftAndRightStayTheNameFields() {
     solibre::toolkit::testing::FocusWindow(open, kWindow);
     PressKey(open, kWindow, kSuperKey);
     PressKey(open, kWindow, kLeftKey);
+    PressKey(open, kWindow, kUpKey);
     ReleaseKey(open, kSuperKey);
   });
   open.Loop().Then(
@@ -1002,11 +1020,12 @@ int main() {
   TestTheLineGoesAtTheNextKey();
   TestTheLineSitsBelowTheListAndShortensIt();
   TestAPathOutsideTheHomeFolderIsRefusedWithTheWindowsLine();
+  TestTheWindowsHaveNoComputerAndNoPinOutsideTheHomeFolder();
   TestAClickOnARowOrASidebarButtonClosesTheField();
   TestAClickOrTabClosingTheFieldDoesNotTakeTheFocusBack();
   TestNoFolderAtOrBelowTheTrashIsShown();
   TestAHiddenFolderIsShownAndSavedInto();
-  TestSuperLeftAndRightStayTheNameFields();
+  TestSuperLeftRightAndUpStayTheNameFields();
   TestNoPinsPortGivesNoPinnedFolders();
   TestTheWindowsMatchTheirReferences();
   return check_status();

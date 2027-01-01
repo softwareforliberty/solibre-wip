@@ -200,9 +200,9 @@ class ChooserWindow final : public FileChooser, public OpenWindows::Window {
   }
 
   // A press of a key, after the line of a refusal has gone. Super+Shift+G
-  // opens Go to Folder's field, and Super+Left and Super+Right are not the
-  // windows' (R6). While the field is open its keys are its own, but Escape,
-  // which closes it alone. Any other key is the list's.
+  // opens Go to Folder's field, and Super+Left, Super+Right and Super+Up are
+  // not the windows' (R6). While the field is open its keys are its own, but
+  // Escape, which closes it alone. Any other key is the list's.
   void OnPressed(const toolkit::Key &key) {
     if (navigation_.GoToOpen()) {
       if (key.keysym == kEscape) {
