@@ -46,7 +46,6 @@ using toolkit::CheckState;
 using toolkit::Column;
 using toolkit::FirstError;
 using toolkit::Label;
-using toolkit::Length;
 using toolkit::Metric;
 using toolkit::RadioGroup;
 using toolkit::Select;
