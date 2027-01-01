@@ -211,9 +211,9 @@ class Worker {
   void AskScenes(const CommitResult &result);
   /// Tells the app each `box-sized` the scene's last layout made due.
   void SendBoxSizes(WindowScene &scene);
-  /// Flips the switches the scene's events flipped in the trees and tells the
-  /// app each new `on` with the flip's serial (system-settings R12); likewise
-  /// the choices, whose `chosen` has the new state (toolkit-showcase R22).
+  /// Tells the app each click the scene's events gave a switch or a choice,
+  /// as a kept `clicked`; the app holds their state
+  /// (controls-state-in-app-part-1 R1, R6, R8).
   void SendFlips(WindowId window, WindowScene &scene);
   /// Sets the widths the scene's dragged dividers took in the trees and tells
   /// the app each as `divided` (toolkit-showcase R9).
@@ -238,7 +238,8 @@ class Worker {
   void OnClose(const protocol::worker::Close &close);
   void ToApp(
       const protocol::app::FromWorker &message,
-      protocol::app::KeepDrags drags = protocol::app::KeepDrags::kNewest);
+      protocol::app::KeepDrags drags = protocol::app::KeepDrags::kNewest,
+      AppOutbox::RegionKeeping regions = AppOutbox::RegionKeeping::kDropped);
   void Reshow(bool rescale);
   bool ReshowWindow(WindowId id, Shown &shown, bool rescale);
   void ForgetRefused(WindowId id);

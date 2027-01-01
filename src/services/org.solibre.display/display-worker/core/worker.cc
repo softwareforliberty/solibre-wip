@@ -273,8 +273,9 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
 }
 
 // The one door to the app.
-void Worker::ToApp(const app::FromWorker &message, app::KeepDrags drags) {
-  outbox_.Send(message, drags);
+void Worker::ToApp(const app::FromWorker &message, app::KeepDrags drags,
+                   AppOutbox::RegionKeeping regions) {
+  outbox_.Send(message, drags, regions);
 }
 
 // Desktop R42: the screen's size and the scale, in the app's units, once the
@@ -596,23 +597,14 @@ void Worker::SendBoxSizes(WindowScene &scene) {
 
 void Worker::SendFlips(WindowId window, WindowScene &scene) {
   for (const NodeId node : scene.TakeFlips()) {
-    if (const auto change = trees_.Choose(window, node)) {
-      if (!app_gone_) {
-        ToApp(app::Chosen{.window = window,
-                          .node = node,
-                          .serial = change->serial,
-                          .state = change->state});
-      }
-      continue;
+    if (!app_gone_) {
+      ToApp(app::Region{.window = window,
+                        .region = node,
+                        .kind = app::RegionKind::kClicked,
+                        .count = 1,
+                        .modifiers = scene.HeldModifiers()},
+            app::KeepDrags::kNewest, AppOutbox::RegionKeeping::kKept);
     }
-    const auto serial = trees_.Flip(window, node);
-    if (!serial || app_gone_) {
-      continue;
-    }
-    const auto &props =
-        std::get<SwitchProps>(trees_.Committed(window)->tree.Find(node)->props);
-    ToApp(app::Flipped{
-        .window = window, .node = node, .serial = *serial, .on = props.on});
   }
 }
 

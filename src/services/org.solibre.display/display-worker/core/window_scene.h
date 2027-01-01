@@ -154,8 +154,9 @@ class WindowScene {
   /// and each on its first layout (toolkit-showcase R21).
   [[nodiscard]] std::vector<protocol::app::BoxSized> TakeBoxSizes();
 
-  /// The switches that a click or Space flipped since the last call, in
-  /// order, which the owner flips in the trees (system-settings R12).
+  /// The switches and choices clicked since the last call, by the pointer or
+  /// a key, in order, which the owner tells the app
+  /// (controls-state-in-app-part-1 R6).
   [[nodiscard]] std::vector<NodeId> TakeFlips();
 
   /// The dividers a drag moved since the last call, in order, which the owner

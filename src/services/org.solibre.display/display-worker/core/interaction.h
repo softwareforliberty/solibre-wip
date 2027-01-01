@@ -135,7 +135,8 @@ struct Effects {
   std::vector<protocol::app::BoxPointer> box_pointers;
   /// Edits of text areas, in order.
   std::vector<AreaEdit> area_edits;
-  /// The switches a click or Space flipped, in order (system-settings R12).
+  /// The switches and choices clicked, by the pointer or a key, in order
+  /// (controls-state-in-app-part-1 R6).
   std::vector<NodeId> flips;
   /// The dividers a drag moved, in order (toolkit-showcase R9).
   std::vector<DividerMove> dividers;

@@ -82,7 +82,8 @@ label are the glossary's.
   - a click on a label linked to a switch or a checkbox (toolkit-polish R17).
 
   Its count is 1 however fast the clicks come, and it leaves the count of a
-  button's clicks as it was: an exception to desktop R73.
+  button's clicks as it was: an exception to desktop R73. It carries the
+  modifier keys held, as a button's `clicked` does.
 
   The toolkit then changes the state: a switch turns over; a checkbox goes
   from off or mixed to on, and from on to off; an option is selected, which
@@ -330,5 +331,6 @@ None.
 | 2027-01-01 | R9 | Says that "gone" means destroyed, so a control taken out of its window but still held runs its handler | The design found the case open: `Container::Remove` gives the app the control back, its state changed |
 | 2027-01-01 | R6, R22, R23 | A flip control's `clicked` has count 1 and leaves a button's count alone; the display's reference says so, and desktop R73 and its `region` row gain `Now:` lines | desktop R73 counts clicks in a row on any node (design-1 project-docs-reviewer 1) |
 | 2027-01-01 | R12 | A `Focus` of a field disabled or out of the window by the turn's end doesn't stop the group's move | That call sends nothing today, so no ring would be drawn (design-1 architecture-reviewer 5) |
+| 2027-01-01 | R6 | A flip control's `clicked` carries the modifier keys held | `app.kdl` says a `region`'s modifiers are the keys held, and a button's click carries them |
 | 2027-01-01 | R23 | files-app's R39 and `focus-field` row are named without a condition | The design changes what the message says (design-1 project-docs-reviewer 2) |
 | 2027-01-01 | R21 | The decision record is 0048, not 0047 | master's 0047 is now the record about Files |

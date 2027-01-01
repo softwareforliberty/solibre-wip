@@ -29,8 +29,8 @@ using protocol::app::NodeKind;
 using protocol::app::RegionKind;
 namespace worker = protocol::worker;
 
-// Whether the kind flips by the worker alone: a press that ends on it is a
-// flip, not a click.
+// Whether the kind is a flip control: a press that ends on it is one click of
+// count 1, with no `pressed` or `released`.
 bool Flips(NodeKind kind) {
   return kind == NodeKind::kSwitch || kind == NodeKind::kChoice;
 }

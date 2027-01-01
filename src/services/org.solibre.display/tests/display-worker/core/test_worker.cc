@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../../../../tests/support/check.h"
@@ -1219,48 +1220,88 @@ void LetTheFramesGo(Rig &rig) {
   Expect(rig.worker.OnCore(worker::Release{2}).has_value());
 }
 
-// Covers: system-settings R12, R28: a click flips the switch at once, shown in
-// the next frame, and the app is sent `flipped` with the new `on` and the
-// flip's serial and no region event.
-void TestAClickFlipsASwitchAndTellsTheApp() {
-  Rig rig;
-  AddSwitch(rig);
-  ClickTheSwitch(rig);
-  Expect(rig.output.Count("app flipped 1 5 serial 1 on") == 1);
-  Expect(rig.output.Count("app region") == 0);
-  Expect(rig.output.Count("core frame") >= 1);
-  LetTheFramesGo(rig);
-  rig.output.ForgetLog();
-  ClickTheSwitch(rig);
-  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
+// The counts and held modifiers of the `clicked`s the app was sent for `node`
+// since the last call.
+std::vector<std::pair<int, int>> TakeClicks(Rig &rig, std::uint32_t node) {
+  std::vector<std::pair<int, int>> clicks;
+  for (const app::FromWorker &message : rig.output.TakeToApp()) {
+    const auto *region = std::get_if<app::Region>(&message);
+    if (region != nullptr && region->region == node &&
+        region->kind == app::RegionKind::kClicked) {
+      clicks.emplace_back(region->count, region->modifiers);
+    }
+  }
+  return clicks;
 }
 
-// Covers: system-settings R13, R28: the app's set of a switch it has not seen
-// the latest flip of never undoes the flip.
-void TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn() {
+using Clicks = std::vector<std::pair<int, int>>;
+
+// What the app was sent of clicks on controls, by any message, in order.
+Log ClickLog(const Rig &rig) {
+  Log sent;
+  for (const std::string &line : AppLog(rig)) {
+    if (line.starts_with("app region") || line.starts_with("app flipped") ||
+        line.starts_with("app chosen")) {
+      sent.push_back(line);
+    }
+  }
+  return sent;
+}
+
+// Covers: controls-state-in-app-part-1 R6: each click on a switch sends the
+// app one `clicked` of count 1, however fast, and no `pressed` or `released`.
+void TestAClickOnASwitchSendsItsClicked() {
   Rig rig;
   AddSwitch(rig);
   ClickTheSwitch(rig);
+  Expect(ClickLog(rig) == Log{"app region 5 clicked"});
   LetTheFramesGo(rig);
+  ClickTheSwitch(rig);
+  Expect(TakeClicks(rig, 5) == Clicks{{1, 0}, {1, 0}});
+}
+
+// Covers: controls-state-in-app-part-1 R6: a switch's `clicked` carries the
+// modifier keys held.
+void TestAFlipsClickedCarriesTheModifiersHeld() {
+  Rig rig;
+  AddSwitch(rig);
+  constexpr std::uint32_t kShift = 0xffe1;
+  SendKey(rig, kShift, true);
+  ClickTheSwitch(rig);
+  // 2 is Shift (app.kdl).
+  Expect(TakeClicks(rig, 5) == Clicks{{1, 2}});
+}
+
+// Runs the worker's frames until every look has settled, and forgets the log.
+void LetTheLooksSettle(Rig &rig) {
+  constexpr int kFrames = 20;
+  for (int frame = 0; frame < kFrames; ++frame) {
+    rig.FramesAfter(20000);
+    LetTheFramesGo(rig);
+  }
+  rig.output.ForgetLog();
+}
+
+// Whether the app's `set` changes what is shown.
+template <typename Set>
+bool Redraws(Rig &rig, const Set &set) {
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  rig.FramesAfter(20000);
+  return rig.output.Count("core frame") > 0;
+}
+
+// Covers: controls-state-in-app-part-1 R1: a click leaves the switch as the
+// app set it, so the app's set of it on is what changes what is shown.
+void TestAClickLeavesASwitchsStateToTheApp() {
+  Rig rig;
+  AddSwitch(rig);
+  ClickTheSwitch(rig);
+  LetTheLooksSettle(rig);
   auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
   set.item.enabled = true;
-  set.on = false;
-  set.seen = 0;
-  Apply(rig.worker, set);
-  Apply(rig.worker, app::Commit{});
-  rig.output.ForgetLog();
-  // The switch is still on, so the next click turns it off.
-  ClickTheSwitch(rig);
-  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
-  // A set that has seen the latest flip does set it.
-  LetTheFramesGo(rig);
-  set.seen = 2;
   set.on = true;
-  Apply(rig.worker, set);
-  Apply(rig.worker, app::Commit{});
-  rig.output.ForgetLog();
-  ClickTheSwitch(rig);
-  Expect(rig.output.Count("app flipped 1 5 serial 3 off") == 1);
+  Expect(Redraws(rig, set));
 }
 
 // A window with an enabled checkbox 5 at (10, 10) of 40 by 24 and radio
@@ -1289,44 +1330,107 @@ void ClickAt(Rig &rig, int x, int y) {
   }
 }
 
-// Covers: toolkit-showcase R22, R23: a click turns a checkbox over at once
-// and sends `chosen` with the state and serial; a click on a radio option
-// turns it on and its group's other option off with one serial; a click on an
-// option that is on sends nothing.
-void TestAClickChoosesAndTellsTheApp() {
+// Covers: controls-state-in-app-part-1 R6: a click on a checkbox or on a radio
+// option, one that is on included, sends the app one `clicked` and no
+// `pressed` or `released`.
+void TestAClickOnAChoiceSendsItsClicked() {
   Rig rig;
   AddChoices(rig);
+  rig.output.ForgetLog();
+  // The checkbox, then the option that is off, then the one that is on.
   ClickAt(rig, 20, 20);
-  Expect(rig.output.Count("app chosen 1 5 serial 1 on") == 1);
-  Expect(rig.output.Count("app region") == 0);
-  LetTheFramesGo(rig);
-  rig.output.ForgetLog();
   ClickAt(rig, 70, 50);
-  Expect(rig.output.Count("app chosen 1 7 serial 1 on") == 1);
-  LetTheFramesGo(rig);
-  rig.output.ForgetLog();
-  ClickAt(rig, 70, 50);
-  Expect(rig.output.Count("app chosen") == 0);
   ClickAt(rig, 20, 50);
-  Expect(rig.output.Count("app chosen 1 6 serial 2 on") == 1);
+  Expect(ClickLog(rig) == Log{"app region 5 clicked", "app region 7 clicked",
+                              "app region 6 clicked"});
 }
 
-// Covers: toolkit-showcase R22, R23: the app's set of a choice that has not
-// seen the latest change keeps the worker's state.
-void TestASetOfAChoiceThatHasNotSeenTheChangeKeepsItsState() {
+// Covers: controls-state-in-app-part-1 R1: a click leaves a checkbox as the
+// app set it, so the app's set of it on is what changes what is shown.
+void TestAClickLeavesACheckboxsStateToTheApp() {
   Rig rig;
   AddChoices(rig);
   ClickAt(rig, 20, 20);
-  LetTheFramesGo(rig);
+  LetTheLooksSettle(rig);
   auto set = Placed<app::SetChoice>(5, 10, 10, 40, 24);
   set.item.enabled = true;
-  set.state = app::ChoiceState::kOff;
-  set.seen = 0;
-  Apply(rig.worker, set);
+  set.state = app::ChoiceState::kOn;
+  Expect(Redraws(rig, set));
+}
+
+// The window's first control takes the focus by Tab, and Space clicks it.
+void SpaceTheFirstControl(Rig &rig) {
+  FocusAndForget(rig);
+  for (const std::uint32_t keysym : {kTab, kSpace}) {
+    SendKey(rig, keysym, true);
+    SendKey(rig, keysym, false);
+  }
+}
+
+// Covers: controls-state-in-app-part-1 R6: Space on a focused switch or
+// checkbox sends one `clicked`.
+void TestSpaceOnAFlipControlSendsItsClicked() {
+  Rig of_switch;
+  AddSwitch(of_switch);
+  SpaceTheFirstControl(of_switch);
+  Expect(ClickLog(of_switch) == Log{"app region 5 clicked"});
+  Rig of_checkbox;
+  AddChoices(of_checkbox);
+  SpaceTheFirstControl(of_checkbox);
+  Expect(ClickLog(of_checkbox) == Log{"app region 5 clicked"});
+}
+
+// Covers: controls-state-in-app-part-1 R6: a click on a label linked to a
+// switch or a checkbox sends the control's `clicked`.
+void TestAClickOnALinkedLabelSendsItsControlsClicked() {
+  Rig of_switch;
+  AddSwitch(of_switch);
+  Rig of_checkbox;
+  AddChoices(of_checkbox);
+  for (Rig *rig : {&of_switch, &of_checkbox}) {
+    Apply(rig->worker, Added(8, app::NodeKind::kText));
+    auto label = Placed<app::SetText>(8, 10, 66, 40, 12);
+    label.text = "Wi-Fi";
+    label.colour = "text.body";
+    label.label_for = 5;
+    Apply(rig->worker, label);
+    Apply(rig->worker, app::Commit{});
+    LetTheFramesGo(*rig);
+    rig->output.ForgetLog();
+    ClickAt(*rig, 20, 70);
+    Expect(ClickLog(*rig) == Log{"app region 5 clicked"});
+  }
+}
+
+// Covers: controls-state-in-app-part-1 R6: a flip control's click leaves the
+// count of a button's clicks as it was.
+void TestAButtonsClickCountGoesOnAcrossAFlip() {
+  Rig rig;
+  AddSwitch(rig);
+  Apply(rig.worker, Added(6, app::NodeKind::kButton));
+  auto button = Placed<app::SetButton>(6, 40, 40, 30, 20);
+  button.item.enabled = true;
+  Apply(rig.worker, button);
   Apply(rig.worker, app::Commit{});
-  rig.output.ForgetLog();
+  LetTheFramesGo(rig);
+  ClickAt(rig, 50, 50);
   ClickAt(rig, 20, 20);
-  Expect(rig.output.Count("app chosen 1 5 serial 2 off") == 1);
+  ClickAt(rig, 50, 50);
+  Expect(TakeClicks(rig, 6) == Clicks{{1, 0}, {2, 0}});
+}
+
+// Covers: controls-state-in-app-part-1 R8: the clicks kept for a window that
+// has closed are dropped.
+void TestTheKeptClicksOfAClosedWindowAreDropped() {
+  Rig rig;
+  AddSwitch(rig);
+  rig.output.SetAppRoom(0);
+  ClickTheSwitch(rig);
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::Commit{});
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app region") == 0);
 }
 
 // A window of a row 20 holding a pane 21 (30 wide), a divider 22 (1 wide, its
@@ -1432,21 +1536,19 @@ void TestASetSwitchOfANewerSeenIsAProblemOfTheApp() {
   Expect(!problem.has_value());
 }
 
-// Covers: system-settings R12, R31, R28: while the app's connection can't take
-// messages, flips go on and only the newest `flipped` is kept for it.
-void TestFlipsGoOnWhileTheAppCannotTakeMessages() {
+// Covers: controls-state-in-app-part-1 R8: while the app's connection can't
+// take messages, every click on a flip control is kept for it.
+void TestEveryClickIsKeptWhileTheAppCannotTakeMessages() {
   Rig rig;
   AddSwitch(rig);
   rig.output.SetAppRoom(0);
   ClickTheSwitch(rig);
   LetTheFramesGo(rig);
   ClickTheSwitch(rig);
-  Expect(rig.output.Count("core frame") >= 1);
-  Expect(rig.output.Count("app flipped") == 0);
+  Expect(rig.output.Count("app region") == 0);
   rig.output.SetAppRoom(-1);
   rig.worker.OnAppWritable();
-  Expect(rig.output.Count("app flipped") == 1);
-  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
+  Expect(rig.output.Count("app region 5 clicked") == 2);
 }
 
 // Covers: toolkit-demo R36: a repeat of a taken key is the scene's again, and
@@ -4137,15 +4239,20 @@ int main() {
   TestACommitsFocusMessagesMoveTheFocusAndTheAppIsTold();
   TestAFocusMessageThatBreaksR39IsAProblemOfTheApp();
   TestACommitsScrollToRowIsShownInAFrame();
-  TestAClickFlipsASwitchAndTellsTheApp();
-  TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn();
-  TestAClickChoosesAndTellsTheApp();
-  TestASetOfAChoiceThatHasNotSeenTheChangeKeepsItsState();
+  TestAClickOnASwitchSendsItsClicked();
+  TestAFlipsClickedCarriesTheModifiersHeld();
+  TestSpaceOnAFlipControlSendsItsClicked();
+  TestAClickOnALinkedLabelSendsItsControlsClicked();
+  TestAButtonsClickCountGoesOnAcrossAFlip();
+  TestTheKeptClicksOfAClosedWindowAreDropped();
+  TestAClickLeavesASwitchsStateToTheApp();
+  TestAClickOnAChoiceSendsItsClicked();
+  TestAClickLeavesACheckboxsStateToTheApp();
   TestADragOfTheDividerTellsTheAppItsWidth();
   TestASetOfADividerThatHasNotSeenTheChangeKeepsItsWidth();
   TestATooltipShowsWithNothingFromTheApp();
   TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
-  TestFlipsGoOnWhileTheAppCannotTakeMessages();
+  TestEveryClickIsKeptWhileTheAppCannotTakeMessages();
   TestRepeatsAreRoutedAsPressesByWhoTookTheKey();
   TestTheWorkerSendsTheCursorShapeWhenItChanges();
   TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked();
