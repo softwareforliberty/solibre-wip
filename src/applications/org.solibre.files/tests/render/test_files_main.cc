@@ -1,5 +1,5 @@
-// Covers: desktop R53; app-framework R18; files-whole-filesystem R7, R10, R11,
-// R12
+// Covers: desktop R53; app-framework R18; files-whole-filesystem R7, R8, R9,
+// R10, R11, R12
 //
 // Files as an app over the whole scene worker: its `File` menu, the windows it
 // opens at its start, on `New Window` and on `reopen`, up to 8, the window
@@ -1663,11 +1663,67 @@ void TestEnclosingFolderIsDisabledInTheTrash() {
   rig.RunWithNothingRejected();
 }
 
+// How many texts of the window are `text`.
+std::size_t CountTexts(const Rig &rig, std::uint32_t window,
+                       const std::string &text) {
+  std::size_t count = 0;
+  const Tree &scene = SceneOf(rig, window);
+  for (const NodeId id : scene.Ids()) {
+    if (const auto *props =
+            std::get_if<solibre::display::TextProps>(&scene.Find(id)->props);
+        props != nullptr && props->text == text) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+// Covers: files-whole-filesystem R8: Add to Sidebar at `/system` pins it and
+// the sidebar shows it.
+void TestAddToSidebarPinsAFolderOutsideHome() {
+  std::size_t before = 0;
+  Rig rig([](Rig &made) { made.folders.Set("/system", {}); },
+          {{.folder = "/system"}});
+  rig.Loop().Then([&rig, &before] {
+    Focus(rig, 1);
+    // The path bar's last crumb is a `system` text too.
+    before = CountTexts(rig, 1, "system");
+    Expect(ItemEnabled(rig, "Add to Sidebar"));
+    Pick(rig, "Add to Sidebar");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig, &before] {
+    Expect(rig.pins.paths == std::vector<std::string>{"/system"});
+    Expect(CountTexts(rig, 1, "system") == before + 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R9: a remembered window of `/system` opens
+// there.
+void TestARememberedWindowOfAFolderOutsideHomeOpensThere() {
+  Rig rig([](Rig &made) { made.folders.Set("/system", {}); },
+          {{.folder = "/system"}});
+  rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "system"); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R9: a remembered window of a folder that
+// can't be read opens at Home.
+void TestARememberedWindowOfAFolderThatIsGoneOpensAtHome() {
+  Rig rig({}, {{.folder = "/system"}});
+  rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "Home"); });
+  rig.RunWithNothingRejected();
+}
+
 // jscpd:ignore-end
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAddToSidebarPinsAFolderOutsideHome();
+  TestARememberedWindowOfAFolderOutsideHomeOpensThere();
+  TestARememberedWindowOfAFolderThatIsGoneOpensAtHome();
   TestSuperUpShowsTheEnclosingFolderWithTheFolderItCameFromSelected();
   TestTheEnclosingFolderItemShowsTheEnclosingFolder();
   TestEnclosingFolderIsDisabledAtTheRoot();

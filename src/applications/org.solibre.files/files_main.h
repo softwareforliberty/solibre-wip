@@ -1,4 +1,5 @@
-// Files as an app (desktop R53; files-app R3 to R13, R19, R20, R28, R29): its
+// Files as an app (desktop R53; files-app R3 to R13, R19, R20, R28, R29;
+// files-whole-filesystem R8, R9): its
 // windows, its menus, the operations and their one undo step, the pinned
 // folders and the remembered windows. A window or a menu asks, `FilesMain`
 // closes the target's fields, runs the operation and applies its outcome to
@@ -36,8 +37,8 @@ namespace solibre::files {
 /// What Empty Trash…'s question answers with when `Empty Trash` is chosen.
 enum class EmptyTrash : std::uint8_t { kEmpty };
 
-/// What Files reaches the system through, and the home folder it never goes
-/// above: each of the ports outlives the app.
+/// What Files reaches the system through, and the places it starts from: each
+/// of the ports outlives the app.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain references and a value that `main` gives.
 // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
