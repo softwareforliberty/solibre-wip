@@ -1,10 +1,11 @@
-// Covers: controls-state-in-app-part-1 R1, R2, R3, R5, R8, R9, R10
+// Covers: controls-state-in-app-part-1 R1, R2, R3, R5, R8, R9, R10, R11, R12,
+// R13
 //
 // A switch, a checkbox and a radio group over the loopback: the worker tells
-// the app of a click and draws each control as the app last sent it. A step of
-// the test runs before the app hears anything, which is how the app's turn is
-// held back.
-// jscpd:ignore-start (each loopback test includes the same rigs and headers)
+// the app of a click or a key and draws each control as the app last sent it. A
+// step of the test runs before the app hears anything, which is how the app's
+// turn is held back. jscpd:ignore-start (each loopback test includes the same
+// rigs and headers)
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -27,6 +28,7 @@
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/radio_group.h"
 #include "solibre/toolkit/switch.h"
+#include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/widget.h"
 // jscpd:ignore-end
 
@@ -48,12 +50,16 @@ using solibre::toolkit::CheckState;
 using solibre::toolkit::Column;
 using solibre::toolkit::RadioGroup;
 using solibre::toolkit::Switch;
+using solibre::toolkit::TextField;
 using solibre::toolkit::Widget;
 using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::testing::At;
 using solibre::toolkit::testing::BoxOf;
+using solibre::toolkit::testing::FocusWindow;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::KeepFrames;
+using solibre::toolkit::testing::PressKey;
+using solibre::toolkit::testing::ReleaseKey;
 using solibre::toolkit::testing::StageOptions;
 // jscpd:ignore-end
 
@@ -169,6 +175,20 @@ struct Rig : JoinedRig {
     return MarkShows(box, 8, role);
   }
 
+  // Whether a focus ring goes round `box`, looked at 1 unit above its middle.
+  [[nodiscard]] bool RingAbove(const RectF &box) {
+    return ColorAt(box.x + (box.width / 2), box.y - 1) ==
+           ThemeColor(ColourRole::kFocusRing);
+  }
+
+  // Whether a focus ring goes round the mark box of a radio option in `box`.
+  [[nodiscard]] bool RingShows(const RectF &box) {
+    return RingAbove({.x = box.x,
+                      .y = box.y + ((box.height - 16) / 2),
+                      .width = 16,
+                      .height = 16});
+  }
+
   Column *root = nullptr;
 };
 
@@ -196,6 +216,161 @@ std::unique_ptr<RadioGroup> FourOptions() {
   auto made = RadioGroup::Make({"A", "B", "C", "D"});
   Expect(made.has_value());
   return std::move(*made);
+}
+
+constexpr std::uint32_t kTabKey = 0xff09;
+constexpr std::uint32_t kDownKey = 0xff54;
+constexpr std::uint32_t kSpaceKey = 0x20;
+
+// A key of the window, down and up.
+void Type(Rig &rig, std::uint32_t keysym) {
+  PressKey(rig, kWindow, keysym);
+  ReleaseKey(rig, kWindow, keysym);
+}
+
+// The window takes the keyboard focus, and Tab goes to a control.
+void TabIn(Rig &rig) {
+  FocusWindow(rig, kWindow);
+  Type(rig, kTabKey);
+}
+
+// A radio group of four in the rig's column, whose handler's calls go to
+// `heard`.
+RadioGroup &HeardGroup(Rig &rig, std::vector<std::size_t> &heard) {
+  RadioGroup &group = rig.Add(FourOptions());
+  group.OnSelected([&heard](std::size_t index) { heard.push_back(index); });
+  return group;
+}
+
+// Tab goes to a control, and then the keys are typed while the app takes
+// nothing.
+void TypeAtAStoppedApp(Rig &rig, std::uint32_t first, std::uint32_t second) {
+  rig.Loop().Then([&rig] { TabIn(rig); });
+  rig.Loop().Then([&rig, first, second] {
+    rig.Worker().Output().SetAppRoom(0);
+    Type(rig, first);
+    Type(rig, second);
+  });
+}
+
+// Covers: controls-state-in-app-part-1 R2, R3, R11, R12
+void TestAnArrowReachesTheAppAndTheFrameWaitsForIt() {
+  Rig rig;
+  std::vector<std::size_t> heard;
+  RadioGroup &group = HeardGroup(rig, heard);
+
+  rig.Loop().Then([&] { TabIn(rig); });
+  rig.Loop().Then([&] {
+    const RectF first = rig.BoxOfNode(OptionOf(group, 0));
+    const RectF second = rig.BoxOfNode(OptionOf(group, 1));
+    Type(rig, kDownKey);
+    Expect(rig.DotShows(first, ColourRole::kChoiceFillOn) &&
+           rig.RingShows(first));
+    Expect(rig.DotShows(second, ColourRole::kChoiceFill) &&
+           !rig.RingShows(second));
+    Expect(heard.empty());
+  });
+  rig.Loop().Then([&] {
+    const RectF first = rig.BoxOfNode(OptionOf(group, 0));
+    const RectF second = rig.BoxOfNode(OptionOf(group, 1));
+    Expect(heard == std::vector<std::size_t>{1});
+    Expect(rig.DotShows(first, ColourRole::kChoiceFill) &&
+           !rig.RingShows(first));
+    Expect(rig.DotShows(second, ColourRole::kChoiceFillOn) &&
+           rig.RingShows(second));
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: controls-state-in-app-part-1 R12
+void TestAClickMovesTheRingToo() {
+  Rig rig;
+  RadioGroup &group = rig.Add(FourOptions());
+
+  rig.Loop().Then([&] { TabIn(rig); });
+  rig.Loop().Then([&] {
+    rig.Click(rig.BoxOfNode(OptionOf(group, 2)));
+    rig.Leave();
+    Expect(rig.RingShows(rig.BoxOfNode(OptionOf(group, 0))));
+  });
+  rig.Loop().Then([&] {
+    Expect(!rig.RingShows(rig.BoxOfNode(OptionOf(group, 0))));
+    Expect(rig.RingShows(rig.BoxOfNode(OptionOf(group, 2))));
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: controls-state-in-app-part-1 R3, R11, R13
+void TestKeysTypedAtAStoppedAppActOnceItAnswers() {
+  // Down twice ends at C; Down then Space, which selects nothing, at B.
+  const std::vector<std::pair<std::uint32_t, std::size_t>> cases{
+      {kDownKey, 2}, {kSpaceKey, 1}};
+  for (const auto &[second, end] : cases) {
+    Rig rig;
+    std::vector<std::size_t> heard;
+    RadioGroup &group = HeardGroup(rig, heard);
+
+    TypeAtAStoppedApp(rig, kDownKey, second);
+    rig.Loop().Then([&] {
+      Expect(heard.empty());
+      rig.HearAgain();
+    });
+    rig.Loop().Then([&] {
+      Expect(heard == std::vector<std::size_t>{end} && group.Selected() == end);
+      Expect(rig.RingShows(rig.BoxOfNode(OptionOf(group, end))));
+    });
+
+    rig.RunWithNothingRejected();
+  }
+}
+
+// Covers: controls-state-in-app-part-1 R12
+void TestATabMadeMeanwhileKeepsTheFocus() {
+  Rig rig;
+  RadioGroup &group = rig.Add(FourOptions());
+  const Switch &next = rig.Add(std::make_unique<Switch>("Next"));
+
+  TypeAtAStoppedApp(rig, kDownKey, kTabKey);
+  rig.Loop().Then([&] { rig.HearAgain(); });
+  rig.Loop().Then([&] {
+    Expect(group.Selected() == 1);
+    Expect(!rig.RingShows(rig.BoxOfNode(OptionOf(group, 1))));
+    Expect(rig.RingAbove(rig.BoxOfNode(TrackOf(next))));
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: controls-state-in-app-part-1 R12
+void TestAFocusAskedForByTheHandlerDecidesWhereItEnds() {
+  for (const bool by_key : {false, true}) {
+    Rig rig;
+    TextField &field = rig.Add(std::make_unique<TextField>());
+    RadioGroup &group = rig.Add(FourOptions());
+
+    group.OnSelected([&field](std::size_t) { field.Focus(); });
+
+    // The field takes the first focus, and Tab goes on to the group.
+    rig.Loop().Then([&] { TabIn(rig); });
+    rig.Loop().Then([&] {
+      Expect(!field.HasFocus());
+      if (by_key) {
+        Type(rig, kDownKey);
+        Type(rig, kDownKey);
+      } else {
+        rig.Click(rig.BoxOfNode(OptionOf(group, 2)));
+        rig.Leave();
+      }
+    });
+    rig.Loop().Then([&] {
+      Expect(group.Selected() == 2 && field.HasFocus());
+      Expect(!rig.RingShows(rig.BoxOfNode(OptionOf(group, 2))));
+    });
+
+    rig.RunWithNothingRejected();
+  }
 }
 
 // Covers: controls-state-in-app-part-1 R2, R3
@@ -250,9 +425,8 @@ void TestACheckboxClickReachesTheAppAndTheFrameWaitsForIt() {
 // Covers: controls-state-in-app-part-1 R2, R3
 void TestARadioClickReachesTheAppAndTheFrameWaitsForIt() {
   Rig rig;
-  RadioGroup &group = rig.Add(FourOptions());
   std::vector<std::size_t> heard;
-  group.OnSelected([&heard](std::size_t index) { heard.push_back(index); });
+  RadioGroup &group = HeardGroup(rig, heard);
 
   rig.Loop().Then([&] {
     const RectF first = rig.BoxOfNode(OptionOf(group, 0));
@@ -397,6 +571,11 @@ void TestAReplacedWorkerDrawsTheAppsState() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes)
 
 int main() {
+  TestAnArrowReachesTheAppAndTheFrameWaitsForIt();
+  TestAClickMovesTheRingToo();
+  TestKeysTypedAtAStoppedAppActOnceItAnswers();
+  TestATabMadeMeanwhileKeepsTheFocus();
+  TestAFocusAskedForByTheHandlerDecidesWhereItEnds();
   TestASwitchClickReachesTheAppAndTheFrameWaitsForIt();
   TestACheckboxClickReachesTheAppAndTheFrameWaitsForIt();
   TestARadioClickReachesTheAppAndTheFrameWaitsForIt();

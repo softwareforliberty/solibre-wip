@@ -135,8 +135,8 @@ struct Effects {
   std::vector<protocol::app::BoxPointer> box_pointers;
   /// Edits of text areas, in order.
   std::vector<AreaEdit> area_edits;
-  /// The switches and choices clicked, by the pointer or a key, in order
-  /// (controls-state-in-app-part-1 R6).
+  /// The switches and choices clicked, by the pointer or, for a switch or a
+  /// checkbox, by Space, in order (controls-state-in-app-part-1 R6, R13).
   std::vector<NodeId> flips;
   /// The dividers a drag moved, in order (toolkit-showcase R9).
   std::vector<DividerMove> dividers;
@@ -325,13 +325,6 @@ class Interaction {
   Effects PressKey(const KeyInput &key, const ResolvedFrame &frame);
   void PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                     Effects &effects);
-  /// Selects the previous or next option of the focused radio option's group
-  /// when `key` is an arrow, wrapping, and whether it did (toolkit-showcase
-  /// R23). The selected option takes the focus and is flipped.
-  [[nodiscard]] bool SelectsRadioOption(const KeyInput &key,
-                                        const ResolvedNode &focused,
-                                        const ResolvedFrame &frame,
-                                        Effects &effects);
   /// Starts the press that `key` makes of the focused button or switch, and
   /// whether it did.
   [[nodiscard]] bool PressControl(const KeyInput &key, const ResolvedNode &node,

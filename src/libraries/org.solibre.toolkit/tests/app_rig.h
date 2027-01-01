@@ -61,6 +61,13 @@ void PressKey(Rig &rig, std::uint32_t window, std::uint32_t keysym,
   Expect(rig.Worker().Core().OnCore(key).has_value());
 }
 
+/// The release of a key of `window`.
+template <typename Rig>
+void ReleaseKey(Rig &rig, std::uint32_t window, std::uint32_t keysym) {
+  const worker_if::Key key{.window = window, .keysym = keysym, .text = ""};
+  Expect(rig.Worker().Core().OnCore(key).has_value());
+}
+
 /// Super+Z in `window`: the left Super key, then Z.
 template <typename Rig>
 void PressUndoChord(Rig &rig, std::uint32_t window) {

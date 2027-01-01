@@ -2729,43 +2729,45 @@ void TestSpaceOnAFocusedChoiceFlipsItAtTheRelease() {
   Expect(!enter.taken);
 }
 
-// Covers: toolkit-showcase R23: Down and Right select the next option of the
-// radio group, Up and Left the previous, each wrapping, and the focus goes
-// with the selection.
-void TestTheArrowsSelectTheNextAndPreviousRadioOptionAndWrap() {
+// Covers: controls-state-in-app-part-1 R13: Space on a focused radio option is
+// taken and shows the option pressed, and gives nothing at its release.
+void TestSpaceOnARadioOptionShowsItPressedAndGivesNothing() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithChoices(fixture);
+  Interaction interaction(1);
+  FocusTheChoice(interaction, frame, kSecondOption);
+  const Effects down = interaction.OnKey(Key(keys::kSpace), frame);
+  Expect(down.taken && interaction.States(kSecondOption).pressed);
+  const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+  Expect(up.taken && up.redraw && !interaction.States(kSecondOption).pressed);
+  Expect(up.flips.empty() && up.events.empty());
+}
+
+// Covers: controls-state-in-app-part-1 R11: an arrow on a radio option is the
+// app's key: it isn't taken, selects nothing and leaves the focus.
+void TestAnArrowOnARadioOptionIsNotTaken() {
   Fixture fixture;
   const ResolvedFrame frame = WithChoices(fixture);
   Interaction interaction(1);
   FocusTheChoice(interaction, frame, kFirstOption);
-  const Effects right = interaction.OnKey(Key(keys::kRight), frame);
-  Expect(right.taken && right.flips == Flips{kSecondOption});
-  Expect(interaction.Focused() == kSecondOption);
-  const Effects down = interaction.OnKey(Key(keys::kDown), frame);
-  Expect(down.flips == Flips{kThirdOption});
-  const Effects wrapped = interaction.OnKey(Key(keys::kDown), frame);
-  Expect(wrapped.flips == Flips{kFirstOption});
-  Expect(interaction.Focused() == kFirstOption);
-  const Effects left = interaction.OnKey(Key(keys::kLeft), frame);
-  Expect(left.flips == Flips{kThirdOption});
-  const Effects up = interaction.OnKey(Key(keys::kUp), frame);
-  Expect(up.flips == Flips{kSecondOption});
+  for (const std::uint32_t keysym :
+       {keys::kRight, keys::kDown, keys::kLeft, keys::kUp}) {
+    const Effects arrow = interaction.OnKey(Key(keysym), frame);
+    Expect(!arrow.taken && arrow.flips.empty());
+    Expect(interaction.Focused() == kFirstOption);
+    Expect(!interaction.OnKey(Key(keysym, false), frame).taken);
+  }
 }
 
-// Covers: toolkit-showcase R23: an arrow on a checkbox is not taken, and an
-// arrow skips a disabled option.
-void TestAnArrowOnACheckboxIsNotTakenAndSkipsADisabledOption() {
+// Covers: controls-state-in-app-part-1 R11: an arrow on a checkbox is not
+// taken.
+void TestAnArrowOnACheckboxIsNotTaken() {
   Fixture fixture;
-  ResolvedFrame frame = WithChoices(fixture);
+  const ResolvedFrame frame = WithChoices(fixture);
   Interaction interaction(1);
   FocusTheChoice(interaction, frame, kCheckbox);
   const Effects arrow = interaction.OnKey(Key(keys::kRight), frame);
   Expect(!arrow.taken && arrow.flips.empty());
-  fixture.SetChoice(kSecondOption, 130, app::ChoiceShape::kRadio,
-                    app::ChoiceState::kOff, false);
-  frame = fixture.Frame();
-  Interaction other(1);
-  FocusTheChoice(other, frame, kFirstOption);
-  Expect(other.OnKey(Key(keys::kRight), frame).flips == Flips{kThirdOption});
 }
 
 // ---- A divider (toolkit-showcase R9) -------------------------------------
@@ -3443,8 +3445,9 @@ int main() {
   TestARemovedOrDisabledSwitchDoesNotFlipAtTheRelease();
   TestALeftClickOnAChoiceFlipsIt();
   TestSpaceOnAFocusedChoiceFlipsItAtTheRelease();
-  TestTheArrowsSelectTheNextAndPreviousRadioOptionAndWrap();
-  TestAnArrowOnACheckboxIsNotTakenAndSkipsADisabledOption();
+  TestSpaceOnARadioOptionShowsItPressedAndGivesNothing();
+  TestAnArrowOnARadioOptionIsNotTaken();
+  TestAnArrowOnACheckboxIsNotTaken();
   TestADragOfTheDividerSetsTheWidthByThePointersMove();
   TestAPressOutsideThreeUnitsOfTheDividerGrabsNothing();
   TestTheDragHoldsTheWidthWithinTheRangeAndRepeatsNothing();

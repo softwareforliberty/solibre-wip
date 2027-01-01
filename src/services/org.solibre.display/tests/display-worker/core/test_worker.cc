@@ -1358,6 +1358,40 @@ void TestAClickLeavesACheckboxsStateToTheApp() {
   Expect(Redraws(rig, set));
 }
 
+// Covers: controls-state-in-app-part-1 R2, R11: an arrow on a focused radio
+// option goes to the app as a `key` that names the option.
+void TestAnArrowOnARadioOptionGoesToTheAppAsAKey() {
+  Rig rig;
+  AddChoices(rig);
+  FocusAndForget(rig);
+  // Tab to the checkbox, then to the option that is on.
+  for (int tabs = 0; tabs < 2; ++tabs) {
+    SendKey(rig, kTab, true);
+    SendKey(rig, kTab, false);
+  }
+  rig.output.ForgetLog();
+  constexpr std::uint32_t kDown = 0xff54;
+  SendKey(rig, kDown, true);
+  Expect(rig.output.Count("app key 1  down focus 6") == 1);
+  Expect(ClickLog(rig).empty());
+}
+
+// Covers: controls-state-in-app-part-1 R13: Space on a focused radio option
+// sends the app nothing, neither a click nor the key.
+void TestSpaceOnARadioOptionSendsNothing() {
+  Rig rig;
+  AddChoices(rig);
+  FocusAndForget(rig);
+  for (int tabs = 0; tabs < 2; ++tabs) {
+    SendKey(rig, kTab, true);
+    SendKey(rig, kTab, false);
+  }
+  rig.output.ForgetLog();
+  SendKey(rig, kSpace, true);
+  SendKey(rig, kSpace, false);
+  Expect(AppLog(rig).empty());
+}
+
 // The window's first control takes the focus by Tab, and Space clicks it.
 void SpaceTheFirstControl(Rig &rig) {
   FocusAndForget(rig);
@@ -4248,6 +4282,8 @@ int main() {
   TestAClickLeavesASwitchsStateToTheApp();
   TestAClickOnAChoiceSendsItsClicked();
   TestAClickLeavesACheckboxsStateToTheApp();
+  TestAnArrowOnARadioOptionGoesToTheAppAsAKey();
+  TestSpaceOnARadioOptionSendsNothing();
   TestADragOfTheDividerTellsTheAppItsWidth();
   TestASetOfADividerThatHasNotSeenTheChangeKeepsItsWidth();
   TestATooltipShowsWithNothingFromTheApp();

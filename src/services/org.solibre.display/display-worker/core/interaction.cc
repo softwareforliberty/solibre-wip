@@ -18,7 +18,6 @@
 #include "protocol/worker.h"
 #include "scene/grid_keys.h"
 #include "scene/keysyms.h"
-#include "scene/rules.h"
 #include "scene_tree.h"
 #include "tokens.h"
 
@@ -35,6 +34,11 @@ bool Flips(NodeKind kind) {
   return kind == NodeKind::kSwitch || kind == NodeKind::kChoice;
 }
 
+bool IsRadioOption(const ResolvedNode &node) {
+  return node.kind == NodeKind::kChoice &&
+         node.choice_shape == protocol::app::ChoiceShape::kRadio;
+}
+
 // An enabled divider takes the pointer (toolkit-showcase R9).
 bool IsGrabbable(const ResolvedNode &node) {
   return node.kind == NodeKind::kDivider && node.enabled;
@@ -46,9 +50,7 @@ bool IsGrabbable(const ResolvedNode &node) {
 NodeId StopOfBox(const ResolvedFrame &frame, const ResolvedNode &box) {
   const auto index = static_cast<std::size_t>(&box - frame.nodes.data());
   const auto is_radio = [&](const ResolvedNode &child) {
-    return child.parent == index && child.id != box.id &&
-           child.kind == NodeKind::kChoice &&
-           child.choice_shape == protocol::app::ChoiceShape::kRadio;
+    return child.parent == index && child.id != box.id && IsRadioOption(child);
   };
   const auto option = std::ranges::find_if(frame.nodes, is_radio);
   if (option == frame.nodes.end()) {
@@ -979,91 +981,9 @@ bool Interaction::TabMovesFocus(const KeyInput &key, const ResolvedFrame &frame,
 void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                                Effects &effects) {
   const ResolvedNode *focused = focus_ ? FindEnabled(frame, *focus_) : nullptr;
-  if (focused == nullptr) {
-    return;
-  }
-  if (SelectsRadioOption(key, *focused, frame, effects)) {
-    effects.taken = true;
-    return;
-  }
-  if (PressControl(key, *focused, effects)) {
+  if (focused != nullptr && PressControl(key, *focused, effects)) {
     effects.taken = true;
   }
-}
-
-namespace {
-
-// How far an arrow key moves a radio selection: 1 for Down and Right, -1 for
-// Up and Left, else 0.
-int RadioStep(std::uint32_t keysym) {
-  if (keysym == keysym::kDown || keysym == keysym::kRight) {
-    return 1;
-  }
-  return keysym == keysym::kUp || keysym == keysym::kLeft ? -1 : 0;
-}
-
-// The options of a radio option's group in the frame, in order: the radio
-// choices among its siblings, by the rule the toolkit shares (R23).
-std::vector<const ResolvedNode *> RadioGroupIn(const ResolvedFrame &frame,
-                                               const ResolvedNode &option) {
-  std::vector<const ResolvedNode *> siblings;
-  std::vector<scene::Sibling> kinds;
-  std::size_t index = 0;
-  for (const ResolvedNode &node : frame.nodes) {
-    if (node.id == 0 || node.parent != option.parent) {
-      continue;
-    }
-    if (node.id == option.id) {
-      index = siblings.size();
-    }
-    siblings.push_back(&node);
-    kinds.push_back(
-        {.kind = node.kind == NodeKind::kChoice ? scene::Kind::kChoice
-                                                : scene::Kind::kBox,
-         .shape = static_cast<scene::ChoiceShape>(node.choice_shape)});
-  }
-  std::vector<const ResolvedNode *> group;
-  for (const std::size_t at : scene::RadioGroup(kinds, index)) {
-    group.push_back(siblings.at(at));
-  }
-  return group;
-}
-
-// The enabled shown option `step` places after `option` in its group,
-// wrapping round, or null when no other is.
-const ResolvedNode *RadioOptionAfter(const ResolvedFrame &frame,
-                                     const ResolvedNode &option, int step) {
-  const std::vector<const ResolvedNode *> group = RadioGroupIn(frame, option);
-  const auto self = std::ranges::find(group, &option);
-  const auto count = static_cast<std::ptrdiff_t>(group.size());
-  for (std::ptrdiff_t moved = 1; self != group.end() && moved < count;
-       ++moved) {
-    const std::ptrdiff_t at =
-        ((self - group.begin()) + step * moved % count + count) % count;
-    const ResolvedNode *candidate = group.at(static_cast<std::size_t>(at));
-    if (candidate->enabled && !candidate->hidden) {
-      return candidate;
-    }
-  }
-  return nullptr;
-}
-
-}  // namespace
-
-bool Interaction::SelectsRadioOption(const KeyInput &key,
-                                     const ResolvedNode &focused,
-                                     const ResolvedFrame &frame,
-                                     Effects &effects) {
-  const int step = RadioStep(key.keysym);
-  if (step == 0 || focused.kind != NodeKind::kChoice ||
-      focused.choice_shape != protocol::app::ChoiceShape::kRadio) {
-    return false;
-  }
-  if (const ResolvedNode *option = RadioOptionAfter(frame, focused, step)) {
-    MoveFocus(option->id, frame, effects);
-    effects.flips.push_back(option->id);
-  }
-  return true;
 }
 
 bool Interaction::PressControl(const KeyInput &key, const ResolvedNode &node,
@@ -1099,7 +1019,12 @@ Effects Interaction::ReleaseKey(const KeyInput &key,
   effects.redraw = true;
   const ResolvedNode *released = FindEnabled(frame, node);
   if (released != nullptr && Flips(released->kind)) {
-    effects.flips.push_back(node);
+    // The focused option of a radio group is the selected one, or looks so
+    // only while the app is slow: Space doesn't select it again
+    // (controls-state-in-app-part-1 R13).
+    if (!IsRadioOption(*released)) {
+      effects.flips.push_back(node);
+    }
   } else if (released != nullptr) {
     effects.events.push_back({.window = window_,
                               .region = node,
