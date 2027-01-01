@@ -685,7 +685,8 @@ void TestShowingTheEnclosingFolderSelectsWhereItCameFromAndAddsToTheHistory() {
   Tree tree;
   const std::string root(1, '/');
   tree.Set(root, {Folder("system")});
-  tree.Set("/system", {Folder("other"), Folder("current")});
+  // `a` sorts before `current`, so the folder it came from is not row 0.
+  tree.Set("/system", {Folder("other"), Folder("current"), Folder("a")});
   tree.Set("/system/current", {});
   Browser browser(PlacesOf(kHome), tree, tree.selection, kWholeWithTrash);
   browser.ShowFolder("/system/current");
@@ -693,7 +694,7 @@ void TestShowingTheEnclosingFolderSelectsWhereItCameFromAndAddsToTheHistory() {
   Expect(browser.ShowEnclosing());
 
   Expect(browser.Path() == "/system");
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(0));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(1));
   Expect(browser.CanGoBack());
   browser.Back();
   Expect(browser.Path() == "/system/current");
