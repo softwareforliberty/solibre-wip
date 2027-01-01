@@ -47,6 +47,8 @@ the file portal.
   declaring icons for their own document formats, and a wider theme of
   how icon themes relate to the display's theme model and cursors (R34).
 - Files showing `/` and the system folders (R34).
+  Now: files-whole-filesystem R1: Files shows `/` and the system folders,
+  with the whole filesystem's reach; the Save and Open windows don't.
 - The `Ignore()` and card-layout copies across apps (the adoption vibe's
   sweep), and files-app's deferred `TryRename` finding (bug-reviewer R2-3).
 - The toolkit's, the display's and the pinned-places service's own copies
@@ -151,6 +153,10 @@ the file portal.
   left out of its rows. A hidden folder, such as
   `~/library` or `~/.notes`, is shown, its entries listed without hidden
   ones, and the Save window saves into it.
+  Now: files-whole-filesystem R2, R6: the windows' reach is `{kHome, false}`,
+  as today, and their Go to Folder still refuses a path outside the home
+  folder; Files' browser has `{kWhole, true}`, and `GoTo` gives
+  `kNotPath` for text that isn't a path.
 - **R7:** Files' Go menu items Back, Forward and Go to Folder… call the
   file-chooser library's actions, with files-app R15 and R18 unchanged.
 
@@ -368,6 +374,10 @@ in your home folder`; `The Trash can't be shown here` for a path at or
 below the Trash folder; and Files' `There's no folder at <path>`. Files'
 texts are unchanged.
 
+Now: files-whole-filesystem R2, R6: the Save and Open windows' refusals are
+unchanged; Files' `Files shows only folders in your home folder` goes, and
+Files says `Type a path that starts with / or ~` for text that isn't a path.
+
 ## Quality requirements
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
@@ -450,3 +460,4 @@ None.
 | 2026-12-24 | R6 | A `Now: adoption R4` line: the navigation keys take the toolkit's `Modifiers`, `HeldKeys` is gone | adoption R4, build batch 1, entry 2. |
 | 2026-12-24 | R11 | A `Now: adoption R1, R2` line: Spreadsheet and the demo use the adapter from their `main.cc` and show the pinned folders | adoption R1, R2, build batch 3, entries 1 and 2. |
 | 2026-12-25 | R5, R9, R14, R22, R25 | `Now: app-framework` lines: `FolderChooser` implements the library's own chooser types, both libraries are public, Text Editor and Spreadsheet link the app framework in place of them, and ADR 0035 amends ADR 0030's record | app-framework R26, build batch 3, entry 3. |
+| 2026-12-31 | Out of scope, R6, Messages | `Now: files-whole-filesystem R1, R2, R6` lines: Files shows `/` and the system folders, the Save and Open windows keep the home folder's reach and refusals, and Files' one refusal line for a path outside the home folder goes for `Type a path that starts with / or ~` | files-whole-filesystem R17 (build batch 6, entry 6.2) |

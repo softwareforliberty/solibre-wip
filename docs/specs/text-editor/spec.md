@@ -804,6 +804,8 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
 - Text Editor opens any path it is given that the `app` identity can read,
   since every app runs as `app`; Files and the Save and Open windows show
   only the home folder and below.
+  Now: files-whole-filesystem R1, R2: Files shows the whole filesystem; the
+  Save and Open windows still show only the home folder and below.
 - A new file is mode 0600, as the home folder's folders are 0700.
 - A document is known by device and inode, so two paths to one file share
   a window.
@@ -914,3 +916,4 @@ None.
 | 2026-12-29 | R10, Limits | The `Now:` lines name the refusal `kNoMemory`, its value unchanged with `kStale` kept declared, not `kMemory` value 0 (ADR 0016's stable ABI); a `Now:` line on the pending-area-edits Limits row | file-tracking rebuild-1 project-docs-reviewer 3, 5 |
 | 2026-12-29 | R8, R9, R44 | `Now: file-tracking` lines: the toolkit edits and keeps the undo steps in the app; the worker draws, and a hung app's area still scrolls and blinks | file-tracking entry 26 |
 | 2026-12-30 | Q3 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |
+| 2026-12-31 | Assumptions | A `Now: files-whole-filesystem R1, R2` line: Files shows the whole filesystem, the Save and Open windows still the home folder and below | files-whole-filesystem R17 (build batch 6, entry 6.2) |

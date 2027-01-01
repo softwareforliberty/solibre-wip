@@ -160,10 +160,21 @@ with `-fvisibility=hidden`.
     there exactly when the reach is `kWithTrash`, the one place that choice
     is made. Its `HasDotSegment` and `Joined` go for `IsPlain` and `Join`
     (R15).
+    Now: files-whole-filesystem R1, R2: `Reach` is `reach.h`'s `enum class
+    Extent {kHome, kWhole}` and `struct Reach {Extent extent; bool
+    with_trash;}`, in place of `kWithTrash` and `kWithoutTrash`: the Trash's
+    place is there exactly when `with_trash`, and the Save and Open windows
+    are `{kHome, false}`, Files `{kWhole, true}`. `Sidebar()` starts with
+    `Computer` (`kComputerName`) at whole extent.
   - `go_to.h`: `ShownText(places, path)`; `GoToRefusal {kOutsideHome,
     kNoFolder, kTrash}`; `GoTo(text, FolderSource &, places, reach) ->
     std::expected<std::string, GoToRefusal>`, files-app R15's rule, then
     `kTrash` where `Reaches` refuses the folder.
+    Now: files-whole-filesystem R6: the refusal's reason enum is
+    `GoToReason {kOutsideHome, kNoFolder, kTrash, kNotPath}` (the struct
+    `GoToRefusal {reason, path}` holds it): `kNotPath` is text that isn't a
+    path, and whole extent never gives `kOutsideHome`. `NavigationKey` gains
+    `kEnclosing`, and `Navigation` `Enclosing()` and `ShowEnclosing()`.
   - `navigation_keys.h`: `HeldKeys`; `NavigationKey {kNone, kBack,
     kForward, kGoTo}`, `NavigationKeyOf(keysym, held)`.
 - **Entry points:** the six headers above.
@@ -193,7 +204,7 @@ with `-fvisibility=hidden`.
     nullptr)` and `Make` only (R5). It listens to `pins->OnChanged` behind
     a shared liveness flag; `PinsChanged()` and the icons argument go.
   - `views/chooser_window.{h,cc}` (private): a Save or Open window with a
-    `Browser` of `Reach::kWithoutTrash` and a `Navigation`; its key handler
+    `Browser` of `Reach{Extent::kHome, false}` (was `kWithoutTrash`) and a `Navigation`; its key handler
     takes `NavigationKeyOf`'s `kGoTo` before the name field and drops
     `kBack` and `kForward`; Enter with the field open never answers; a
     refusal is a `Label` added between the list and the buttons, removed at
@@ -271,7 +282,7 @@ with `-fvisibility=hidden`.
   - `texts.h`: `GoToLine(GoToRefusal, path)` (Files' texts) and
     `PinTooLongLine(name)`; `ItemsText` goes; `pins.h`'s `Add` gives
     `std::expected<void, PinTooLong>`.
-  - `files_window`: a `Navigation` of `Reach::kWithTrash`; `GoBack`,
+  - `files_window`: a `Navigation` of `Reach{Extent::kWhole, true}` (was `kWithTrash`); `GoBack`,
     `GoForward`, `OpenGoTo` call it (R7); `ApplyRecord` uses `SetSort`
     (R17). `files_menus`: titles use `kEllipsis` (R16).
   - `main.cc` wires `<solibre/file-operations/system.h>` and
@@ -368,7 +379,7 @@ with `-fvisibility=hidden`.
 
 - **Go to Folder in a Save window** (R6): Super+Shift+G → the window's key
   handler → `NavigationKeyOf` gives `kGoTo` → `Navigation::OpenGoTo` → Enter
-  → `GoTo(text, source, places, kWithoutTrash)` → `ShowFolder` and
+  → `GoTo(text, source, places, {kHome, false})` → `ShowFolder` and
   `closed(kEnter)`, focus back; or `refused` → the window's line.
 - **Files' Go menu** (R7): `FilesMain` → `FilesWindow::GoBack`, `GoForward`,
   `OpenGoTo` → `Navigation`; a refusal → `GoToLine` → the status message.
@@ -408,6 +419,8 @@ None new. Guides: the brief's; `.map` files have no guide (R13).
 - **`file-chooser-core`:** the moved browser, listing, arrange, places,
   browser-views and Go to Folder tests; `Reach` (R6's paths, the `trash`
   row), `SetSort` (R17), `NavigationKeyOf`.
+  Now: files-whole-filesystem R1, R2, R6: `Reach` is tested at both extents
+  and with and without the Trash, and `GoTo` for `kNotPath`.
 - **`file-chooser-render`:** the moved view and chooser tests; R6 for both
   windows against the test support's fakes, each closing and focus case,
   each refusal line, the line's coming and going and the list's height.
@@ -541,3 +554,4 @@ landing in the first batch, before the code it covers.
 | 2026-12-21 | File-operations edge | The edge's descriptors are `kit::UniqueFd` of the service kit, not the toolkit's `OwnedFd`, which R2 keeps out of the library; the gate's one-descriptor-class rule allows no new class. | file-libraries R2, build batch 2, entry 2.3. |
 | 2026-12-22 | File-chooser views | `Navigation::CloseGoTo` takes the `Closing` that the owner tells (`kEscape`, `kFolderChanged`) and the view's own closings (`kEnter`, `kFocusLost`) share the one `closed(Closing)` hook, so no second closing path exists; `Navigation`'s hooks are `shown`, `refused(GoToRefusal)`, `closed(Closing)` and `mark`. | The owners of the field (Files, then the Save and Open windows) each need to tell Escape from a change of folder. |
 | 2026-12-22 | Documents, Testing | R24 and R13 are checked in the edition build by `scripts/during-make/edition-check-file-libraries-layout.sh`, run in the edition image's recipe, not in the audit's `edition_image.bats`, which doesn't exist; the script and the spec are in `EDITION_INPUTS`. | file-libraries rebuild-2 architecture-reviewer 1, bug-reviewer 1, 2. |
+| 2026-12-31 | File-chooser core, Views, Files, Flows, Testing | `Now: files-whole-filesystem R1, R2, R6` lines: `Reach` is an `Extent` and `with_trash`, `GoToReason` gains `kNotPath`, `NavigationKey` gains `kEnclosing`, and the windows' and Files' reaches are named as built | files-whole-filesystem R17 (build batch 6, entry 6.2) |
