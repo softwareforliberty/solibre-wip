@@ -10,6 +10,8 @@
 #include <expected>
 #include <functional>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -27,7 +29,9 @@
 #include "in_turns.h"
 #include "protocol/app.h"
 #include "slider_content.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/label.h"
 #include "solibre/toolkit/separator.h"
 #include "solibre/toolkit/slider.h"
 // jscpd:ignore-end
@@ -39,7 +43,9 @@ namespace {
 namespace app = solibre::display::protocol::app;
 // jscpd:ignore-start (each file names the names it uses)
 using solibre::testing::Expect;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
+using solibre::toolkit::Label;
 using solibre::toolkit::Orientation;
 using solibre::toolkit::Slider;
 using solibre::toolkit::TickMarkBar;
@@ -58,6 +64,7 @@ using solibre::toolkit::detail::SliderLineLook;
 using solibre::toolkit::detail::TickLine;
 using solibre::toolkit::detail::TickLook;
 using solibre::toolkit::testing::BoxOf;
+using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Event;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
@@ -800,9 +807,189 @@ void TestADragSendsFourSharesAndKeepsTheLine() {
   Expect(dragged.second == still.second + 8);
 }
 
+// A slider of 0 to 100 at 40 under what `column` holds.
+Slider &AddSlider(Column &column) {
+  auto made = Slider::Make(0, 100, 40);
+  Expect(made.has_value());
+  auto added = column.Add(std::move(*made));
+  Expect(added.has_value());
+  return added->get();
+}
+
+// The worker's report that `slider` is `length` units along.
+app::BoxSized HeardBy(const Slider &slider, int length) {
+  app::BoxSized heard = Heard(length);
+  heard.node = CoreAccess::StateOf(slider).Id();
+  return heard;
+}
+
+// The slider's record: whether it asks for its size.
+bool AsksItsSize(const Slider &slider) {
+  return CoreAccess::StateOf(slider).Props().report_size;
+}
+
+// Whether the track's line and the knob's hold what they hold in the middle.
+bool IsCentered(const Slider &slider) {
+  const auto &lines = CoreAccess::StateOf(slider).Children();
+  return lines.at(0)->Props().align_items == app::Align::kCentre &&
+         lines.at(1)->Props().align_items == app::Align::kCentre;
+}
+
+// The labels that fill a window, and the refusal that ended them.
+struct Filling {
+  std::vector<std::reference_wrapper<Label>> labels;
+  std::optional<Error> refusal;
+};
+
+// Adds labels to `column` until one is refused or a turn has added its share,
+// and nothing once the window has no room.
+void Fill(Column &column, Filling &filling) {
+  constexpr int kATurn = 800;
+  for (int i = 0; i < kATurn && filling.refusal != Error::kTooManyNodes; ++i) {
+    auto added = column.Add(std::make_unique<Label>("x"));
+    if (!added) {
+      filling.refusal = added.error();
+      return;
+    }
+    filling.labels.emplace_back(added->get());
+  }
+}
+
+// The turns that leave `column`'s window with no room, more than enough.
+std::vector<std::function<void()>> Fills(Column &column, Filling &filling) {
+  constexpr std::size_t kTurns = 6;
+  return {kTurns, [&column, &filling] { Fill(column, filling); }};
+}
+
+// Covers: slider-follow-ups R2, R4
+void TestAWindowWithNoRoomRefusesTheMarksAndKeepsEverything() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+  Slider &slider = AddSlider(column);
+  Filling filling;
+  std::expected<void, Error> on;
+  auto turns = Fills(column, filling);
+  turns.emplace_back([&] {
+    // Marks that are off move no line, so this is taken.
+    Expect(slider.SetTickMarkBar(TickMarkBar::kNotCentered).has_value());
+    on = slider.SetTickMarks();
+  });
+
+  InTurns(harness, std::move(turns));
+
+  Expect(filling.refusal == Error::kTooManyNodes);
+  Expect(Is(on, Error::kTooManyNodes));
+  Expect(LinesOf(slider) == 2 && !AsksItsSize(slider) && IsCentered(slider));
+}
+
+// Covers: slider-follow-ups R2, R4
+void TestATurnWithNoRoomForChangesRefusesTheMarks() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+  Slider &slider = AddSlider(column);
+  std::expected<void, Error> on;
+
+  InTurns(harness, {[&] {
+            constexpr int kTooMany = 3000;
+            for (int i = 0; i < kTooMany; ++i) {
+              if (!column.Add(std::make_unique<Label>("x"))) {
+                break;
+              }
+            }
+            on = slider.SetTickMarks();
+          }});
+
+  Expect(Is(on, Error::kTooManyChanges));
+  Expect(LinesOf(slider) == 2 && !AsksItsSize(slider));
+}
+
+// Covers: slider-follow-ups R2, R4
+void TestASwapThatALengthAsksForInAFullWindowIsTriedAgainLater() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+  Slider &slider = AddSlider(column);
+  Filling filling;
+  std::vector<std::size_t> shown;
+  std::vector<std::function<void()>> turns = {
+      [&] { Expect(slider.SetTickMarks().has_value()); }};
+  // The length heard before these turns shows 3 marks.
+  for (auto &fill : Fills(column, filling)) {
+    turns.push_back(std::move(fill));
+  }
+  const std::size_t heard_again = turns.size();
+  turns.emplace_back([&] {
+    shown.push_back(MarkCountOf(slider));
+    // None of these calls for other marks, so none is refused.
+    Expect(slider.SetValue(60).has_value());
+    Expect(slider.SetStep(5).has_value());
+    Expect(slider.SetLocksToTickMarks(false).has_value());
+    Expect(slider.SetTickMarkSides(TickMarkSides::kOne).has_value());
+    // This one does, and there is no room for them.
+    Expect(Is(slider.SetTickMarkCount(21), Error::kTooManyNodes));
+    for (int i = 0; i < 40; ++i) {
+      Expect(column.Remove(filling.labels.back().get()).has_value());
+      filling.labels.pop_back();
+    }
+  });
+  turns.emplace_back([&] {
+    Expect(slider.SetTickMarkSides(TickMarkSides::kOne).has_value());
+    shown.push_back(MarkCountOf(slider));
+  });
+  std::vector<solibre::toolkit::testing::Batch> later(heard_again, Messages());
+  later.front() = Messages(HeardBy(slider, 40));
+  later.back() = Messages(HeardBy(slider, 160));
+
+  InTurns(harness, std::move(turns), std::move(later));
+
+  Expect(shown == std::vector<std::size_t>{3, 11});
+}
+
+// Columns in `column` down to where a slider's marks are one level too deep.
+Column &DeepIn(Column &column) {
+  constexpr int kDown = 28;
+  Column *at = &column;
+  for (int i = 0; i < kDown; ++i) {
+    auto next = at->Add(std::make_unique<Column>());
+    Expect(next.has_value());
+    at = &next->get();
+  }
+  return *at;
+}
+
+// Covers: slider-follow-ups R2, R4, R19
+void TestARefusedSetRangeKeepsTheRangeTheValueAndTheShares() {
+  Harness harness;
+  Slider &slider = AddSlider(DeepIn(ContentOf<Column>(harness)));
+  Expect(slider.SetTickMarkInterval(25).has_value());
+  std::vector<int> before;
+
+  InTurns(harness,
+          {[] {},
+           [&] {
+             // The line has no room for its marks, which are a level too deep.
+             Expect(MarkCountOf(slider) == 0);
+             before = GrowsOf(*CoreAccess::StateOf(slider).Children().at(0));
+             Expect(Is(slider.SetRange(0, 200), Error::kTooDeep));
+             Expect(GrowsOf(*CoreAccess::StateOf(slider).Children().at(0)) ==
+                    before);
+             Expect(Is(slider.SetTickMarkCount(3), Error::kTooDeep));
+             Expect(slider.Value() == 40);
+             Expect(slider.SetLocksToTickMarks(true).has_value());
+           }},
+          {Messages(HeardBy(slider, 160))});
+
+  // The nearest mark of every 25 of 0 to 100 still, so of neither the range
+  // nor the count refused.
+  Expect(slider.Value() == 50);
+}
+
 }  // namespace
 
 int main() {
+  TestAWindowWithNoRoomRefusesTheMarksAndKeepsEverything();
+  TestATurnWithNoRoomForChangesRefusesTheMarks();
+  TestASwapThatALengthAsksForInAFullWindowIsTriedAgainLater();
+  TestARefusedSetRangeKeepsTheRangeTheValueAndTheShares();
   TestLockingMovesTheValueToAMarkAndUnlockingLeavesIt();
   TestALockedSliderStopsAtAMarkThatIsLeftOut();
   TestADragSendsFourSharesAndKeepsTheLine();

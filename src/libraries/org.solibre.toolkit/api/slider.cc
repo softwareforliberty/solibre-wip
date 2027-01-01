@@ -48,31 +48,45 @@ struct SliderState {
   std::unique_ptr<TickLine> ticks = nullptr;
 };
 
+// Plain values: their members are their interface.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+
+// A slider's model and its marks' choices, before or after a call.
+struct Drawn {
+  SliderModel model;
+  TickLook look;
+};
+
 namespace {
 
 // The marks a slider's line should show, and how they look.
 struct Wanted {
   TickLook look;
   std::vector<ShownMark> marks;
+
+  bool operator==(const Wanted &other) const = default;
 };
 
-// What `state` calls for, or none while the marks are off.
-std::optional<Wanted> WantedBy(const SliderState &state) {
-  const auto values = state.model.Marks();
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// What `model` and `look` call for on a slider `length` units long, or none
+// while the marks are off.
+std::optional<Wanted> WantedBy(const SliderModel &model, const TickLook &look,
+                               std::int32_t length) {
+  const auto values = model.Marks();
   if (!values) {
     return std::nullopt;
   }
-  return Wanted{
-      .look = state.look,
-      .marks = ShownMarks(*values, state.length - SliderModel::kKnobLength,
-                          state.look.distance)};
+  return Wanted{.look = look,
+                .marks = ShownMarks(*values, length - SliderModel::kKnobLength,
+                                    look.distance)};
 }
 
 // Swaps the line of marks under the slider's node `slider` for the one `state`
 // calls for, if it shows anything else; the error for the rule broken, and
 // the old line stays.
 std::expected<void, Error> Swap(NodeState &slider, SliderState &state) {
-  const auto wanted = WantedBy(state);
+  const auto wanted = WantedBy(state.model, state.look, state.length);
   if (!wanted) {
     if (state.ticks) {
       slider.Release(state.ticks->Box().Node().State());
@@ -189,39 +203,61 @@ std::expected<void, Error> Slider::Redraw() {
   return detail::Swap(Node().State(), *state_);
 }
 
-std::expected<void, Error> Slider::Update(const detail::SliderModel &model,
-                                          const detail::TickLook &look) {
-  const auto center = detail::KnobCenter(model, look);
-  if (center != detail::KnobCenter(state_->model, state_->look)) {
+std::expected<void, Error> Slider::Send(const detail::Drawn &from,
+                                        const detail::Drawn &to, bool shares) {
+  const auto center = detail::KnobCenter(to.model, to.look);
+  if (center != detail::KnobCenter(from.model, from.look)) {
     if (const auto placed =
             detail::PlaceLines(*track_line_, *knob_line_, state_->axis, center);
         !placed) {
       return placed;
     }
   }
-  const bool on = model.Marks().has_value();
-  if (on != state_->model.Marks().has_value()) {
+  const bool on = to.model.Marks().has_value();
+  if (on != from.model.Marks().has_value()) {
     // The slider's length is heard only while its marks are on.
     if (const auto asked = detail::edit::SetReportSize(Node().State(), on);
         !asked) {
       return asked;
     }
   }
-  if (model.Share() != state_->model.Share()) {
-    if (const auto shown = Show(model); !shown) {
-      return shown;
+  if (shares || to.model.Share() != from.model.Share()) {
+    return Show(to.model);
+  }
+  return {};
+}
+
+std::expected<void, Error> Slider::Update(const detail::SliderModel &model,
+                                          const detail::TickLook &look,
+                                          bool shares) {
+  const detail::Drawn before{.model = state_->model, .look = state_->look};
+  const detail::Drawn next{.model = model, .look = look};
+  auto taken = Send(before, next, shares);
+  if (taken) {
+    state_->model = next.model;
+    state_->look = next.look;
+    taken = Redraw();
+    // A refused swap fails only a call that calls for other marks: one that
+    // leaves them as they were only tries again what a length was refused.
+    if (!taken && detail::WantedBy(before.model, before.look, state_->length) ==
+                      detail::WantedBy(next.model, next.look, state_->length)) {
+      return {};
     }
   }
-  state_->model = model;
-  state_->look = look;
-  return Redraw();
+  if (!taken) {
+    state_->model = before.model;
+    state_->look = before.look;
+    // Putting back takes no room, as what was sent is already due.
+    [[maybe_unused]] const auto back = Send(next, before, shares);
+  }
+  return taken;
 }
 
 std::expected<void, Error> Slider::Choose(
     const std::function<void(detail::TickLook &)> &choose) {
   detail::TickLook next = state_->look;
   choose(next);
-  return Update(state_->model, next);
+  return Update(state_->model, next, false);
 }
 
 std::expected<void, Error> Slider::SetTickMarks() {
@@ -234,7 +270,8 @@ std::expected<void, Error> Slider::ChangeMarks(
     const std::function<std::expected<void, Error>(detail::SliderModel &)>
         &change) {
   detail::SliderModel next = state_->model;
-  return change(next).and_then([&] { return Update(next, state_->look); });
+  return change(next).and_then(
+      [&] { return Update(next, state_->look, false); });
 }
 
 std::expected<void, Error> Slider::SetTickMarkInterval(double interval) {
@@ -404,9 +441,9 @@ std::expected<void, Error> Slider::Keep(const detail::SliderModel &model) {
 // Each setter changes a copy of the model, so that a refusal changes nothing.
 std::expected<void, Error> Slider::SetRange(double minimum, double maximum) {
   detail::SliderModel next = state_->model;
-  return next.SetRange(minimum, maximum)
-      .and_then([&] { return Keep(next); })
-      .and_then([&] { return Redraw(); });
+  return next.SetRange(minimum, maximum).and_then([&] {
+    return Update(next, state_->look, true);
+  });
 }
 
 std::expected<void, Error> Slider::SetStep(std::optional<double> step) {

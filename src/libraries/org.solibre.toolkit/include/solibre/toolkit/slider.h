@@ -20,6 +20,7 @@
 namespace solibre::toolkit {
 
 namespace detail {
+struct Drawn;
 struct PointerInput;
 class SliderModel;
 class SliderPart;
@@ -153,9 +154,15 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   [[nodiscard]] std::expected<void, Error> Keep(
       const detail::SliderModel &model);
   // Takes `model`, whose marks may be others, and `look`, and sends what that
-  // changes.
+  // changes, the shares of the value too with `shares`. A refusal changes
+  // nothing.
   [[nodiscard]] std::expected<void, Error> Update(
-      const detail::SliderModel &model, const detail::TickLook &look);
+      const detail::SliderModel &model, const detail::TickLook &look,
+      bool shares);
+  // Sends what takes the boxes from `from` to `to`, up to the line of marks.
+  [[nodiscard]] std::expected<void, Error> Send(const detail::Drawn &from,
+                                                const detail::Drawn &to,
+                                                bool shares);
   // Updates the slider with a copy of the marks' choices that `choose` changes.
   [[nodiscard]] std::expected<void, Error> Choose(
       const std::function<void(detail::TickLook &)> &choose);
