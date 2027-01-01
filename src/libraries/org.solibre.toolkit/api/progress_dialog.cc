@@ -2,6 +2,7 @@
 // and the button (basic-widgets R35 to R39).
 // jscpd:ignore-start (each file names the headers it uses, as the include
 // check asks)
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -32,6 +33,8 @@ constexpr int kButtonRowHeight = 48;
 constexpr int kBarHeight = 6;
 // What the percentage adds: its label's line of 20, over the bar's 6.
 constexpr int kLabelHeight = 14;
+// The one button's place in the row.
+constexpr std::size_t kCancelButton = 0;
 
 // The bar of `options`, or the refusal of its value or its places.
 std::expected<std::unique_ptr<ProgressBar>, Error> MakeBar(
@@ -79,7 +82,26 @@ ProgressDialog::Show(Application &application,
   }
   return detail::DialogFrame::Open(application, dialog, owner, title, text,
                                    std::move(shape))
-      .transform([&] { return std::ref(*dialog); });
+      .transform([&] {
+        // The state is the dialog's own, so the dialog outlives it.
+        ProgressDialog *made = dialog.get();
+        detail::DialogFrame::State(*dialog).on_button_ =
+            [made](std::size_t /*index*/) { made->Canceled(); };
+        detail::DialogFrame::State(*dialog).on_way_out_ =
+            [made, closeable = options.closeable,
+             button = options.cancel_title.has_value()](detail::WayOut way) {
+              if (way == detail::WayOut::kEscape) {
+                if (button) {
+                  made->Canceled();
+                } else if (closeable) {
+                  made->Closed();
+                }
+              } else if (closeable || way == detail::WayOut::kOwnerClosed) {
+                made->Closed();
+              }
+            };
+        return std::ref(*dialog);
+      });
 }
 
 std::expected<void, Error> ProgressDialog::SetText(const std::string &text) {
@@ -89,6 +111,36 @@ std::expected<void, Error> ProgressDialog::SetText(const std::string &text) {
 std::expected<void, Error> ProgressDialog::SetValue(
     std::optional<double> value) {
   return bar_->SetValue(value);
+}
+
+void ProgressDialog::OnCanceled(std::function<void()> handler) {
+  on_canceled_ = std::move(handler);
+}
+
+void ProgressDialog::OnClosed(std::function<void()> handler) {
+  on_closed_ = std::move(handler);
+}
+
+void ProgressDialog::Closed() {
+  detail::DialogFrame::State(*this).Finish([handler = on_closed_] {
+    if (handler) {
+      handler();
+    }
+  });
+}
+
+void ProgressDialog::Canceled() {
+  if (canceled_) {
+    return;
+  }
+  canceled_ = true;
+  detail::DialogFrame::State(*this).EnableButton(kCancelButton, false);
+  // The handler is copied: the dialog may be gone by the time it runs.
+  application_->Post([handler = on_canceled_] {
+    if (handler) {
+      handler();
+    }
+  });
 }
 
 }  // namespace solibre::toolkit

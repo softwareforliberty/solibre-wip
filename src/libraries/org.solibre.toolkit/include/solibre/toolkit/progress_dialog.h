@@ -36,7 +36,14 @@ struct ProgressDialogOptions {
 ///
 /// Its window holds its text, then a progress bar, then the cancel button at
 /// the end of a row. It is 420 by 178 units, 130 without a button, and 14 more
-/// of each with a percentage. It shows at once, and the app closes it.
+/// of each with a percentage. It shows at once.
+///
+/// The cancel button, and Escape when there is one, ask the app to cancel,
+/// once: the button is disabled, the dialog stays and the cancel handler runs.
+/// The close button and Super+W, which only a closeable dialog has, close it,
+/// as Escape does when it has no cancel button; its owner closing closes any.
+/// The closed handler then runs. Both run in a later turn. The app closes the
+/// dialog with `Close`, which calls neither.
 class SOLIBRE_TOOLKIT_EXPORT ProgressDialog final : public Dialog {
  public:
   /// Shows a dialog as `PromptDialog::Show` does, with `options`.
@@ -56,12 +63,29 @@ class SOLIBRE_TOOLKIT_EXPORT ProgressDialog final : public Dialog {
   /// the dialog open.
   [[nodiscard]] std::expected<void, Error> SetValue(
       std::optional<double> value);
+  /// Sets what runs, on the thread of the event loop, when the user asks to
+  /// cancel, by the button or by Escape.
+  void OnCanceled(std::function<void()> handler);
+  /// Sets what runs, on the thread of the event loop, when the user closes the
+  /// dialog, or its owner closes.
+  void OnClosed(std::function<void()> handler);
 
  private:
-  explicit ProgressDialog(Application &application) : Dialog(application) {}
+  explicit ProgressDialog(Application &application)
+      : Dialog(application), application_(&application) {}
+  /// Asks the app to cancel: its handler runs in a later turn.
+  void Canceled();
+  /// Closes the dialog for the user or its owner, and tells the app in a
+  /// later turn.
+  void Closed();
 
+  Application *application_;
   /// The dialog's bar, which its window holds.
   ProgressBar *bar_ = nullptr;
+  std::function<void()> on_canceled_;
+  std::function<void()> on_closed_;
+  /// Whether the user has asked to cancel, which asks once.
+  bool canceled_ = false;
 };
 
 }  // namespace solibre::toolkit

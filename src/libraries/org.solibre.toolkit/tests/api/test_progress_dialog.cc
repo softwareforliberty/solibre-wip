@@ -1,8 +1,10 @@
-// Covers: basic-widgets R2, R35, R36
+// Covers: basic-widgets R2, R35, R36, R37, R38, R39
 //
 // `ProgressDialog` through the public API, over a fake worker: its window and
-// what is in it, its options and what it refuses, and the app's changes.
+// what is in it, its options and what it refuses, the app's changes, and each
+// way it is canceled and closed.
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <string>
@@ -13,8 +15,10 @@
 #include "harness.h"
 #include "in_turns.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/dialog.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/progress_dialog.h"
+#include "solibre/toolkit/window.h"
 
 // The numbers are ids and sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -22,13 +26,17 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::DialogHandle;
 using solibre::toolkit::Error;
 using solibre::toolkit::ProgressDialog;
 using solibre::toolkit::ProgressDialogOptions;
+using solibre::toolkit::Window;
+using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::ChildrenOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 
 // The window the app asks for when it shows a dialog of `options`.
@@ -194,6 +202,164 @@ void TestALaterValueMovesTheBarAndReaching1LeavesItOpen() {
   Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
 }
 
+// The dialog's window, its owner's being 1, and its cancel button there.
+constexpr std::uint32_t kDialogWindow = 2;
+
+// What the user and the app do to leave a dialog.
+enum class Way : std::uint8_t {
+  kButton,
+  kEscape,
+  kCloseButton,  // Super+W is sent alike.
+  kOwnerClosed,
+  kCloseCall,
+};
+
+// What came of it: how often each handler ran, and whether the dialog stayed.
+struct Outcome {
+  int canceled = 0;
+  int closed = 0;
+  bool open = false;
+  friend bool operator==(const Outcome &, const Outcome &) = default;
+};
+
+// The message the worker sends for `way`, if it is the user's.
+Batch MessageOf(Way way) {
+  switch (way) {
+    case Way::kButton:
+      return Messages(app::Region{.window = kDialogWindow,
+                                  .region = kCancel,
+                                  .kind = app::RegionKind::kClicked,
+                                  .count = 1});
+    case Way::kEscape:
+      return Messages(app::Key{.window = kDialogWindow,
+                               .keysym = 0xff1b,
+                               .text = "",
+                               .pressed = true,
+                               .repeat = false});
+    case Way::kCloseButton:
+      return Messages(app::Close{kDialogWindow});
+    case Way::kOwnerClosed:
+      return Messages(app::Close{1});
+    case Way::kCloseCall:
+      break;
+  }
+  return Messages();
+}
+
+// Shows a dialog owned by another window, closeable or not and with or
+// without a cancel button, then leaves it by each of `ways`, one to a turn.
+Outcome Leave(bool closeable, bool button, const std::vector<Way> &ways) {
+  Harness harness;
+  Window &owner = harness.MakeWindow();
+  Outcome outcome;
+  DialogHandle handle;
+  std::vector<std::function<void()>> turns{
+      [] {},
+      [&] {
+        ProgressDialogOptions options{.closeable = closeable};
+        if (button) {
+          options.cancel_title = "Stop";
+        }
+        const auto shown = ProgressDialog::Show(harness.App(), std::ref(owner),
+                                                "T", "x", options);
+        Expect(shown.has_value());
+        handle = shown->get().Handle();
+        shown->get().OnCanceled([&outcome] { ++outcome.canceled; });
+        shown->get().OnClosed([&outcome] { ++outcome.closed; });
+      }};
+  std::vector<Batch> later{Messages()};
+  for (const Way way : ways) {
+    later.push_back(MessageOf(way));
+    turns.emplace_back([&handle, way] {
+      if (way == Way::kCloseCall) {
+        handle.Close();
+      }
+    });
+  }
+  // A turn for what the last one posted.
+  turns.emplace_back([] {});
+
+  InTurns(harness, turns, later);
+
+  outcome.open = handle.IsOpen();
+  return outcome;
+}
+
+void TestTheCancelButtonAsksToCancelAndStays() {
+  for (const bool closeable : {false, true}) {
+    Expect(Leave(closeable, true, {Way::kButton}) ==
+           (Outcome{.canceled = 1, .open = true}));
+  }
+}
+
+// A click the worker had sent before the button went disabled still arrives.
+void TestLaterPressesDoNothing() {
+  Expect(Leave(false, true, {Way::kButton, Way::kButton}) ==
+         (Outcome{.canceled = 1, .open = true}));
+}
+
+void TestACancelDisablesItsButton() {
+  Harness harness;
+  Expect(ProgressDialog::Show(harness.App(), std::nullopt, "T", "x",
+                              {.cancel_title = "Stop"})
+             .has_value());
+
+  InTurns(harness, {[] {}, [] {}, [] {}},
+          {Messages(app::Region{.window = 1,
+                                .region = kCancel,
+                                .kind = app::RegionKind::kClicked,
+                                .count = 1})});
+
+  Expect(!LastFor<app::SetButton>(harness.Platform(), kCancel).item.enabled);
+}
+
+// Escape asks as the button does, so the two together ask once.
+void TestEscapeAsksToCancelWhereThereIsAButton() {
+  for (const bool closeable : {false, true}) {
+    Expect(Leave(closeable, true, {Way::kEscape, Way::kButton}) ==
+           (Outcome{.canceled = 1, .open = true}));
+  }
+}
+
+// Closing stops no work: the cancel handler isn't called.
+void TestTheCloseButtonClosesACloseableOneAlone() {
+  for (const bool button : {false, true}) {
+    Expect(Leave(true, button, {Way::kCloseButton}) == (Outcome{.closed = 1}));
+    // A close the display never offers, which changes nothing.
+    Expect(Leave(false, button, {Way::kCloseButton}) ==
+           (Outcome{.open = true}));
+  }
+}
+
+void TestTheOwnerClosingClosesEveryOne() {
+  for (const bool closeable : {false, true}) {
+    for (const bool button : {false, true}) {
+      Expect(Leave(closeable, button, {Way::kOwnerClosed}) ==
+             (Outcome{.closed = 1}));
+    }
+  }
+}
+
+void TestEscapeWithoutAButtonClosesACloseableOneAlone() {
+  Expect(Leave(true, false, {Way::kEscape}) == (Outcome{.closed = 1}));
+  Expect(Leave(false, false, {Way::kEscape}) == (Outcome{.open = true}));
+}
+
+void TestAfterACancelItStillClosesTheWaysItCould() {
+  Expect(Leave(true, true, {Way::kButton, Way::kCloseButton}) ==
+         (Outcome{.canceled = 1, .closed = 1}));
+  Expect(Leave(false, true, {Way::kButton, Way::kOwnerClosed}) ==
+         (Outcome{.canceled = 1, .closed = 1}));
+}
+
+void TestTheAppsCloseCallsNeitherHandler() {
+  for (const bool closeable : {false, true}) {
+    for (const bool button : {false, true}) {
+      Expect(Leave(closeable, button, {Way::kCloseCall}) == Outcome{});
+    }
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -208,5 +374,14 @@ int main() {
   TestALaterTextReplacesTheOldAndResizesNothing();
   TestARefusedTextKeepsTheOld();
   TestALaterValueMovesTheBarAndReaching1LeavesItOpen();
+  TestTheCancelButtonAsksToCancelAndStays();
+  TestLaterPressesDoNothing();
+  TestACancelDisablesItsButton();
+  TestEscapeAsksToCancelWhereThereIsAButton();
+  TestTheCloseButtonClosesACloseableOneAlone();
+  TestTheOwnerClosingClosesEveryOne();
+  TestEscapeWithoutAButtonClosesACloseableOneAlone();
+  TestAfterACancelItStillClosesTheWaysItCould();
+  TestTheAppsCloseCallsNeitherHandler();
   return check_status();
 }
