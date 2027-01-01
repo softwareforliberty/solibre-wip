@@ -530,7 +530,8 @@ NodeState *WindowModel::GridOwning(const NodeState &field) const {
 
 bool WindowModel::Dirty() const {
   return !created_ || title_dirty_ || !removed_.empty() || !dirty_.empty() ||
-         focus_.has_value() || !scrolls_.empty() || !scroll_tos_.empty();
+         focus_.has_value() || !focus_moves_.empty() || !scrolls_.empty() ||
+         !scroll_tos_.empty();
 }
 
 std::uint32_t WindowModel::TakeId() {
@@ -696,6 +697,11 @@ void WindowModel::Leave(NodeState &subtree) {
   for (NodeState *node : subtree.Subtree()) {
     nodes_.erase(node->id_);
     dirty_.erase(node->id_);
+    // A move of a group, or to an option, whose id a new node may take.
+    focus_moves_.erase(node->id_);
+    std::erase_if(focus_moves_, [node](const auto &move) {
+      return move.second.option == node->id_;
+    });
     scrolls_.erase(node->id_);
     scroll_tos_.erase(node->id_);
     TellLeft(*node);
@@ -1200,6 +1206,30 @@ void WindowModel::RequestClearFocus() {
   focus_.emplace();
 }
 
+void WindowModel::MoveFocusWithin(const NodeState &group,
+                                  const NodeState &option, bool reveal) {
+  // Never refused, so no room is checked: the change it follows is made.
+  if (!focus_moves_.contains(group.id_)) {
+    pending_->Add(1);
+  }
+  focus_moves_.insert_or_assign(
+      group.id_, FocusMove{.option = option.id_, .reveal = reveal});
+}
+
+// Each group's move, which the worker makes only if the focus is still in the
+// group.
+void WindowModel::EmitFocusMoves(std::vector<Outbound> &out) {
+  for (const auto &[group, move] : focus_moves_) {
+    out.push_back(
+        {.message = app::FocusField{.window = id_,
+                                    .node = move.option,
+                                    .within = static_cast<std::int32_t>(group),
+                                    .reveal = move.reveal},
+         .pixels = nullptr});
+  }
+  focus_moves_.clear();
+}
+
 std::expected<void, Error> WindowModel::RequestScroll(const NodeState &list,
                                                       std::uint32_t row) {
   if (!scrolls_.contains(list.id_)) {
@@ -1224,21 +1254,30 @@ std::expected<void, Error> WindowModel::RequestScrollTo(
   return {};
 }
 
-// The focus request and the scrolls go after the nodes' messages, which make
-// the nodes they name. A field that is gone or disabled by now takes no
-// focus, and a list that holds no such row is not scrolled.
+// The focus request or the groups' moves, and the scrolls, go after the nodes'
+// messages, which make the nodes they name. A field that is gone or disabled by
+// now takes no focus, and a list that holds no such row is not scrolled. A
+// request or clear that is sent decides where the focus ends, so no group moves
+// it then (controls-state-in-app-part-1 R12).
 void WindowModel::EmitRequests(std::vector<Outbound> &out) {
+  bool decided = false;
   if (focus_) {
     const NodeState *field = *focus_ ? Find(**focus_) : nullptr;
     if (!*focus_) {
       out.push_back({.message = app::ClearFocus{id_}, .pixels = nullptr});
+      decided = true;
     } else if (field != nullptr && field->EnabledInWindow()) {
       out.push_back(
           {.message = app::FocusField{.window = id_, .node = field->Id()},
            .pixels = nullptr});
+      decided = true;
     }
   }
   focus_.reset();
+  if (decided) {
+    focus_moves_.clear();
+  }
+  EmitFocusMoves(out);
   EmitScrolls(out);
 }
 

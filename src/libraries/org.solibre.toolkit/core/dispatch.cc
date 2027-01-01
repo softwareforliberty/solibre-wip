@@ -108,7 +108,7 @@ void ClickControl(NodeState &node) {
     return;
   }
   if (node.RadioParent() != nullptr) {
-    SelectOption(node);
+    SelectOption(node, SelectedBy::kClick);
     return;
   }
   node.Choose(node.Props().choice_state == ChoiceState::kOn ? ChoiceState::kOff

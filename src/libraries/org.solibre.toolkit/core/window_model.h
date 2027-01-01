@@ -216,6 +216,11 @@ class WindowModel {
   /// Asks that the window have no focused control at the end of the turn, in
   /// place of any request of the turn before it (files-app R43).
   void RequestClearFocus();
+  /// Asks that the focus, when it is on a node in `group`, move to `option` at
+  /// the end of the turn, scrolling it into view when `reveal`
+  /// (controls-state-in-app-part-1 R12).
+  void MoveFocusWithin(const NodeState &group, const NodeState &option,
+                       bool reveal);
 
   /// The grids, by node id, whose cells the toolkit could not build into a
   /// group since the last call (spreadsheet R49): the app hears
@@ -274,7 +279,8 @@ class WindowModel {
       const NodeState &scroll, const NodeState &target);
   // The requests that can still be made, as messages, after the nodes'.
   void EmitRequests(std::vector<Outbound> &out);
-  // The scrolls among them.
+  // The groups' focus moves among them, and the scrolls.
+  void EmitFocusMoves(std::vector<Outbound> &out);
   void EmitScrolls(std::vector<Outbound> &out);
   // A set of the text area's text waits to be sent.
   void AreaQueued(NodeState &node);
@@ -350,6 +356,13 @@ class WindowModel {
   // The turn's last focus request: the field's id, or none for a clear; and
   // each list's last scroll, by the list's id (files-app R37, R38).
   std::optional<std::optional<std::uint32_t>> focus_;
+  // Each group's last focus move, by the group's id
+  // (controls-state-in-app-part-1 R12).
+  struct FocusMove {
+    std::uint32_t option = 0;
+    bool reveal = false;
+  };
+  std::map<std::uint32_t, FocusMove> focus_moves_;
   std::map<std::uint32_t, std::uint32_t> scrolls_;
   // Each scroll view's last scroll to a node, by the view's id.
   std::map<std::uint32_t, std::uint32_t> scroll_tos_;

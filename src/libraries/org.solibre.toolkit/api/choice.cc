@@ -25,6 +25,7 @@
 #include "core/radio_select.h"
 #include "core/radio_step.h"
 #include "core/widget_node.h"
+#include "core/window_model.h"
 #include "parts.h"
 
 namespace solibre::toolkit {
@@ -177,7 +178,8 @@ RadioGroup::RadioGroup()
       enabled.push_back(option->Node().State().HearsInput());
     }
     const std::size_t next = detail::NextOption(enabled, Selected(), step);
-    detail::SelectOption(options_.at(next)->Node().State());
+    detail::SelectOption(options_.at(next)->Node().State(),
+                         detail::SelectedBy::kKey);
     return true;
   });
 }
@@ -227,7 +229,8 @@ std::expected<void, Error> RadioGroup::SetSelected(std::size_t index) {
   }
   // A move changes two options. Both must fit, as a set refused between them
   // would leave the group half changed (controls-state-in-app-part-1 R10).
-  if (index != Selected()) {
+  const bool moves = index != Selected();
+  if (moves) {
     if (const auto room = detail::edit::CheckRoom(Node().State(), 2); !room) {
       return room;
     }
@@ -241,6 +244,10 @@ std::expected<void, Error> RadioGroup::SetSelected(std::size_t index) {
     }
   }
   Node().NoteKnown(index);
+  if (detail::WindowModel *window = Node().State().Window(); window && moves) {
+    window->MoveFocusWithin(Node().State(), options_.at(index)->Node().State(),
+                            false);
+  }
   return {};
 }
 

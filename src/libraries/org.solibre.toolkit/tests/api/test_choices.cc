@@ -9,6 +9,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/list.h"
 #include "solibre/toolkit/radio_group.h"
+#include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 
@@ -54,6 +56,7 @@ using solibre::toolkit::Error;
 using solibre::toolkit::Key;
 using solibre::toolkit::List;
 using solibre::toolkit::RadioGroup;
+using solibre::toolkit::TextField;
 using solibre::toolkit::Window;
 using solibre::toolkit::detail::ClassesIn;
 using solibre::toolkit::detail::Parts;
@@ -614,10 +617,103 @@ void TestArrowsOfAHiddenGroupReachTheListOrTheKeyHandler() {
   Expect(rig.reached != 0);
 }
 
+// Each focus move the group asked for, as the node moved to, the group and
+// whether it scrolls.
+using Move = std::tuple<std::uint32_t, std::int32_t, bool>;
+
+std::vector<Move> MovesOf(Harness &harness) {
+  std::vector<Move> moves;
+  for (const auto &each : SentOf<app::FocusField>(harness.Platform())) {
+    moves.emplace_back(each.node, each.within, each.reveal);
+  }
+  return moves;
+}
+
+// The one move a group, node 1, sends to `option`.
+std::vector<Move> OneMove(std::uint32_t option, bool reveal) {
+  return {{option, static_cast<std::int32_t>(kGroup), reveal}};
+}
+
+// Covers: controls-state-in-app-part-1 R12
+void TestClicksOnOptionsMoveTheFocusToTheLastWithoutScrolling() {
+  Group rig;
+
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kSecond),
+                                   RegionClicked(1, kThird))}) == 1);
+
+  Expect(MovesOf(rig.harness) == OneMove(kThird, false));
+}
+
+// Covers: controls-state-in-app-part-1 R12
+void TestAnArrowKeyMovesTheFocusAndScrollsToIt() {
+  Group rig;
+
+  Expect(rig.harness.Run({Messages(KeyOn(kFirst, keysym::kDown, ""))}) == 1);
+
+  Expect(MovesOf(rig.harness) == OneMove(kSecond, true));
+}
+
+// Covers: controls-state-in-app-part-1 R12: only the turn's last change says
+// whether the move scrolls.
+void TestAClickAfterAnArrowKeyInATurnDoesNotScroll() {
+  Group rig;
+
+  Expect(rig.harness.Run({Messages(KeyOn(kFirst, keysym::kDown, ""),
+                                   RegionClicked(1, kThird))}) == 1);
+
+  Expect(MovesOf(rig.harness) == OneMove(kThird, false));
+}
+
+// Covers: controls-state-in-app-part-1 R12
+void TestSetSelectedMovesTheFocusOnlyWhenTheSelectionChanges() {
+  Group rig;
+  Expect(rig.group.SetSelected(0).has_value());
+  Expect(rig.harness.Run() == 1);
+  Expect(MovesOf(rig.harness).empty());
+
+  Group moved;
+  Expect(moved.group.SetSelected(2).has_value());
+  Expect(moved.harness.Run() == 1);
+  Expect(MovesOf(moved.harness) == OneMove(kThird, false));
+}
+
+// The moves a group of three, above a field its handler focuses, sends for
+// `input`. The group is node 2, its options 3, 5 and 7, the field 9.
+std::vector<Move> MovesBesideAFocusedField(
+    solibre::toolkit::testing::Batch input) {
+  Harness harness;
+  auto &column =
+      harness.MakeWindow().SetContent(std::make_unique<Column>())->get();
+  auto group = RadioGroup::Make({"A", "B", "C"});
+  Expect(group.has_value());
+  auto &added = static_cast<RadioGroup &>(column.Add(std::move(*group))->get());
+  auto &field = static_cast<TextField &>(
+      column.Add(std::make_unique<TextField>())->get());
+  added.OnSelected([&field](std::size_t) { field.Focus(); });
+
+  Expect(harness.Run({std::move(input)}) == 1);
+
+  return MovesOf(harness);
+}
+
+// Covers: controls-state-in-app-part-1 R12: the acceptance's field, focused
+// after a click on C and after an arrow key to it.
+void TestAnAppsFocusInTheHandlerDecidesOverTheGroupsMove() {
+  const std::vector<Move> field{{9, -1, true}};
+  Expect(MovesBesideAFocusedField(Messages(RegionClicked(1, 7))) == field);
+  Expect(MovesBesideAFocusedField(Messages(KeyOn(3, keysym::kUp, ""))) ==
+         field);
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 }  // namespace
 
 int main() {
+  TestAnAppsFocusInTheHandlerDecidesOverTheGroupsMove();
+  TestSetSelectedMovesTheFocusOnlyWhenTheSelectionChanges();
+  TestAnArrowKeyMovesTheFocusAndScrollsToIt();
+  TestAClickAfterAnArrowKeyInATurnDoesNotScroll();
+  TestClicksOnOptionsMoveTheFocusToTheLastWithoutScrolling();
   TestEachRepeatOfAHeldArrowStepsWithModifiersToo();
   TestAGroupsArrowsReachNoListAndNoKeyHandler();
   TestArrowsWithNoOtherEnabledOptionStillStopAtTheGroup();

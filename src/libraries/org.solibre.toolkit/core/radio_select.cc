@@ -8,6 +8,7 @@
 #include "node_state.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
+#include "window_model.h"
 
 namespace solibre::toolkit::detail {
 
@@ -36,7 +37,7 @@ std::vector<NodeState *> OthersInGroup(const NodeState &option) {
   return others;
 }
 
-void SelectOption(NodeState &option) {
+void SelectOption(NodeState &option, SelectedBy by) {
   using display::protocol::app::ChoiceState;
   if (option.Props().choice_state == ChoiceState::kOn) {
     return;
@@ -46,6 +47,10 @@ void SelectOption(NodeState &option) {
     if (other->Props().choice_state != ChoiceState::kOff) {
       other->Choose(ChoiceState::kOff);
     }
+  }
+  if (WindowModel *window = option.Window()) {
+    window->MoveFocusWithin(*option.RadioParent(), option,
+                            by == SelectedBy::kKey);
   }
 }
 
