@@ -440,14 +440,25 @@ void TestASidebarTurnedCompactShowsTheRowsAsTheyAreThen() {
   Expect(sent.FillOf(sent.Tip("Alpha")) == kRowFill);
 }
 
-// Covers: slider-follow-ups R35: a page set while the sidebar is compact shows
-// in the strip at once; one set after it has left waits for it to be compact
-// again.
-void TestOnlyACompactSidebarsStripFollowsItsPages() {
-  const Sent compact = RunCompact(RenameAlpha);
-  Expect(compact.Shown(compact.Tip("Delta")));
-  Expect(compact.WithTooltip("Alpha").empty());
+// Covers: slider-follow-ups R35: what is set while the sidebar is compact, a
+// page, a footer row or search, shows in the strip at once.
+void TestACompactSidebarsStripFollowsWhatIsSet() {
+  const Sent sent = Probe([](const Rig &rig) {
+    Expect(rig.sidebar->SetMode(SidebarMode::Compact()).has_value());
+    RenameAlpha(rig);
+    Expect(rig.sidebar->AddFooterAction("Help", Icon(), [] {}).has_value());
+    rig.sidebar->SetSearch(true);
+  });
 
+  for (const char *title : {"Search", "Delta", "Help"}) {
+    Expect(sent.Shown(sent.Tip(title)), title);
+  }
+  Expect(sent.WithTooltip("Alpha").empty());
+}
+
+// Covers: slider-follow-ups R35: a page set after the sidebar has left the
+// compact mode reaches no strip until it is compact again.
+void TestASidebarNoLongerCompactLeavesItsStripUntilItIsAgain() {
   const auto leave = [](const Rig &rig) {
     Expect(rig.sidebar->SetMode(SidebarMode::Compact()).has_value());
     Expect(rig.sidebar->SetMode(SidebarMode::Full()).has_value());
@@ -883,7 +894,8 @@ int main() {
   TestEachHeaderOfACompactSidebarIsALineAsWideAsTheStrip();
   TestASidebarThatIsNotCompactMakesNoStrip();
   TestASidebarTurnedCompactShowsTheRowsAsTheyAreThen();
-  TestOnlyACompactSidebarsStripFollowsItsPages();
+  TestACompactSidebarsStripFollowsWhatIsSet();
+  TestASidebarNoLongerCompactLeavesItsStripUntilItIsAgain();
   TestTheFooterRowsOfACompactSidebarAreIconsAfterALine();
   TestACompactSidebarWithSearchOnHasASearchButtonFirstInPlaceOfTheField();
   TestTheTooltipOfAnIconIsShownBesideTheStrip();
