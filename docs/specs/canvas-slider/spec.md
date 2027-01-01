@@ -31,6 +31,9 @@ these parts; no canvas widget is added.
   keyboard focus to the app.
 - Scrolling a view by itself while a drag is held outside it.
 
+Now: slider-follow-ups R1: a slider can have tick marks, so they are no longer
+out of scope.
+
 ## Definitions
 
 Slider, Pointer area, Linked label, Grid and Focus indicator are the
@@ -46,6 +49,9 @@ glossary's.
 - **Nearest allowed value:** the allowed value closest to a number, the
   higher of two equally close; the minimum or maximum for a number outside
   the range.
+
+Now: slider-follow-ups R31 (Allowed values, Nearest allowed value): while a
+slider is locked to its tick marks, its allowed values are the marks' values.
 
 ## Requirements
 
@@ -143,6 +149,8 @@ glossary's.
 
   Acceptance: a slider at 40 of 0 to 100 is at 50 after `SetRange(50, 100)`,
   and `OnChanged` doesn't run (R13).
+  Now: slider-follow-ups R33: locking, unlocking and changing the tick marks
+  of a locked slider move the value to the nearest allowed one too.
 - **R13:** `OnChanged(value)` runs once for each change the user makes to
   the value, `Value()` already giving the new one. It doesn't run when a
   press, drag or key leaves the value as it was, nor for the app's own
@@ -154,6 +162,7 @@ glossary's.
   that place. The drag goes on outside the slider until the release, whose
   place counts as a last drag, and the value stays at an end while the
   pointer is past it. Other buttons do nothing.
+  Now: slider-follow-ups R34: a locked slider's knob jumps from mark to mark.
 - **R15:** The minimum is at the left of a horizontal slider and at the
   bottom of a vertical one. The knob's center is at the value's share of the
   track, which is the slider's length less the knob's. A slider no longer
@@ -170,6 +179,8 @@ glossary's.
   the nearest allowed value, so a change past an end stops there. These keys
   don't reach the window's `OnKey`, even at an end. With a modifier held,
   they do and the slider ignores them.
+  Now: slider-follow-ups R34: on a locked slider these keys go from mark to
+  mark.
 - **R17:** An enabled slider is a Tab stop. A press on it doesn't move the
   focus, as on a button (toolkit-demo R22), so its focus ring shows only
   when the focus came by the keyboard or a linked label. The ring is the
@@ -201,6 +212,9 @@ glossary's.
   are shape fills (toolkit-polish-2, Definitions): that spec's contrast test
   (its R12) also checks that each has at least 1.4 : 1 against `win-bg`, in
   both variants.
+  Now: slider-follow-ups R12 and R14: a slider with tick marks has an `auto`
+  thickness of its own, which R12 gives, and its marks have the theme roles of
+  R14.
 
 ### Scrolling both ways
 
@@ -271,6 +285,8 @@ glossary's.
   - a disabled one at 40, with a linked label `Disabled`;
   - a vertical one, 0 to 100, at 40, 120 units high, with a linked label
     `Vertical`.
+  Now: slider-follow-ups R20: the section also has upright sliders with a step
+  and disabled, and sliders with tick marks.
 - **R28:** The Icons & images page gains a `Pointer area` section after
   `Image`:
   - a two-way view, 200 high and 320 wide or as wide as the page allows when
@@ -441,6 +457,7 @@ The user decided A1 to A5 on 2026-12-31:
 
 - **A1:** The slider can be vertical as well as horizontal.
 - **A2:** No tick marks.
+  Now: slider-follow-ups R1: an app can turn tick marks on.
 - **A3:** No cursor shape per pointer area: the arrow shows over one.
 - **A4:** No trackpad pinch zoom.
 - **A5:** A pointer area doesn't report moves with no button held.
@@ -501,3 +518,4 @@ None.
 | 2026-12-31 | R28 | A gray `field.border` border, 1 unit wide, frames the demo's drawing area, outside the pointer area | The user asked for it: the white picture had no edge to show where to draw |
 | 2026-12-31 | Interfaces | `steadier-speed-checks` was merged first, so its version 12 and ids 54 and 55 are in master | The note said what would follow from either order; rebuild-4 spec-reviewer 3 |
 | 2026-12-31 | R33 | Names steadier-speed-checks' Timed program definition, and toolkit-demo's and desktop's smoke test statements | rebuild-4 project-docs-reviewer 1, 2 |
+| 2027-01-01 | Out of scope, Definitions, R12, R14, R16, R19, R27, A2 | `Now: slider-follow-ups` lines: sliders can have tick marks, lock to them, and the demo shows them | slider-follow-ups R26 |

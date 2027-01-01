@@ -508,6 +508,9 @@ Sidebar order and headers: **Widgets**: Text, Controls, Collections, Icons
 Now: canvas-slider R27 (Demo window, Controls): a `Slider` section after
 `Select`.
 
+Now: slider-follow-ups R20 (Demo window, Controls): the `Slider` section also
+has upright sliders with a step and disabled, and sliders with tick marks.
+
 Now: canvas-slider R28 (Demo window, Icons & images): a `Pointer area` section
 after `Image`.
 
@@ -678,3 +681,4 @@ None.
 | 2026-12-25 | R41 | A `Now: app-framework R17, R29` line: both file libraries are public and the demo links both, over the file-chooser library's own chooser types | app-framework R26, build batch 3, entry 3. |
 | 2026-12-30 | Demo window (Collections) | A `Now: grid-cell-editor R12` line: the Collections grid edits its cells | grid-cell-editor R14, build batch 5, entry 5.1 |
 | 2026-12-31 | R12, Demo window | `Now: canvas-slider` lines: `ScrollView` scrolls both ways and keeps its center; the demo gains the `Slider` and `Pointer area` sections | canvas-slider R33, entry 7.7 |
+| 2027-01-01 | Demo window | A `Now: slider-follow-ups R20` line: the `Slider` section's upright sliders and tick marks | slider-follow-ups R26 |

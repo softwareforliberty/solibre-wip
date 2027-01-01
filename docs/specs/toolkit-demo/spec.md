@@ -1055,6 +1055,10 @@ Now: canvas-slider R19 (Theme additions): the slider's color roles
 state roles, as that requirement's table names them) must appear too, reported
 last.
 
+Now: slider-follow-ups R14 (Theme additions): the tick marks' roles
+(`slider.tick`, `slider.tick.medium`, `slider.tick.faint` and their
+`.disabled` ones) must appear too, reported last.
+
 ### Decorations
 
 scene-workers' [Decorations](../scene-workers/spec.md#decorations) gain:
@@ -1566,3 +1570,4 @@ None.
 | 2026-12-31 | Definitions, R24, R26, R38, R40, R41, R72 to R75, Scene nodes, Layout properties, Tree rules, Limits, Accessibility roles, Theme additions, Worker interface | `Now: canvas-slider` lines: sliders and pointer areas, two-way scroll views, sizes to 32,768 and modifiers on `scroll` | canvas-slider R33, entry 7.7 |
 | 2026-12-31 | R74, R75 | `Now: canvas-slider R9` lines: a core restart ends a thumb's drag and a held page | rebuild-3 project-docs-reviewer 1 |
 | 2026-12-31 | Reference cases, Smoke test | `Now: canvas-slider R35` lines: the `icons-` boxes and two more rows | canvas-slider R33, rebuild-4 project-docs-reviewer 2 |
+| 2027-01-01 | Theme additions | A `Now: slider-follow-ups R14` line: the tick marks' theme roles | slider-follow-ups R26 |
