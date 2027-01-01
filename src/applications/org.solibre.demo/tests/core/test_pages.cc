@@ -59,11 +59,13 @@ void TestEachPageHasTheIconOfItsName() {
 }
 
 // Covers: toolkit-showcase R30
+// Covers: basic-widgets R41: `Number field` follows `Progress bar`, keyed by
+// `NumberField`.
 void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
   const auto &pages = DemoPages();
   const std::vector<std::string> controls{
-      "Button", "Switch",      "Checkbox",     "Radio group", "Select",
-      "Slider", "Pop-up menu", "Progress bar", "Tooltip"};
+      "Button", "Switch",      "Checkbox",     "Radio group",  "Select",
+      "Slider", "Pop-up menu", "Progress bar", "Number field", "Tooltip"};
 
   std::vector<std::string> titles;
   for (const auto &section : pages.at(1).sections) {
@@ -75,6 +77,8 @@ void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
          std::vector<std::string>{"Switch"});
   Expect(pages.at(1).sections.at(3).keywords ==
          std::vector<std::string>{"RadioGroup"});
+  Expect(pages.at(1).sections.at(8).keywords ==
+         std::vector<std::string>{"NumberField"});
   // The sidebar section names the four parts the demo's window holds.
   Expect(pages.at(5).sections.at(5).keywords.size() == 4);
 }

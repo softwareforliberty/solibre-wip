@@ -89,6 +89,19 @@ template <typename Fill>
 [[nodiscard]] Result<std::reference_wrapper<toolkit::Row>> AddLine(
     toolkit::Column &section);
 
+/// A line that starts with a name, for the widget the name is of to follow.
+// A plain value: its members are its interface.
+struct NamedLine {
+  std::reference_wrapper<toolkit::Row>
+      row;  // NOLINT(misc-non-private-member-variables-in-classes)
+  std::reference_wrapper<toolkit::Label>
+      label;  // NOLINT(misc-non-private-member-variables-in-classes)
+};
+
+/// Adds to `section` such a line, its label `name`, which keeps its width.
+[[nodiscard]] Result<NamedLine> AddNamedLine(toolkit::Column &section,
+                                             const std::string &name);
+
 /// Adds to `section` a caption: the output of the widget above it, in
 /// `text.secondary`, which wraps.
 [[nodiscard]] Result<std::reference_wrapper<toolkit::Label>> AddCaption(

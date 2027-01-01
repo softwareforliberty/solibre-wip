@@ -26,6 +26,7 @@
 #include "core/demo_state.h"
 #include "core/pages.h"
 #include "demo_result.h"
+#include "pages/number_field_section.h"
 #include "pages/page_host.h"
 #include "pages/progress_section.h"
 #include "pages/section.h"
@@ -342,7 +343,8 @@ Result<BuiltPage> BuildControlsPage(const PageSpec &spec,
                           [&host](Column &section) {
                             return AddPopUp(host, section);
                           }),
-                InSection(page, AddProgressBars), InSection(page, AddTooltip)});
+                InSection(page, AddProgressBars),
+                InSection(page, AddNumberFields), InSection(page, AddTooltip)});
   });
 }
 

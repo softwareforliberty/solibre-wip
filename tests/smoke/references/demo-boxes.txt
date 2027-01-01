@@ -10,7 +10,7 @@ search 16 88 368 72
 text-field 450 823 1302 72
 text-digits 450 1092 320 72
 row-progress-bar 48 745 336 56
-controls-progress 450 535 1302 12
+controls-progress 450 76 1302 12
 row-slider 48 633 336 56
 controls-slider 579 76 320 48
 controls-volume 450 76 1302 103
@@ -37,7 +37,7 @@ resized-search 16 88 368 72
 resized-text-field 450 823 1102 72
 resized-text-digits 450 1092 320 72
 resized-row-progress-bar 48 745 336 56
-resized-controls-progress 450 335 1102 12
+resized-controls-progress 450 76 1102 12
 resized-row-slider 48 633 336 56
 resized-controls-slider 579 76 320 48
 resized-controls-volume 450 76 1102 103

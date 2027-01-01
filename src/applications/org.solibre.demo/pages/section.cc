@@ -128,6 +128,21 @@ Result<std::reference_wrapper<Row>> AddLine(Column &section) {
   return *row;
 }
 
+Result<NamedLine> AddNamedLine(Column &section, const std::string &name) {
+  const auto line = AddLine(section);
+  if (!line) {
+    return std::unexpected(line.error());
+  }
+  const auto label = AddTo(line->get(), std::make_unique<Label>(name));
+  if (!label) {
+    return std::unexpected(label.error());
+  }
+  if (const auto set = label->get().SetShrink(0); !set) {
+    return std::unexpected(set.error());
+  }
+  return NamedLine{.row = *line, .label = *label};
+}
+
 Result<std::reference_wrapper<Label>> AddParagraph(Column &section,
                                                    const std::string &text) {
   const auto label = AddTo(section, std::make_unique<Label>(text));

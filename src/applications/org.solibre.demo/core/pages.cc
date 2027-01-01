@@ -35,6 +35,7 @@ std::vector<PageSpec> WidgetPages() {
                     {.title = "Slider", .keywords = {"Slider"}},
                     {.title = "Pop-up menu", .keywords = {"PopUpMenu"}},
                     {.title = "Progress bar", .keywords = {"ProgressBar"}},
+                    {.title = "Number field", .keywords = {"NumberField"}},
                     {.title = "Tooltip", .keywords = {"Tooltip"}}}},
       {.id = PageId::kCollections,
        .title = "Collections",

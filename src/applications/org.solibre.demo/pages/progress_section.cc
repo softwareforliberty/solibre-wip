@@ -13,7 +13,6 @@
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/types.h>
 
@@ -31,7 +30,6 @@ using toolkit::All;
 using toolkit::Button;
 using toolkit::Column;
 using toolkit::FirstError;
-using toolkit::Label;
 using toolkit::Length;
 using toolkit::ProgressBar;
 
@@ -55,18 +53,16 @@ Result<std::reference_wrapper<ProgressBar>> AddBar(Parent &parent) {
 
 // Adds a line of the name `name` and a bar at `value`.
 Result<void> AddNamed(Column &section, const std::string &name, double value) {
-  const auto line = AddLine(section);
+  const auto line = AddNamedLine(section, name);
   if (!line) {
     return std::unexpected(line.error());
   }
-  const auto label = AddTo(line->get(), std::make_unique<Label>(name));
-  const auto bar = AddBar(line->get());
-  if (const auto failed = FirstError(label, bar)) {
-    return std::unexpected(*failed);
+  const auto bar = AddBar(line->row.get());
+  if (!bar) {
+    return std::unexpected(bar.error());
   }
-  return All({label->get().SetWidth(Length::Units(kNameWidth)),
-              label->get().SetShrink(0), bar->get().SetGrow(1),
-              bar->get().SetValue(value)});
+  return All({line->label.get().SetWidth(Length::Units(kNameWidth)),
+              bar->get().SetGrow(1), bar->get().SetValue(value)});
 }
 
 // Adds a bar at `value` that shows it as a percentage of `places`, as high as
