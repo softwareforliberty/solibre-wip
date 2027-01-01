@@ -151,6 +151,103 @@ the closest distance apart leaves some out.
 it also stops where a mark is left out for being close, so on a short slider the
 knob can stop where no mark shows.
 
+## Show progress with a bar
+
+A `ProgressBar` with no value runs by itself, for work whose length you don't
+know. Give it a value from 0 to 1 once you know how far the work has come, and
+a percentage after it if the number helps:
+
+```cpp
+auto &bar = column.Add(std::make_unique<ProgressBar>())->get();
+(void)bar.SetPercentagePlaces(1);
+(void)bar.SetPercentageShown(true);
+(void)bar.SetValue(done / static_cast<double>(total));
+(void)bar.SetValue(std::nullopt);   // running again
+```
+
+A new value shows at once. The percentage keeps the same room for every value,
+so the track doesn't change length, and shows nothing while there is no value.
+Don't give a bar with a percentage a height below the label's line, about 20
+units, or the text is cut.
+
+## Group controls in a box
+
+A `GroupBox` puts a title above a bordered box that holds one widget. Put a
+`Column` in it for several controls:
+
+```cpp
+auto made = GroupBox::Make("Shipping");
+if (!made) {
+  return;
+}
+auto &group = column.Add(std::move(*made))->get();
+auto &rows = group.SetContent(std::make_unique<Column>())->get();
+(void)rows.SetGap(8);
+```
+
+The content stretches to the box's width. Pass `std::nullopt` for a box with no
+title, and then give the group a name with `SetLabel`. Disabling the group box
+disables everything in it.
+
+## Add a section the user can collapse
+
+A `CollapsibleSection` is a header over one widget, which the user shows and
+hides:
+
+```cpp
+auto made = CollapsibleSection::Make(application, "Details");
+if (!made) {
+  return;
+}
+auto &details = column.Add(std::move(*made))->get();
+(void)details.SetContent(std::make_unique<TextField>());
+details.SetExpanded(false);
+details.OnToggled([](bool expanded) { Remember(expanded); });
+```
+
+A collapsed section's content is hidden, not removed, so a field in it keeps
+its text and caret. `OnToggled` runs only for the user's clicks and keys, not
+for `SetExpanded`.
+
+## Add a number field
+
+A `NumberField` is a number in a text field with an up and a down button. Set
+the whole range in one call, then the value:
+
+```cpp
+auto &width = column.Add(std::make_unique<NumberField>())->get();
+(void)width.SetRange({.least = 0, .greatest = 10, .step = 0.5, .places = 1});
+(void)width.SetValue(2.5);
+width.OnChanged([&](double value) { Resize(value); });
+```
+
+Name it with a label linked to it (`SetFor`) or with `SetLabel`. The handler
+runs when the user leaves a new value: on Enter, on leaving the field, or on a
+step. It doesn't run while the user types. A click on a button elsewhere takes
+no focus from the field, so it commits nothing; `Value()` there still gives
+what a commit would make the typed text, so a dialog's `OK` handler can read it
+safely.
+
+A number field's changes don't join the window's undo stack. To make them
+undoable, register the step from the handler, where you know what the number
+changed, and keep the old value yourself:
+
+```cpp
+void Change(double to) {
+  const double before = value;
+  if (!window.UndoStack().Register("Width", [this, before] {
+        (void)width.SetValue(before);   // calls no handler
+        Change(before);                 // registers the step that redoes it
+        return undo::UndoResult::kChanged;
+      })) {
+    return;
+  }
+  value = to;
+}
+
+width.OnChanged([this](double to) { Change(to); });
+```
+
 ## Draw or drag with a pointer area
 
 A `PointerArea` tells your app where it is pressed and dragged. Put what you
@@ -528,6 +625,71 @@ dialog (`kNotConnected`, or the display's error) is never shown and calls no
 handler. Keep the `Handle()` rather than a reference: `handle.Raise()` brings
 the dialog back to the front while it is open, and does nothing once it has
 gone.
+
+## Ask for a line of text
+
+`InputDialog` asks for one line of text. Its options give a starting text, a
+placeholder, a maximum length, the buttons' words and a check:
+
+```cpp
+auto asked = InputDialog::Show(
+    application, std::ref(window), "Rename", "What should it be called?",
+    {.start = name,
+     .check = [](const std::string &text) { return !text.empty(); },
+     .ok = "Rename"});
+if (asked) {
+  asked->get().OnAnswer([&](const std::optional<std::string> &answer) {
+    if (answer) Rename(*answer);
+  });
+}
+```
+
+While the check says no, the default button is disabled and Enter does nothing.
+The answer is none for the cancel button, Escape, the close button and the
+owner closing. An option outside its limits gives `kOutOfRange` and shows
+nothing.
+
+## Show the progress of some work
+
+`ProgressDialog` shows a text and a progress bar, with a cancel button when you
+give its text. Keep the `Handle()`, and reach the dialog only while it is open:
+
+```cpp
+auto shown = ProgressDialog::Show(
+    application, std::ref(window), "Copying", "Copying the files.",
+    {.cancel_title = "Cancel", .value = 0.0, .percentage_places = 0,
+     .closeable = true});
+if (shown) {
+  handle = shown->get().Handle();
+  dialog = &shown->get();
+  dialog->OnCanceled([&] { work.Cancel(); handle.Close(); });
+}
+
+// As the work goes on:
+if (handle.IsOpen()) {
+  (void)dialog->SetValue(work.Share());
+}
+// When it ends:
+handle.Close();
+```
+
+The user may close the dialog, or its owner may close, while the work runs, so
+check `IsOpen()` before you touch `dialog` again. Closing stops no work: call
+`Show` again, with the work's value, to show it once more.
+
+Make a dialog closeable only if your app has a way to show it again, such as a
+button or a menu item, since a closed dialog leaves the work going out of
+sight with nothing to cancel it by. Without `closeable` the dialog has no close
+button.
+
+A dialog shows at once. To show none for quick work, wait before showing it,
+and show it only if the work still runs:
+
+```cpp
+application.After(std::chrono::milliseconds(500), [&] {
+  if (work.Running()) Open();
+});
+```
 
 ## Undo and redo
 
