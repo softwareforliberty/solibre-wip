@@ -210,6 +210,7 @@ void TestTheSearchMatchesItsReference() {
 // Covers: toolkit-showcase R43, R13: the Controls row expanded and its child
 // row `Switch` chosen: the page is scrolled to the section, as the worker
 // draws it.
+// Covers: basic-widgets R43
 void TestTheNestedRowMatchesItsReference() {
   Case shot;
   shot.Step([&shot] { PressButton(shot, "Expand Controls"); });

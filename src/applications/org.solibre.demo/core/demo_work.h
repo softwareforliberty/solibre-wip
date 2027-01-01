@@ -10,6 +10,7 @@
 
 namespace solibre::demo {
 
+/// A piece of pretend work: how far it has come and what its caption says.
 class DemoWork {
  public:
   /// How long one step of the work takes.

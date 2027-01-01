@@ -1,3 +1,4 @@
+// The steps of the demo's pretend work, and its caption.
 #include "demo_work.h"
 
 #include <string>
