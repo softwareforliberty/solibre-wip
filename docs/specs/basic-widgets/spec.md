@@ -382,8 +382,9 @@ more.
 - C++23 on musl, no exceptions or RTTI, errors as `std::expected`; the
   existing theme roles and stock icons only.
 - ADRs 0003, 0021, 0023, 0024, 0032, 0037 and 0039 hold.
-- `Switch`, `Checkbox`, `RadioGroup` and the split view's divider change in
-  the worker, so they are no pattern to copy.
+- `Switch`, `Checkbox`, `RadioGroup` and the split view's divider changed in
+  the worker when this was designed, and hold their state in the app since
+  `controls-state-in-app-part-1`.
 - `canvas-slider` changes some of the same toolkit and demo files, so each new
   demo section has a file of its own. The rules of its `slider_model` aren't
   the number field's: it snaps values to whole steps from the minimum and
@@ -452,3 +453,4 @@ None.
 | 2027-01-01 | R43 | Smoke `demo-slider-closed.png` and `demo-pointer-open.png` retaken | The Progress bar section's new bars show below Pop-up menu in place of the Tooltip section; the running bar, which the smoke test leaves out (R42), is elsewhere in its run |
 | 2027-01-01 | R32 | A click on the disabled default button answers nothing, also one already on its way | The button's hook answered with the text the app's own check had refused |
 | 2027-01-01 | R43 | `demo-nested.png` and smoke `demo-pointer-open.png`, `demo-slider-before.png`, `demo-slider-closed.png` and `demo-slider.png` retaken | The rebase joined master's tick mark sliders with the Number field section: the smoke screens show both, and the longer Controls page has a shorter scroll bar thumb |
+| 2027-01-01 | Constraints | Switches, checkboxes, radio groups and the divider are no longer said to change in the worker | `controls-state-in-app-part-1`, which came in with the rebase, moved their state to the app |
