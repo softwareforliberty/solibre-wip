@@ -531,6 +531,50 @@ step_files_trash() {
   smoke::await_title Home "$(smoke::left "${deadline}")"
 }
 
+#######################################
+# Go to a folder by its path: Super+Shift+G opens the field filled with the
+# shown folder, Super+A selects it, the path is typed with the keys, and Return
+# goes; then the window is titled with the folder's name within 5 seconds and
+# its app settles.
+# Globals:
+#   DESKTOP_ROW_SECONDS
+# Arguments:
+#   An absolute path of letters and slashes, and the title it gives.
+#######################################
+smoke::go_to_folder() {
+  local path="$1" title="$2" deadline i char
+  smoke::super_shift g || return 1
+  sleep "${MOVE_SETTLE}"
+  smoke::super a || return 1
+  for ((i = 0; i < ${#path}; i++)); do
+    char="${path:i:1}"
+    [[ "${char}" != "/" ]] || char=slash
+    qmp::key "${char}" || return 1
+  done
+  qmp::key ret || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  if ! smoke::await_title "${title}" "$(smoke::left "${deadline}")"; then
+    printf '%s: no window titled %s within %s s; titles: %s\n' \
+      "$(smoke::step_name)" "${title}" "${DESKTOP_ROW_SECONDS}" \
+      "$(smoke::titles | tr '\n' ',')" >&2
+    return 1
+  fi
+  smoke::settle "${title}" input >/dev/null
+}
+
+# R22, R1, R2, R9: Go to Folder shows `/system/current` and `/virtual/devices`,
+# each titled with its name within 5 seconds and settled, with no screen
+# matched; Super+Left twice goes back to Home.
+step_files_go_to() {
+  local deadline
+  smoke::go_to_folder /system/current current || return 1
+  smoke::go_to_folder /virtual/devices devices || return 1
+  smoke::super left || return 1
+  smoke::super left || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_title Home "$(smoke::left "${deadline}")"
+}
+
 # R53, R29, R70: Super+N opens a second Files window, over the first.
 step_files_new_window() {
   local deadline
