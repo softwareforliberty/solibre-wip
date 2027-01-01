@@ -149,8 +149,9 @@ class NodeEvents {
   }
 
   /// A press or repeat of `key` while the worker's focus is the node, a box
-  /// that takes the focus and is enabled (canvas-slider R16): whether the node
-  /// took it, which then reaches nothing else.
+  /// that takes the focus and is enabled (canvas-slider R16), or an option of
+  /// the node, an enabled and shown radio group (controls-state-in-app-part-1
+  /// R11): whether the node took it, which then reaches nothing else.
   virtual bool BoxKey(const toolkit::Key &key) {
     static_cast<void>(key);
     return false;

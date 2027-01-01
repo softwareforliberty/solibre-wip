@@ -14,6 +14,7 @@
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
+#include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
@@ -21,6 +22,8 @@
 #include "core/edits.h"
 #include "core/looks.h"
 #include "core/node_state.h"
+#include "core/radio_select.h"
+#include "core/radio_step.h"
 #include "core/widget_node.h"
 #include "parts.h"
 
@@ -160,6 +163,22 @@ RadioGroup::RadioGroup()
     if (on_selected_) {
       on_selected_(Selected());
     }
+  });
+  // The arrows of a focused option, which count from the selected one
+  // (controls-state-in-app-part-1 R11).
+  Node().OnBoxKey([this](const Key &key) {
+    const int step = detail::RadioStepOf(key.keysym);
+    if (step == 0) {
+      return false;
+    }
+    std::vector<bool> enabled;
+    enabled.reserve(options_.size());
+    for (const auto &option : options_) {
+      enabled.push_back(option->Node().State().HearsInput());
+    }
+    const std::size_t next = detail::NextOption(enabled, Selected(), step);
+    detail::SelectOption(options_.at(next)->Node().State());
+    return true;
   });
 }
 

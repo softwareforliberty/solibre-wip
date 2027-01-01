@@ -16,16 +16,24 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
 #include "../region_click.h"
+#include "api/parts.h"
 #include "api/testing.h"
+#include "core/node_state.h"
+#include "core/widget_node.h"
 #include "harness.h"
 #include "in_turns.h"
 #include "protocol/app.h"
+#include "scene/keysyms.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/checkbox.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/list.h"
 #include "solibre/toolkit/radio_group.h"
+#include "solibre/toolkit/types.h"
+#include "solibre/toolkit/window.h"
 
 // The numbers are ids and serials: a checkbox is node 1 and its text node 2; a
 // radio group is node 1, then each option and its text in turn.
@@ -34,19 +42,26 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
+namespace keysym = solibre::display::keysym;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
 using solibre::toolkit::Box;
 using solibre::toolkit::Button;
 using solibre::toolkit::Checkbox;
 using solibre::toolkit::CheckState;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
+using solibre::toolkit::Key;
+using solibre::toolkit::List;
 using solibre::toolkit::RadioGroup;
+using solibre::toolkit::Window;
 using solibre::toolkit::detail::ClassesIn;
+using solibre::toolkit::detail::Parts;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::KeyOn;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::RegionClicked;
@@ -481,10 +496,134 @@ void TestASetSelectedRefusedForRoomChangesNothing() {
   Expect(rig.heard.empty());
 }
 
+// Covers: controls-state-in-app-part-1 R11: the acceptance, Down pressed
+// twice with A selected and focused.
+void TestTwoWaitingDownKeysSelectTheOptionTwoOn() {
+  Group rig;
+
+  Expect(rig.harness.Run({Messages(KeyOn(kFirst, keysym::kDown, ""),
+                                   KeyOn(kFirst, keysym::kDown, ""))}) == 1);
+
+  Expect(rig.group.Selected() == 2);
+  Expect(rig.heard == std::vector<std::size_t>{2});
+}
+
+// Covers: controls-state-in-app-part-1 R11: each repeat of a held key steps,
+// with or without modifiers.
+void TestEachRepeatOfAHeldArrowStepsWithModifiersToo() {
+  Group rig;
+  app::Key press = KeyOn(kFirst, keysym::kRight, "");
+  press.modifiers = 2;
+  app::Key repeat = KeyOn(kFirst, keysym::kRight, "");
+  repeat.repeat = true;
+  app::Key again = repeat;
+
+  Expect(rig.harness.Run({Messages(std::move(press), std::move(repeat),
+                                   std::move(again))}) == 1);
+
+  Expect(rig.group.Selected() == 3);
+}
+
+// A radio group of the enabled options told, above a list that takes the
+// keys, in a window that counts the keys and the list's selections that reach
+// them. The group is node 2 and its first option node 3.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct GroupAboveAList {
+  explicit GroupAboveAList(const std::vector<std::string> &texts)
+      : window(harness.MakeWindow()),
+        column(window.SetContent(std::make_unique<Column>())->get()) {
+    auto made = RadioGroup::Make(texts);
+    Expect(made.has_value());
+    auto added = column.Add(std::move(*made));
+    Expect(added.has_value());
+    group = &static_cast<RadioGroup &>(added->get());
+    auto list_added = column.Add(std::make_unique<List>());
+    Expect(list_added.has_value());
+    auto &list = static_cast<List &>(list_added->get());
+    Expect(list.SetRowCount(10).has_value());
+    Expect(list.SetKeysEnabled(true).has_value());
+    list.OnSelected([this](std::uint32_t) { ++reached; });
+    window.OnKey([this](const Key &) { ++reached; });
+  }
+
+  // Presses Down, repeats it and releases it, while the first option has the
+  // focus.
+  void HoldDown() {
+    app::Key repeat = KeyOn(3, keysym::kDown, "");
+    repeat.repeat = true;
+    app::Key release = KeyOn(3, keysym::kDown, "");
+    release.pressed = false;
+    Expect(harness.Run({Messages(KeyOn(3, keysym::kDown, ""), std::move(repeat),
+                                 std::move(release))}) == 1);
+  }
+
+  Harness harness;
+  Window &window;
+  Column &column;
+  RadioGroup *group = nullptr;
+  int reached = 0;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: controls-state-in-app-part-1 R11
+void TestAGroupsArrowsReachNoListAndNoKeyHandler() {
+  GroupAboveAList rig({"A", "B", "C"});
+
+  rig.HoldDown();
+
+  Expect(rig.group->Selected() == 2);
+  Expect(rig.reached == 0);
+}
+
+// Covers: controls-state-in-app-part-1 R11: even with no other option to
+// select.
+void TestArrowsWithNoOtherEnabledOptionStillStopAtTheGroup() {
+  GroupAboveAList rig({"A", "B"});
+  Expect(Parts::Node(*rig.group)
+             .State()
+             .Children()
+             .at(1)
+             ->Edit([](auto &record) { record.item.enabled = false; })
+             .has_value());
+
+  rig.HoldDown();
+
+  Expect(rig.group->Selected() == 0);
+  Expect(rig.reached == 0);
+}
+
+// Covers: controls-state-in-app-part-1 R7
+void TestArrowsOfADisabledGroupReachTheListOrTheKeyHandler() {
+  GroupAboveAList rig({"A", "B"});
+  Expect(rig.group->SetEnabled(false).has_value());
+
+  rig.HoldDown();
+
+  Expect(rig.group->Selected() == 0);
+  Expect(rig.reached != 0);
+}
+
+// Covers: controls-state-in-app-part-1 R7
+void TestArrowsOfAHiddenGroupReachTheListOrTheKeyHandler() {
+  GroupAboveAList rig({"A", "B"});
+  Expect(Parts::Hide(*rig.group, true).has_value());
+
+  rig.HoldDown();
+
+  Expect(rig.group->Selected() == 0);
+  Expect(rig.reached != 0);
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 }  // namespace
 
 int main() {
+  TestEachRepeatOfAHeldArrowStepsWithModifiersToo();
+  TestAGroupsArrowsReachNoListAndNoKeyHandler();
+  TestArrowsWithNoOtherEnabledOptionStillStopAtTheGroup();
+  TestArrowsOfADisabledGroupReachTheListOrTheKeyHandler();
+  TestArrowsOfAHiddenGroupReachTheListOrTheKeyHandler();
+  TestTwoWaitingDownKeysSelectTheOptionTwoOn();
   TestASetSelectedRefusedForRoomChangesNothing();
   TestAClickOnTheSelectedOptionChangesNothing();
   TestAClickOnAnOptionOfADisabledGroupChangesNothing();

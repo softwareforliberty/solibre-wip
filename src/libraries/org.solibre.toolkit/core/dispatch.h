@@ -56,8 +56,10 @@ class Dispatch {
   /// is taken too (file-tracking R39).
   bool GridTakes(const display::protocol::app::Key &key);
   /// Gives a press or repeat of `key` to the focused box, if it takes the
-  /// focus and is enabled: whether it took it. A release of a key it took is
-  /// taken too, wherever the focus is by then (canvas-slider R16).
+  /// focus and is enabled, or to the group of the focused radio option, if it
+  /// is enabled and shown: whether it took it. A release of a key it took is
+  /// taken too, wherever the focus is by then (canvas-slider R16,
+  /// controls-state-in-app-part-1 R11).
   bool BoxTakes(const display::protocol::app::Key &key);
   /// Ends the typing runs of `window`'s stack.
   void BreakRuns(std::uint32_t window) const;

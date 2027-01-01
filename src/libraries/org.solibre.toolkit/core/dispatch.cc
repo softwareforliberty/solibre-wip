@@ -340,6 +340,17 @@ toolkit::Key KeyOf(const display::protocol::app::Key &key) {
                       .modifiers = Modifiers::FromBits(key.modifiers)};
 }
 
+// The node whose box key handler hears a key while `focused` has the focus,
+// or null: a box that takes the focus and is enabled, or the group of a radio
+// option, if it is enabled and not hidden (controls-state-in-app-part-1 R7).
+const NodeState *KeyTaker(const NodeState &focused) {
+  if (const NodeState *group = focused.RadioParent()) {
+    return group->Events() != nullptr && group->HearsInput() ? group : nullptr;
+  }
+  return focused.Props().focusable && focused.EnabledInWindow() ? &focused
+                                                                : nullptr;
+}
+
 }  // namespace
 
 bool Dispatch::BoxTakes(const display::protocol::app::Key &key) {
@@ -350,8 +361,8 @@ bool Dispatch::BoxTakes(const display::protocol::app::Key &key) {
       key.focus < 0
           ? nullptr
           : FindNode(key.window, static_cast<std::uint32_t>(key.focus));
-  if (node != nullptr && node->Props().focusable && node->EnabledInWindow() &&
-      node->Events()->BoxKey(KeyOf(key))) {
+  const NodeState *taker = node == nullptr ? nullptr : KeyTaker(*node);
+  if (taker != nullptr && taker->Events()->BoxKey(KeyOf(key))) {
     box_taken_.insert(key.keysym);
     // By id, as the handler may have destroyed the window.
     BreakRuns(key.window);
