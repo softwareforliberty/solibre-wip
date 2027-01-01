@@ -1142,18 +1142,12 @@ struct App {
                                        .kind = app::NodeKind::kSwitch,
                                        .row = 0,
                                        .before = 0}));
-    all.push_back(Make(0, app::SetSwitch{.window = 2,
-                                         .node = 9,
-                                         .item = SampleItem(),
-                                         .on = true,
-                                         .seen = 4}));
-    all.push_back(Make(0, app::SetSwitch{.window = 2,
-                                         .node = 9,
-                                         .item = SampleItem(),
-                                         .on = false,
-                                         .seen = 0}));
     all.push_back(
-        Make(1, app::Flipped{.window = 2, .node = 9, .serial = 5, .on = true}));
+        Make(0, app::SetSwitch{
+                    .window = 2, .node = 9, .item = SampleItem(), .on = true}));
+    all.push_back(Make(
+        0, app::SetSwitch{
+               .window = 2, .node = 9, .item = SampleItem(), .on = false}));
     all.push_back(Make(0, app::SetVariant{app::ThemeVariant::kDark}));
     all.push_back(Make(1, app::Variant{app::ThemeVariant::kLight}));
     all.push_back(Make(0, app::NodeAdd{.window = 2,
@@ -1389,22 +1383,14 @@ struct App {
                                          .align = app::Align::kCentre,
                                          .gap = "gap",
                                          .shape = app::ChoiceShape::kRadio,
-                                         .state = app::ChoiceState::kMixed,
-                                         .seen = 4}));
-    all.push_back(Make(1, app::Chosen{.window = 2,
-                                      .node = 11,
-                                      .serial = 5,
-                                      .state = app::ChoiceState::kOn}));
+                                         .state = app::ChoiceState::kMixed}));
     all.push_back(Make(0, app::SetDivider{.window = 2,
                                           .node = 12,
                                           .item = SampleItem(),
                                           .pane = 7,
                                           .width = 200,
                                           .min = 160,
-                                          .max = 320,
-                                          .seen = 3}));
-    all.push_back(Make(
-        1, app::Divided{.window = 2, .node = 12, .serial = 6, .width = 4096}));
+                                          .max = 320}));
     all.push_back(
         Make(0, app::SetTooltip{
                     .window = 2, .node = 4, .text = "Hover me", .beside = -1}));
@@ -1571,15 +1557,13 @@ void TestAppEnvironmentLimits() {
 }
 
 // Covers: system-settings R4, R12, R13: a switch's and the variant's messages
-// take every node, window and serial the interfaces allow, and none outside.
+// take every node and window the interfaces allow, and none outside.
 void TestSwitchAndVariantLimits() {
-  EXPECT(Allowed<App>(app::SetSwitch{1, 0, SampleItem(), true, 0}));
-  EXPECT(Allowed<App>(app::SetSwitch{2147483647, 2147483647, SampleItem(),
-                                     false, 0xFFFFFFFFU}));
-  EXPECT(!Allowed<App>(app::SetSwitch{0, 0, SampleItem(), true, 0}));
-  EXPECT(!Allowed<App>(app::SetSwitch{1, 2147483648U, SampleItem(), true, 0}));
-  EXPECT(Allowed<App>(app::Flipped{1, 0, 0xFFFFFFFFU, true}));
-  EXPECT(!Allowed<App>(app::Flipped{0, 0, 1, true}));
+  EXPECT(Allowed<App>(app::SetSwitch{1, 0, SampleItem(), true}));
+  EXPECT(Allowed<App>(
+      app::SetSwitch{2147483647, 2147483647, SampleItem(), false}));
+  EXPECT(!Allowed<App>(app::SetSwitch{0, 0, SampleItem(), true}));
+  EXPECT(!Allowed<App>(app::SetSwitch{1, 2147483648U, SampleItem(), true}));
   EXPECT(Allowed<App>(app::SetVariant{app::ThemeVariant::kDark}));
   EXPECT(Allowed<App>(app::Variant{app::ThemeVariant::kLight}));
   EXPECT(Allowed<Worker>(worker::SetVariant{worker::ThemeVariant::kDark}));
@@ -1606,6 +1590,15 @@ void TestFocusAndScrollLimits() {
   EXPECT(Allowed<App>(app::FieldFocus{1, 0, true}));
   EXPECT(!Allowed<App>(app::FieldFocus{0, 0, true}));
   EXPECT(!Allowed<App>(app::FieldFocus{1, 2147483648U, false}));
+}
+
+// Covers: controls-state-in-app-part-1 R1: the ids of `flipped`, `chosen` and
+// `divided` name no message of the app's interface.
+void TestTheRemovedMessagesIdsNameNoMessage() {
+  for (const int id : {58, 82, 84}) {
+    const std::vector<std::byte> packet{static_cast<std::byte>(id)};
+    EXPECT(!app::PeekId(packet).has_value());
+  }
 }
 
 // Covers: spreadsheet R33, R34: a grid's messages take the sizes, cells and
@@ -2643,6 +2636,7 @@ int main() {
   TestTextProtocolLimits();
   TestTextAreaLimits();
   TestSwitchAndVariantLimits();
+  TestTheRemovedMessagesIdsNameNoMessage();
   TestGridLimits();
   TestMenuLimits();
   TestBatchedMenuLimits();

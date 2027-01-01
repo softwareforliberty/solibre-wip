@@ -1852,14 +1852,12 @@ void TestATextKeepsTheControlItLabels() {
 
 // ----- Switches (system-settings R13).
 
-app::SetSwitch Switch(std::uint32_t node, bool on, std::uint32_t seen,
-                      bool enabled = true) {
+app::SetSwitch Switch(std::uint32_t node, bool on, bool enabled = true) {
   app::SetSwitch message;
   message.window = 1;
   message.node = node;
   message.on = on;
   message.item.enabled = enabled;
-  message.seen = seen;
   return message;
 }
 
@@ -1867,7 +1865,7 @@ app::SetSwitch Switch(std::uint32_t node, bool on, std::uint32_t seen,
 SceneTrees WithASwitch() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kSwitch)));
-  Expect(Takes(trees, Switch(5, false, 0)));
+  Expect(Takes(trees, Switch(5, false)));
   (void)trees.Commit();
   return trees;
 }
@@ -1876,7 +1874,7 @@ SceneTrees WithASwitch() {
 void TestASwitchKeepsItsOnAndEnabledFromTheCommit() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kSwitch)));
-  Expect(Takes(trees, Switch(5, true, 0)));
+  Expect(Takes(trees, Switch(5, true)));
   Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
   (void)trees.Commit();
   const auto props = PropsOf<SwitchProps>(trees, 1, 5);
@@ -1900,15 +1898,15 @@ void TestASwitchFollowsTheTreeRulesOfAField() {
 void TestASetSwitchNeedsANodeOfItsKind() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0)));
-  Expect(!Takes(trees, Switch(5, true, 0)));
-  Expect(!Takes(trees, Switch(9, true, 0)));
+  Expect(!Takes(trees, Switch(5, true)));
+  Expect(!Takes(trees, Switch(9, true)));
 }
 
 // Covers: controls-state-in-app-part-1 R1: every set of a switch applies as
 // sent.
 void TestASecondSetSwitchAppliesAsSent() {
   SceneTrees trees = WithASwitch();
-  Expect(Takes(trees, Switch(5, true, 1, false)));
+  Expect(Takes(trees, Switch(5, true, false)));
   (void)trees.Commit();
   Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
   Expect(!OwnEnabled(Shown(trees, 1, 5)));
@@ -1918,14 +1916,14 @@ void TestASecondSetSwitchAppliesAsSent() {
 // paint alone.
 void TestAChangedSwitchIsReportedAsPaintAlone() {
   SceneTrees trees = WithASwitch();
-  Expect(Takes(trees, Switch(5, false, 0)));
+  Expect(Takes(trees, Switch(5, false)));
   Expect(trees.Commit().changed.empty());
-  Expect(Takes(trees, Switch(5, true, 0)));
+  Expect(Takes(trees, Switch(5, true)));
   const CommitResult turned = trees.Commit();
   const NodeChange *change = NodeOf(turned, 1, 5);
   Expect(change != nullptr && change->paint && !change->layout &&
          !change->text);
-  Expect(Takes(trees, Switch(5, true, 0, false)));
+  Expect(Takes(trees, Switch(5, true, false)));
   const CommitResult disabled = trees.Commit();
   const NodeChange *off = NodeOf(disabled, 1, 5);
   Expect(off != nullptr && off->paint);
@@ -1934,10 +1932,10 @@ void TestAChangedSwitchIsReportedAsPaintAlone() {
 // Covers: system-settings R13: a switch takes the common rules.
 void TestASwitchTakesTheCommonRules() {
   SceneTrees trees = WithASwitch();
-  app::SetSwitch broken = Switch(5, false, 0);
+  app::SetSwitch broken = Switch(5, false);
   broken.item.role = "no such role";
   Expect(!Takes(trees, broken));
-  broken = Switch(5, false, 0);
+  broken = Switch(5, false);
   broken.item.min_width = 10;
   broken.item.max_width = 5;
   Expect(!Takes(trees, broken));
@@ -1950,14 +1948,13 @@ using solibre::display::protocol::app::ChoiceShape;
 using solibre::display::protocol::app::ChoiceState;
 
 app::SetChoice Choice(std::uint32_t node, ChoiceShape shape, ChoiceState state,
-                      std::uint32_t seen = 0, bool enabled = true) {
+                      bool enabled = true) {
   app::SetChoice message;
   message.window = 1;
   message.node = node;
   message.shape = shape;
   message.state = state;
   message.item.enabled = enabled;
-  message.seen = seen;
   return message;
 }
 
@@ -1966,7 +1963,7 @@ app::SetChoice Choice(std::uint32_t node, ChoiceShape shape, ChoiceState state,
 void TestAChoiceKeepsItsShapeStateAndEnabledFromTheCommit() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kChoice)));
-  Expect(Takes(trees, Choice(5, ChoiceShape::kRadio, ChoiceState::kOn, 0)));
+  Expect(Takes(trees, Choice(5, ChoiceShape::kRadio, ChoiceState::kOn)));
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
   (void)trees.Commit();
   const auto props = PropsOf<ChoiceProps>(trees, 1, 5);
@@ -1989,7 +1986,7 @@ SceneTrees WithACheckbox(ChoiceState state) {
 // option applies as sent.
 void TestASecondSetChoiceAppliesAsSent() {
   SceneTrees trees = WithACheckbox(ChoiceState::kOff);
-  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kMixed, 1)));
+  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kMixed)));
   (void)trees.Commit();
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kMixed);
 }
@@ -2008,7 +2005,7 @@ using solibre::display::DividerProps;
 
 app::SetDivider Divider(std::uint32_t node, std::uint32_t pane, int width = 200,
                         int minimum = 160, int maximum = 320,
-                        std::uint32_t seen = 0, bool enabled = true) {
+                        bool enabled = true) {
   app::SetDivider message;
   message.window = 1;
   message.node = node;
@@ -2017,7 +2014,6 @@ app::SetDivider Divider(std::uint32_t node, std::uint32_t pane, int width = 200,
   message.min = minimum;
   message.max = maximum;
   message.item.enabled = enabled;
-  message.seen = seen;
   return message;
 }
 
@@ -2066,10 +2062,10 @@ void TestADividerNeedsASiblingBoxPaneAndARange() {
 // sent, its width held within its range.
 void TestASecondSetDividerAppliesAsSentWithinItsRange() {
   SceneTrees trees = WithADivider();
-  Expect(Takes(trees, Divider(6, 5, 180, 160, 320, 1)));
+  Expect(Takes(trees, Divider(6, 5, 180)));
   (void)trees.Commit();
   Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
-  Expect(Takes(trees, Divider(6, 5, 1000, 160, 320, 1)));
+  Expect(Takes(trees, Divider(6, 5, 1000)));
   (void)trees.Commit();
   Expect(PropsOf<DividerProps>(trees, 1, 6).width == 320);
 }

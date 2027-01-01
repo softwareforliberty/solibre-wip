@@ -223,6 +223,7 @@ interface "app" version=14 max-size=16384 {
     field "padding-left" "string" max=64
   }
 
+  // Ids 58, 82 and 84 stay unused (controls-state-in-app-part-1 R1).
   message "session" id=1 from="worker" {
     field "session" "u32"
   }
@@ -552,20 +553,13 @@ interface "app" version=14 max-size=16384 {
   message "open" id=56 from="worker" {
     field "path" "string" min=1 max=4095
   }
-  // A switch flips in the worker at once; `flipped` tells the app, and
-  // `seen` of `set-switch` is the latest flip's serial it has handled
-  // (system-settings R12, R13).
+  // A switch: the app holds whether it is on, hears a click on it by
+  // `region` and sets it (system-settings R13, controls-state-in-app-part-1
+  // R1, R6).
   message "set-switch" id=57 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
     field "item" "struct" of="item"
-    field "on" "bool"
-    field "seen" "u32"
-  }
-  message "flipped" id=58 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
     field "on" "bool"
   }
   // Only a connection holding the theme right may send `set-variant`, and
@@ -680,9 +674,9 @@ interface "app" version=14 max-size=16384 {
   message "open-about" id=76 from="app" {
     field "app" "u32" max=15
   }
-  // A checkbox or a radio option flips at once in the worker; `chosen` tells
-  // the app, and `seen` of `set-choice` is the latest serial the app has
-  // handled, a radio option's being its group's (toolkit-showcase R22, R23).
+  // A checkbox or a radio option: the app holds its state, hears a click on
+  // it by `region`, and a radio group's arrows by `key`, and sets it
+  // (toolkit-showcase R22, R23; controls-state-in-app-part-1 R6, R11).
   message "set-choice" id=81 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
@@ -694,16 +688,10 @@ interface "app" version=14 max-size=16384 {
     field "gap" "string" max=64
     field "shape" "enum" of="choice-shape"
     field "state" "enum" of="choice-state"
-    field "seen" "u32"
   }
-  message "chosen" id=82 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
-    field "state" "enum" of="choice-state"
-  }
-  // The divider between a split view's panes: the worker moves it and sets
-  // its pane's width, `divided` tells the app (toolkit-showcase R9).
+  // The divider between a split view's panes: the app hears its drag by
+  // `box-pointer` and sets the width of the pane beside it (toolkit-showcase
+  // R9, controls-state-in-app-part-1 R14).
   message "set-divider" id=83 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
@@ -712,13 +700,6 @@ interface "app" version=14 max-size=16384 {
     field "width" "i32" min=0 max=4096
     field "min" "i32" min=0 max=4096
     field "max" "i32" min=0 max=4096
-    field "seen" "u32"
-  }
-  message "divided" id=84 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
-    field "width" "i32" min=0 max=4096
   }
   // A node's tooltip, drawn by the worker (toolkit-showcase R47); an empty
   // text removes it.

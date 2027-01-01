@@ -866,13 +866,13 @@ void TestASwitchsAutoSizeIs40By24Units() {
     Fixture fixture(512, scale);
     fixture.Node(1, 0, app::NodeKind::kSwitch);
     fixture.Add(app::SetSwitch{
-        .window = 1, .node = 1, .item = app::Item{}, .on = false, .seen = 0});
+        .window = 1, .node = 1, .item = app::Item{}, .on = false});
     Expect(Is(fixture.Laid(), 1, {.x = 0, .y = 0, .width = 40, .height = 24}));
   }
   Fixture fixture;
   fixture.Node(1, 0, app::NodeKind::kSwitch);
   app::SetSwitch given{
-      .window = 1, .node = 1, .item = app::Item{}, .on = false, .seen = 0};
+      .window = 1, .node = 1, .item = app::Item{}, .on = false};
   given.item.width = 60;
   fixture.Add(given);
   Expect(Is(fixture.Laid(), 1, {.x = 0, .y = 0, .width = 60, .height = 24}));
