@@ -2,9 +2,11 @@
 //
 // A progress bar's value through the public API, and what the app sends for
 // it.
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -12,25 +14,35 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/box.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/label.h"
 #include "solibre/toolkit/progress_bar.h"
 
 // The numbers are the spec's: a bar's grow shares out 1,000 thousandths.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each test names the symbols it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Box;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
+using solibre::toolkit::Label;
 using solibre::toolkit::ProgressBar;
 using solibre::toolkit::testing::ChildrenOf;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+// jscpd:ignore-end
 
 // The nodes of a progress bar that is the window's content.
 constexpr std::uint32_t kRoot = 1;
@@ -268,6 +280,87 @@ void TestPlacesOutsideZeroToThreeAreRefusedAndChangeNothing() {
   Expect(harness.Platform().Count<app::Commit>() == 1);
 }
 
+// Only the first value stops the bar, and the widest text depends on the
+// places alone.
+void TestALaterValueSendsNoStopAndKeepsTheWidestText() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+  Expect(progress.SetPercentageShown(true).has_value());
+
+  InTurns(harness, {[] {}, [&] { Expect(progress.SetValue(0.25).has_value()); },
+                    [&] { Expect(progress.SetValue(0.5).has_value()); }});
+
+  Expect(harness.Platform().Count<app::StopAnimation>() == 1);
+  std::size_t widest = 0;
+  for (const auto &text : SentOf<app::SetText>(harness.Platform())) {
+    widest += text.node == TextsOf(harness).widest ? 1 : 0;
+  }
+  Expect(widest == 1);
+}
+
+// An app may set a value once per file of thousands in one turn.
+void TestManyValuesInOneTurnAreAllTaken() {
+  Harness harness;
+  auto &progress = ContentOf<ProgressBar>(harness);
+
+  RunWithALaterChange(harness, [&progress] {
+    for (int file = 0; file < 5000; ++file) {
+      Expect(progress.SetValue(file / 5000.0).has_value());
+    }
+  });
+}
+
+// Fills the turn's changes but for `spare`: a box added counts 2, an edit of
+// a sent label 1.
+void LeaveRoom(Column &column, Label &label, int spare) {
+  constexpr int kMostChanges = 4096;
+  const int used = spare % 2;
+  if (used == 1) {
+    Expect(label.SetText("edited").has_value());
+  }
+  for (int box = 0; box < (kMostChanges - used - spare) / 2; ++box) {
+    Expect(column.Add(std::make_unique<Box>()).has_value());
+  }
+}
+
+// The last message of a type for the node of the bar's window, the first:
+// the column's window numbers its nodes alike.
+template <typename Type>
+Type LastOfTheBar(Harness &harness, std::uint32_t node) {
+  Type last;
+  for (const Type &one : SentOf<Type>(harness.Platform())) {
+    if (one.window == 1 && one.node == node) {
+      last = one;
+    }
+  }
+  return last;
+}
+
+// A value is taken whole or not at all: with room for one change, the bar's
+// share alone would fit, and with room for two, both shares.
+void TestAValueTheTurnHasNoRoomForChangesNothing() {
+  // The nodes after the bar's are its cell, widest text and percentage.
+  constexpr std::uint32_t kPercentage = 7;
+  for (const int spare : {1, 2}) {
+    Harness harness;
+    auto &progress = ContentOf<ProgressBar>(harness);
+    Expect(progress.SetPercentageShown(true).has_value());
+    Expect(progress.SetValue(0.25).has_value());
+    auto &column = ContentOf<Column>(harness);
+    Label &label = column.Add(std::make_unique<Label>("x"))->get();
+
+    RunWithALaterChange(harness, [&] {
+      LeaveRoom(column, label, spare);
+      Expect(Is(progress.SetValue(0.75), Error::kTooManyChanges));
+    });
+
+    Expect(progress.Value() == 0.25);
+    Expect(LastOfTheBar<app::SetBox>(harness, kBar).item.grow == 250);
+    Expect(LastOfTheBar<app::SetBox>(harness, kRest).item.grow == 750);
+    Expect(LastOfTheBar<app::SetText>(harness, kPercentage).text == "25%");
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -283,5 +376,8 @@ int main() {
   TestTheShownPercentageFollowsTheValueAndIsEmptyWithoutOne();
   TestThePlacesAreKeptWhileOffAndShapeBothTexts();
   TestPlacesOutsideZeroToThreeAreRefusedAndChangeNothing();
+  TestALaterValueSendsNoStopAndKeepsTheWidestText();
+  TestManyValuesInOneTurnAreAllTaken();
+  TestAValueTheTurnHasNoRoomForChangesNothing();
   return check_status();
 }

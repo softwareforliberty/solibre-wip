@@ -1,8 +1,11 @@
 #include <solibre/toolkit/progress_bar.h>
 
+#include <array>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include <solibre/toolkit/box.h>
 #include <solibre/toolkit/error.h>
@@ -61,9 +64,25 @@ struct ProgressBar::State {
 
   // Gives the label's texts what the value and places say.
   [[nodiscard]] std::expected<void, Error> Write() {
-    return All({widest.SetText(detail::WidestPercentage(places)),
-                percentage.SetText(
-                    value ? detail::PercentageText(*value, places) : "")});
+    return All(
+        {widest.SetText(detail::WidestPercentage(places)), WritePercentage()});
+  }
+
+  // Gives the percentage what the value says; the widest text is the places'.
+  [[nodiscard]] std::expected<void, Error> WritePercentage() {
+    return percentage.SetText(value ? detail::PercentageText(*value, places)
+                                    : "");
+  }
+
+  // Shows the value that took the place of one, when `had`, or of none: its
+  // percentage, and `bar` stopped or started when it gained or lost a value.
+  [[nodiscard]] std::expected<void, Error> Show(Box &bar, bool had) {
+    const auto written = WritePercentage();
+    if (!written || had == value.has_value()) {
+      return written;
+    }
+    return value ? bar.StopAnimation(Property::kOffset)
+                 : bar.Animate(Property::kOffset, BarAnimation());
   }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -114,15 +133,28 @@ std::expected<void, Error> ProgressBar::SetValue(std::optional<double> value) {
     bar = detail::Thousandths(*value);
     rest = detail::kWholeTrack - bar;
   }
-  const auto shown =
-      All({bar_->SetGrow(bar), state_->rest.SetGrow(rest),
-           value ? bar_->StopAnimation(Property::kOffset)
-                 : bar_->Animate(Property::kOffset, BarAnimation())});
-  if (!shown) {
-    return shown;
+  detail::NodeState &bar_node = detail::Parts::Node(*bar_).State();
+  detail::NodeState &rest_node = detail::Parts::Node(state_->rest).State();
+  const auto share = [](detail::NodeState &node, int grow) {
+    return detail::edit::GrowShare{.node = &node,
+                                   .grow = static_cast<std::uint16_t>(grow)};
+  };
+  const std::array held{share(bar_node, bar_node.Props().item.grow),
+                        share(rest_node, rest_node.Props().item.grow)};
+  if (const auto shared = detail::edit::SetGrowShares(
+          std::array{share(bar_node, bar), share(rest_node, rest)});
+      !shared) {
+    return shared;
   }
-  state_->value = value;
-  return state_->Write();
+  const std::optional<double> before = std::exchange(state_->value, value);
+  auto shown = state_->Show(*bar_, before.has_value());
+  if (!shown) {
+    // Putting back what was just changed takes no room, as it is already due.
+    state_->value = before;
+    Ignore(state_->WritePercentage());
+    Ignore(detail::edit::SetGrowShares(held));
+  }
+  return shown;
 }
 
 std::optional<double> ProgressBar::Value() const { return state_->value; }
