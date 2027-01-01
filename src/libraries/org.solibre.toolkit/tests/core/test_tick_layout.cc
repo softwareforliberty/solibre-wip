@@ -136,6 +136,9 @@ void TestAnUnevenIntervalShowsNoMoreThanAHundredAndOneMarks() {
   // with no closest distance it stays, so only every second one shows.
   Expect(Shown(MarkInterval{1}, 1000, 6, 100.5).size() == 101);
   Expect(Shown(MarkInterval{1}, 1000, 0, 100.5).size() == 52);
+  // The 100th of every 27th multiple is just the closest distance from the
+  // maximum on a track of 1000, so it stays, and only every 28th shows.
+  Expect(Shown(MarkInterval{0.036814814851851854}, 1000).size() == 98);
   // So fine that its multiples are beyond counting one by one.
   const auto fine = Shown(MarkInterval{3e-14}, 1000, 0);
   Expect(fine.size() > 90 && fine.size() <= 101);
@@ -167,8 +170,10 @@ std::vector<double> BySearch(double interval, double track, double distance) {
 
 // Covers: slider-follow-ups R8
 void TestAnUnevenIntervalShowsTheSmallestKThatKeepsBothLimits() {
-  for (const double interval :
-       {0.07, 0.3, 0.55, 0.99, 1.7, 3.0, 7.0, 13.0, 30.0, 45.0, 70.0}) {
+  // 0.4975 and 0.0049627 leave one multiple more than may show at the first k
+  // tried, so a later one is needed.
+  for (const double interval : {0.07, 0.3, 0.4975, 0.0049627, 0.55, 0.99, 1.7,
+                                3.0, 7.0, 13.0, 30.0, 45.0, 70.0}) {
     for (const double track : {40.0, 104.0, 144.0, 500.0, 1000.0, 3000.0}) {
       for (const double distance : {0.0, 6.0, 8.0, 12.0}) {
         Expect(Near(Shown(MarkInterval{interval}, track, distance),
