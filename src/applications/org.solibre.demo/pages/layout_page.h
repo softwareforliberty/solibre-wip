@@ -1,6 +1,6 @@
 // The demo's Layout page (toolkit-showcase R29, Demo window): the rows, the
 // columns, the box, the separator, the card layout, the gap, the align, the
-// grow and shrink and the group box.
+// grow and shrink, the group box and the collapsible section.
 #ifndef SOLIBRE_DEMO_PAGES_LAYOUT_PAGE_H_
 #define SOLIBRE_DEMO_PAGES_LAYOUT_PAGE_H_
 
@@ -11,7 +11,7 @@
 namespace solibre::demo {
 
 /// The Layout page: Row, Column, Box, Separator, Card layout, Gap, Align, Grow
-/// and shrink, and Group box, each a section.
+/// and shrink, Group box and Collapsible section, each a section.
 [[nodiscard]] Result<BuiltPage> BuildLayoutPage(const PageSpec &spec,
                                                 PageHost &host);
 

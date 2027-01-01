@@ -106,20 +106,24 @@ std::vector<std::string> SectionTitles(std::size_t place) {
 void TestTheLayoutPageHasCornersAndEdgesAfterBox() {
   const auto titles = SectionTitles(4);
 
-  Expect(titles.size() == 10 && titles.at(2) == "Box" &&
+  Expect(titles.size() == 11 && titles.at(2) == "Box" &&
          titles.at(3) == "Corners and edges" && titles.at(4) == "Separator");
   Expect(DemoPages().at(4).sections.at(3).keywords ==
          std::vector<std::string>{"Box"});
 }
 
 // Covers: basic-widgets R41: the Layout page ends with `Group box`, keyed by
-// `GroupBox`, after `Grow and shrink`.
-void TestTheLayoutPageEndsWithGroupBox() {
+// `GroupBox`, and `Collapsible section`, keyed by `CollapsibleSection`, after
+// `Grow and shrink`.
+void TestTheLayoutPageEndsWithGroupBoxAndCollapsibleSection() {
+  const auto titles = SectionTitles(4);
   const auto &sections = DemoPages().at(4).sections;
 
-  Expect(sections.size() == 10 && sections.at(8).title == "Grow and shrink" &&
-         sections.at(9).title == "Group box");
-  Expect(sections.back().keywords == std::vector<std::string>{"GroupBox"});
+  Expect(titles.size() == 11 && titles.at(8) == "Grow and shrink" &&
+         titles.at(9) == "Group box" && titles.at(10) == "Collapsible section");
+  Expect(sections.at(9).keywords == std::vector<std::string>{"GroupBox"});
+  Expect(sections.back().keywords ==
+         std::vector<std::string>{"CollapsibleSection"});
 }
 
 // Covers: toolkit-polish R40: the Window parts page's first section is two:
@@ -164,6 +168,6 @@ int main() {
   TestEachPageHasTheIconOfItsName();
   TestEachSectionIsAChildRowKeyedByTheClassesItShows();
   TestTheIconsPageHasAPointerAreaAfterImage();
-  TestTheLayoutPageEndsWithGroupBox();
+  TestTheLayoutPageEndsWithGroupBoxAndCollapsibleSection();
   return check_status();
 }
