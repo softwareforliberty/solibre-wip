@@ -5,8 +5,8 @@
 // loopback: the worker tells the app of a click, a key or a drag and draws
 // each control as the app last sent it. A
 // step of the test runs before the app hears anything, which is how the app's
-// turn is held back. jscpd:ignore-start (each loopback test includes the same
-// rigs and headers)
+// turn is held back.
+// jscpd:ignore-start (each loopback test includes the same rigs and headers)
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -25,6 +25,7 @@
 #include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "protocol/worker.h"
+#include "scene/keysyms.h"
 #include "solibre/toolkit/checkbox.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/radio_group.h"
@@ -40,6 +41,7 @@
 namespace {
 
 // jscpd:ignore-start (each file names the symbols it uses)
+namespace keysym = solibre::display::keysym;
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::ColourRole;
 using solibre::display::RectF;
@@ -233,20 +235,16 @@ std::unique_ptr<RadioGroup> FourOptions() {
   return std::move(*made);
 }
 
-constexpr std::uint32_t kTabKey = 0xff09;
-constexpr std::uint32_t kDownKey = 0xff54;
-constexpr std::uint32_t kSpaceKey = 0x20;
-
 // A key of the window, down and up.
-void Type(Rig &rig, std::uint32_t keysym) {
-  PressKey(rig, kWindow, keysym);
-  ReleaseKey(rig, kWindow, keysym);
+void Type(Rig &rig, std::uint32_t key) {
+  PressKey(rig, kWindow, key);
+  ReleaseKey(rig, kWindow, key);
 }
 
 // The window takes the keyboard focus, and Tab goes to a control.
 void TabIn(Rig &rig) {
   FocusWindow(rig, kWindow);
-  Type(rig, kTabKey);
+  Type(rig, keysym::kTab);
 }
 
 // A radio group of four in the rig's column, whose handler's calls go to
@@ -278,7 +276,7 @@ void TestAnArrowReachesTheAppAndTheFrameWaitsForIt() {
   rig.Loop().Then([&] {
     const RectF first = rig.BoxOfNode(OptionOf(group, 0));
     const RectF second = rig.BoxOfNode(OptionOf(group, 1));
-    Type(rig, kDownKey);
+    Type(rig, keysym::kDown);
     Expect(rig.DotShows(first, ColourRole::kChoiceFillOn) &&
            rig.RingShows(first));
     Expect(rig.DotShows(second, ColourRole::kChoiceFill) &&
@@ -321,13 +319,13 @@ void TestAClickMovesTheRingToo() {
 void TestKeysTypedAtAStoppedAppActOnceItAnswers() {
   // Down twice ends at C; Down then Space, which selects nothing, at B.
   const std::vector<std::pair<std::uint32_t, std::size_t>> cases{
-      {kDownKey, 2}, {kSpaceKey, 1}};
+      {keysym::kDown, 2}, {keysym::kSpace, 1}};
   for (const auto &[second, end] : cases) {
     Rig rig;
     std::vector<std::size_t> heard;
     RadioGroup &group = HeardGroup(rig, heard);
 
-    TypeAtAStoppedApp(rig, kDownKey, second);
+    TypeAtAStoppedApp(rig, keysym::kDown, second);
     rig.Loop().Then([&] {
       Expect(heard.empty());
       rig.HearAgain();
@@ -347,7 +345,7 @@ void TestATabMadeMeanwhileKeepsTheFocus() {
   RadioGroup &group = rig.Add(FourOptions());
   const Switch &next = rig.Add(std::make_unique<Switch>("Next"));
 
-  TypeAtAStoppedApp(rig, kDownKey, kTabKey);
+  TypeAtAStoppedApp(rig, keysym::kDown, keysym::kTab);
   rig.Loop().Then([&] { rig.HearAgain(); });
   rig.Loop().Then([&] {
     Expect(group.Selected() == 1);
@@ -372,8 +370,8 @@ void TestAFocusAskedForByTheHandlerDecidesWhereItEnds() {
     rig.Loop().Then([&] {
       Expect(!field.HasFocus());
       if (by_key) {
-        Type(rig, kDownKey);
-        Type(rig, kDownKey);
+        Type(rig, keysym::kDown);
+        Type(rig, keysym::kDown);
       } else {
         rig.Click(rig.BoxOfNode(OptionOf(group, 2)));
         rig.Leave();

@@ -289,6 +289,7 @@ void TestACheckboxTakesTheFocusRingSettingOnItsOwnNode() {
 
   Expect(!LastFor<app::SetChoice>(harness.Platform(), kBox).item.focus_ring);
 }
+
 // The state a click leaves a checkbox in that was `before`.
 CheckState ClickedFrom(CheckState before) {
   Harness harness;
@@ -316,12 +317,11 @@ void TestACheckboxsStateIsRightBetweenItsClicksAndItsHandlerRunsOnce() {
   auto box = column.Add(std::make_unique<Checkbox>("Tick me"));
   auto button = column.Add(std::make_unique<Button>("Look"));
   Expect(box.has_value() && button.has_value());
-  auto &checkbox = static_cast<Checkbox &>(box->get());
+  Checkbox &checkbox = box->get();
   std::vector<CheckState> looked;
   std::vector<CheckState> heard;
-  static_cast<Button &>(button->get()).OnClicked([&checkbox, &looked] {
-    looked.push_back(checkbox.State());
-  });
+  button->get().OnClicked(
+      [&checkbox, &looked] { looked.push_back(checkbox.State()); });
   checkbox.OnToggled([&heard](CheckState state) { heard.push_back(state); });
 
   Expect(harness.Run({Messages(RegionClicked(1, 2), RegionClicked(1, 4),
@@ -610,10 +610,10 @@ struct GroupAboveAList {
     Expect(made.has_value());
     auto added = column.Add(std::move(*made));
     Expect(added.has_value());
-    group = &static_cast<RadioGroup &>(added->get());
+    group = &added->get();
     auto list_added = column.Add(std::make_unique<List>());
     Expect(list_added.has_value());
-    auto &list = static_cast<List &>(list_added->get());
+    List &list = list_added->get();
     Expect(list.SetRowCount(10).has_value());
     Expect(list.SetKeysEnabled(true).has_value());
     list.OnSelected([this](std::uint32_t row) {
@@ -766,9 +766,8 @@ std::vector<Move> MovesBesideAFocusedField(
       harness.MakeWindow().SetContent(std::make_unique<Column>())->get();
   auto group = RadioGroup::Make({"A", "B", "C"});
   Expect(group.has_value());
-  auto &added = static_cast<RadioGroup &>(column.Add(std::move(*group))->get());
-  auto &field = static_cast<TextField &>(
-      column.Add(std::make_unique<TextField>())->get());
+  RadioGroup &added = column.Add(std::move(*group))->get();
+  TextField &field = column.Add(std::make_unique<TextField>())->get();
   added.OnSelected([&field](std::size_t) { field.Focus(); });
 
   Expect(harness.Run({std::move(input)}) == 1);

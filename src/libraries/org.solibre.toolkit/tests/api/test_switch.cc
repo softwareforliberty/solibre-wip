@@ -137,12 +137,8 @@ void TestTheClicksOfTwoSwitchesAreHandledApart() {
   auto second = box.Add(std::make_unique<Switch>(std::string("Two")));
   Expect(first.has_value() && second.has_value());
   std::vector<bool> heard;
-  static_cast<Switch &>(first->get()).OnFlipped([&heard](bool) {
-    heard.push_back(true);
-  });
-  static_cast<Switch &>(second->get()).OnFlipped([&heard](bool) {
-    heard.push_back(false);
-  });
+  first->get().OnFlipped([&heard](bool) { heard.push_back(true); });
+  second->get().OnFlipped([&heard](bool) { heard.push_back(false); });
 
   // The first switch's track is node 4, the second's node 7.
   Expect(harness.Run({Messages(RegionClicked(1, 4), RegionClicked(1, 7),
@@ -315,7 +311,7 @@ struct TwoSwitches {
   Widget &Add(const char *text) {
     auto added = box.Add(std::make_unique<Widget>(std::string(text)));
     Expect(added.has_value());
-    return static_cast<Widget &>(added->get());
+    return added->get();
   }
 
   // Clicks the first switch, the button and the first switch again, all
