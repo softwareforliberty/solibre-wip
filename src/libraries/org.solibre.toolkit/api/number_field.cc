@@ -1,4 +1,4 @@
-#include <solibre/toolkit/stepper.h>
+#include <solibre/toolkit/number_field.h>
 
 #include <cstdint>
 #include <expected>
@@ -18,8 +18,8 @@
 
 #include "core/looks.h"
 #include "core/node_state.h"
+#include "core/number_field_model.h"
 #include "core/ports.h"
-#include "core/stepper_model.h"
 #include "core/widget_node.h"
 #include "parts.h"
 
@@ -27,7 +27,7 @@ namespace solibre::toolkit {
 
 namespace {
 
-// The stepper's size, the space before its buttons, and a button's size.
+// The number field's size, the space before its buttons, and a button's size.
 constexpr std::int32_t kWidth = 120;
 constexpr std::int32_t kHeight = 36;
 constexpr std::int32_t kButtonWidth = 24;
@@ -39,7 +39,7 @@ constexpr std::uint32_t kUpKey = 0xff52;
 constexpr std::uint32_t kDownKey = 0xff54;
 
 // A row of the field and the buttons.
-detail::Properties StepperLook() {
+detail::Properties NumberFieldLook() {
   detail::Properties look = detail::BoxLook(detail::Axis::kRow);
   look.item.width = kWidth;
   look.item.height = kHeight;
@@ -48,7 +48,7 @@ detail::Properties StepperLook() {
 }
 
 // A button of `text` that assistive tools read as `name`, one above the other
-// in the stepper's height.
+// in the number field's height.
 std::unique_ptr<Button> StepButton(const std::string &text,
                                    const std::string &name) {
   auto button = std::make_unique<Button>(text);
@@ -62,11 +62,11 @@ std::unique_ptr<Button> StepButton(const std::string &text,
 
 }  // namespace
 
-// What the stepper holds beside its node.
+// What the number field holds beside its node.
 // Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-struct Stepper::State {
-  detail::StepperModel model;
+struct NumberField::State {
+  detail::NumberFieldModel model;
   std::unique_ptr<TextField> field = std::make_unique<TextField>();
   std::unique_ptr<Column> buttons = std::make_unique<Column>();
 
@@ -74,7 +74,7 @@ struct Stepper::State {
   Button *up = nullptr;
   Button *down = nullptr;
   std::function<void(double)> on_changed;
-  // The keys whose press stepped, whose release is the stepper's too.
+  // The keys whose press stepped, whose release is the number field's too.
   std::set<std::uint32_t> taken;
 
   // Steps on a press or repeat of Up or Down with no modifier held: whether it
@@ -93,7 +93,7 @@ struct Stepper::State {
       return false;
     }
     taken.insert(key.keysym);
-    // Last, as the app's handler may destroy the stepper.
+    // Last, as the app's handler may destroy the number field.
     Report(model.Step(key.keysym == kUpKey ? detail::StepDirection::kUp
                                            : detail::StepDirection::kDown));
     return true;
@@ -101,7 +101,7 @@ struct Stepper::State {
 
   // Shows what a commit or a step left, and tells the app when `changed` says
   // the value is new. The app's handler comes last, since it may destroy the
-  // stepper, and this with it.
+  // number field, and this with it.
   void Report(bool changed) const {
     Refresh();
     const auto handler = on_changed;
@@ -135,11 +135,11 @@ struct Stepper::State {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-Stepper::Stepper()
+NumberField::NumberField()
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kBox,
-                                                  StepperLook())),
+                                                  NumberFieldLook())),
       state_(std::make_unique<State>()) {
-  NameClass("Stepper");
+  NameClass("NumberField");
   Ignore(state_->field->SetGrow(1));
   Ignore(state_->field->SetMaxLength(kMostTyped));
   state_->field->SetJoinsUndo(false);
@@ -178,9 +178,10 @@ Stepper::Stepper()
   });
 }
 
-Stepper::~Stepper() { LeaveParent(); }
+NumberField::~NumberField() { LeaveParent(); }
 
-std::expected<void, Error> Stepper::SetRange(const StepperRange &range) {
+std::expected<void, Error> NumberField::SetRange(
+    const NumberFieldRange &range) {
   if (const auto set = state_->model.SetRange(range.least, range.greatest,
                                               range.step, range.places);
       !set) {
@@ -190,7 +191,7 @@ std::expected<void, Error> Stepper::SetRange(const StepperRange &range) {
   return {};
 }
 
-std::expected<void, Error> Stepper::SetValue(double value) {
+std::expected<void, Error> NumberField::SetValue(double value) {
   if (const auto set = state_->model.SetValue(value); !set) {
     return set;
   }
@@ -198,14 +199,16 @@ std::expected<void, Error> Stepper::SetValue(double value) {
   return {};
 }
 
-double Stepper::Value() const { return state_->model.Value(); }
+double NumberField::Value() const { return state_->model.Value(); }
 
-void Stepper::OnChanged(std::function<void(double)> handler) {
+void NumberField::OnChanged(std::function<void(double)> handler) {
   state_->on_changed = std::move(handler);
 }
 
-void Stepper::Focus() { state_->field->Focus(); }
+void NumberField::Focus() { state_->field->Focus(); }
 
-void Stepper::SetFirstFocus(bool first) { state_->field->SetFirstFocus(first); }
+void NumberField::SetFirstFocus(bool first) {
+  state_->field->SetFirstFocus(first);
+}
 
 }  // namespace solibre::toolkit

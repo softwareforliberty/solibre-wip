@@ -1,7 +1,7 @@
 // Covers: basic-widgets R1, R3, R4, R20, R21, R22, R23, R25, R28
 //
-// The stepper over the whole app and worker: its typed text joins no step of
-// the window's undo stack, Super+Z in its field undoes only the text typed
+// The number field over the whole app and worker: its typed text joins no step
+// of the window's undo stack, Super+Z in its field undoes only the text typed
 // since the last commit, step or set, clicks and keys reach the app, and its
 // look, also after the worker is replaced.
 // jscpd:ignore-start (each file names the headers it uses, as the include check
@@ -25,7 +25,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "solibre/toolkit/column.h"
-#include "solibre/toolkit/stepper.h"
+#include "solibre/toolkit/number_field.h"
 #include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
@@ -41,7 +41,7 @@ using solibre::display::RectF;
 using solibre::display::Variant;
 using solibre::testing::Expect;
 using solibre::toolkit::Column;
-using solibre::toolkit::Stepper;
+using solibre::toolkit::NumberField;
 using solibre::toolkit::TextField;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::AppStage;
@@ -70,14 +70,14 @@ constexpr solibre::display::SizeD kSize{.width = 320, .height = 200};
 // The window of a rig.
 Window &MadeWindow(JoinedRig &rig) {
   auto made = rig.joined.application.CreateWindow(
-      "Stepper", {.width = 320, .height = 200});
+      "NumberField", {.width = 320, .height = 200});
   Expect(made.has_value());
   return made->get();
 }
 
-// A window of a stepper holding 10 above a text field, for Tab to leave the
-// stepper for. The stepper's field has the focus once the window does, and the
-// window has an undo stack.
+// A window of a number field holding 10 above a text field, for Tab to leave
+// the number field for. The number field's field has the focus once the window
+// does, and the window has an undo stack.
 struct Rig : JoinedRig {
   Rig()
       : JoinedRig(AppStage("")),
@@ -86,12 +86,12 @@ struct Rig : JoinedRig {
     KeepFrames(*this);
     auto content = window.SetContent(std::make_unique<Column>());
     Expect(content.has_value());
-    auto placed = content->get().Add(std::make_unique<Stepper>());
+    auto placed = content->get().Add(std::make_unique<NumberField>());
     Expect(placed.has_value());
-    stepper = &placed->get();
+    number_field = &placed->get();
     Expect(content->get().Add(std::make_unique<TextField>()).has_value());
-    Expect(stepper->SetValue(10).has_value());
-    stepper->OnChanged([this](double value) { heard.push_back(value); });
+    Expect(number_field->SetValue(10).has_value());
+    number_field->OnChanged([this](double value) { heard.push_back(value); });
     Loop().Then([this] { FocusWindow(*this, kWindow); });
   }
 
@@ -147,7 +147,7 @@ struct Rig : JoinedRig {
     });
   }
 
-  // The text of the stepper's field as the app last gave it, typed or set.
+  // The text of the number field's field as the app last gave it, typed or set.
   [[nodiscard]] std::string Text() const {
     const std::uint32_t field =
         NodesOf(*this, app::NodeKind::kField, kWindow).front();
@@ -172,7 +172,7 @@ struct Rig : JoinedRig {
 
   Window &window;
   solibre::undo::UndoStack &stack;
-  Stepper *stepper = nullptr;
+  NumberField *number_field = nullptr;
   std::vector<double> heard;
   std::vector<std::string> texts;
 };
@@ -184,7 +184,7 @@ void TestTypedTextJoinsNoStepOfTheWindowsUndoStack() {
   rig.RunWithNothingRejected();
 
   // The field took the key, and the window's stack holds no step of it.
-  Expect(rig.stepper->Value() != 10);
+  Expect(rig.number_field->Value() != 10);
   Expect(!rig.stack.CanUndo());
 }
 
@@ -198,7 +198,7 @@ void TestSuperZBeforeACommitUndoesTheTypedText() {
   rig.RunWithNothingRejected();
 
   Expect(rig.texts == std::vector<std::string>{"10"});
-  Expect(rig.stepper->Value() == 10);
+  Expect(rig.number_field->Value() == 10);
   Expect(rig.heard.empty());
 }
 
@@ -272,12 +272,14 @@ void TestTextTypedAfterACommitIsUndoneAndNoMore() {
 void TestSuperZAfterTheAppSetsTheValueKeepsIt() {
   Rig rig;
   rig.Retype("25");
-  rig.Loop().Then([&rig] { Expect(rig.stepper->SetValue(40).has_value()); });
+  rig.Loop().Then(
+      [&rig] { Expect(rig.number_field->SetValue(40).has_value()); });
   rig.Undo();
   rig.Note();
   rig.Retype("25");
-  rig.Loop().Then(
-      [&rig] { Expect(rig.stepper->SetRange({.greatest = 20}).has_value()); });
+  rig.Loop().Then([&rig] {
+    Expect(rig.number_field->SetRange({.greatest = 20}).has_value());
+  });
   rig.Undo();
   rig.Note();
 
@@ -320,15 +322,15 @@ void TestAKeyReachesTheAppAlone() {
 }
 
 // Covers: basic-widgets R4
-void TestAClickOnADisabledSteppersButtonIsNotHeard() {
+void TestAClickOnADisabledNumberFieldsButtonIsNotHeard() {
   Rig rig;
-  Expect(rig.stepper->SetEnabled(false).has_value());
+  Expect(rig.number_field->SetEnabled(false).has_value());
   rig.ClickUp();
 
   rig.RunWithNothingRejected();
 
   Expect(rig.heard.empty());
-  Expect(rig.stepper->Value() == 10);
+  Expect(rig.number_field->Value() == 10);
 }
 
 // Covers: basic-widgets R21
@@ -392,10 +394,10 @@ void TestTheLookInLightAndDark() {
 
 // Covers: basic-widgets R3: a new worker shows the value, and the button its
 // limit disables.
-void TestAReplacedWorkerShowsTheSameStepper() {
+void TestAReplacedWorkerShowsTheSameNumberField() {
   Harness harness;
-  auto &stepper = ContentOf<Stepper>(harness);
-  Expect(stepper.SetValue(100).has_value());
+  auto &number_field = ContentOf<NumberField>(harness);
+  Expect(number_field.SetValue(100).has_value());
   const auto replayed = SentToANewWorker(harness);
   Joined fresh({.scale = 1,
                 .desktop = false,
@@ -429,10 +431,10 @@ int main() {
   TestSuperZAfterTheAppSetsTheValueKeepsIt();
   TestAClickReachesTheAppAndLeavesTheFocus();
   TestAKeyReachesTheAppAlone();
-  TestAClickOnADisabledSteppersButtonIsNotHeard();
+  TestAClickOnADisabledNumberFieldsButtonIsNotHeard();
   TestTheWindowLosingKeyboardFocusCommitsNothing();
   TestTheLookInLightAndDark();
-  TestAReplacedWorkerShowsTheSameStepper();
+  TestAReplacedWorkerShowsTheSameNumberField();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes)

@@ -66,7 +66,7 @@ class WidgetNode final : public NodeEvents {
   void SetInputNode(NodeState &node);
 
   /// The node the app's label names: the widget's own node unless the widget
-  /// set another, such as a stepper's field.
+  /// set another, such as a number field's text field.
   [[nodiscard]] NodeState &NameNode() { return *name_node_; }
   /// Makes `node`, a node under the widget's, the one the app's label names.
   /// It outlives the widget's use of it, as the widget owns it.

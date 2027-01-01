@@ -1,6 +1,6 @@
 // Covers: basic-widgets R20, R21, R22, R24, R25, R26, R27
 //
-// A stepper's range, value and typed text: the defaults, what each limit
+// A number field's range, value and typed text: the defaults, what each limit
 // refuses, the rounding and clamping of a new range and a set value, and what
 // reading, committing and stepping make of typed text.
 #include <limits>
@@ -9,7 +9,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "core/stepper_model.h"
+#include "core/number_field_model.h"
 
 // The numbers are the spec's.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -17,18 +17,18 @@ namespace {
 
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
+using solibre::toolkit::detail::NumberFieldModel;
 using solibre::toolkit::detail::StepDirection;
-using solibre::toolkit::detail::StepperModel;
 
-void TestAStepperStartsAtNothing() {
-  const StepperModel model;
+void TestANumberFieldStartsAtNothing() {
+  const NumberFieldModel model;
 
   Expect(model.Value() == 0);
   Expect(model.Text() == "0");
 }
 
 void TestASetValueIsRoundedToThePlacesFirst() {
-  StepperModel model;
+  NumberFieldModel model;
 
   Expect(model.SetValue(2.5).has_value());
 
@@ -37,7 +37,7 @@ void TestASetValueIsRoundedToThePlacesFirst() {
 }
 
 void TestAValueTheAppSetsOutsideTheRangeOrNotFiniteIsRefused() {
-  StepperModel model;
+  NumberFieldModel model;
   Expect(model.SetValue(7).has_value());
 
   for (const double value :
@@ -51,7 +51,7 @@ void TestAValueTheAppSetsOutsideTheRangeOrNotFiniteIsRefused() {
 }
 
 void TestAValueIsRefusedByWhatItRoundsTo() {
-  StepperModel model;
+  NumberFieldModel model;
 
   Expect(model.SetValue(100.4).has_value());
   Expect(model.Value() == 100);
@@ -62,7 +62,7 @@ void TestAValueIsRefusedByWhatItRoundsTo() {
 }
 
 void TestANewRangeRoundsTheValueToItsPlaces() {
-  StepperModel model;
+  NumberFieldModel model;
   Expect(model.SetRange(0, 100, 1, 2).has_value());
   Expect(model.SetValue(0.55).has_value());
   Expect(model.Text() == "0.55");
@@ -74,7 +74,7 @@ void TestANewRangeRoundsTheValueToItsPlaces() {
 }
 
 void TestANewRangeMovesAValueOutsideItToTheNearestLimit() {
-  StepperModel model;
+  NumberFieldModel model;
   Expect(model.SetValue(50).has_value());
 
   Expect(model.SetRange(60, 80, 1, 0).has_value());
@@ -90,8 +90,8 @@ void TestANewRangeMovesAValueOutsideItToTheNearestLimit() {
 }
 
 // Whether `model` refuses the range, and keeps its value of 7 at no places.
-bool Refuses(StepperModel &model, double least, double greatest, double step,
-             int places) {
+bool Refuses(NumberFieldModel &model, double least, double greatest,
+             double step, int places) {
   const auto set = model.SetRange(least, greatest, step, places);
   return !set.has_value() && set.error() == Error::kOutOfRange &&
          model.Text() == "7";
@@ -101,7 +101,7 @@ void TestARangeOutsideTheLimitsIsRefused() {
   constexpr double kInfinity = std::numeric_limits<double>::infinity();
   constexpr double kNotANumber = std::numeric_limits<double>::quiet_NaN();
   constexpr double kMost = 1e9;
-  StepperModel model;
+  NumberFieldModel model;
   Expect(model.SetValue(7).has_value());
 
   // Least and greatest: finite, within 10^9 and in order.
@@ -126,7 +126,7 @@ void TestARangeOutsideTheLimitsIsRefused() {
 
 void TestARangeAtEachLimitIsTaken() {
   constexpr double kMost = 1e9;
-  StepperModel model;
+  NumberFieldModel model;
 
   Expect(model.SetRange(-kMost, kMost, kMost, 6).has_value());
   Expect(model.SetValue(-kMost).has_value());
@@ -139,14 +139,14 @@ void TestARangeAtEachLimitIsTaken() {
 }
 
 // A model of 0 to 100 holding `value`, committed.
-StepperModel Holding(double value) {
-  StepperModel model;
+NumberFieldModel Holding(double value) {
+  NumberFieldModel model;
   Expect(model.SetValue(value).has_value());
   return model;
 }
 
 void TestTypedTextIsReadAsACommitWouldMakeItAndCommitsNothing() {
-  StepperModel model = Holding(10);
+  NumberFieldModel model = Holding(10);
 
   model.Typed(" 25 ");
 
@@ -159,7 +159,7 @@ void TestTypedTextIsReadAsACommitWouldMakeItAndCommitsNothing() {
 }
 
 void TestACommitTakesANumberAsTheValueAndSaysItChanged() {
-  StepperModel model = Holding(10);
+  NumberFieldModel model = Holding(10);
   model.Typed("25");
 
   Expect(model.Commit());
@@ -172,7 +172,7 @@ void TestACommitTakesANumberAsTheValueAndSaysItChanged() {
 }
 
 void TestTextThatIsNoNumberLeavesTheValue() {
-  StepperModel model = Holding(10);
+  NumberFieldModel model = Holding(10);
 
   for (const char *const text : {"", "1e3", "1,000", "5 px", "-", "."}) {
     model.Typed(text);
@@ -183,7 +183,7 @@ void TestTextThatIsNoNumberLeavesTheValue() {
 }
 
 void TestAStepMovesTheValueByTheStepAndStopsAtTheLimits() {
-  StepperModel model = Holding(8);
+  NumberFieldModel model = Holding(8);
   Expect(model.SetRange(0, 10, 5, 0).has_value());
 
   Expect(model.Step(StepDirection::kUp));
@@ -197,7 +197,7 @@ void TestAStepMovesTheValueByTheStepAndStopsAtTheLimits() {
 }
 
 void TestAStepCommitsTheTypedTextFirst() {
-  StepperModel model = Holding(100);
+  NumberFieldModel model = Holding(100);
   model.Typed("50");
 
   Expect(model.Step(StepDirection::kUp));
@@ -213,7 +213,7 @@ void TestAStepCommitsTheTypedTextFirst() {
 }
 
 void TestAStepIsOpenWhileTheValueAsReadIsShortOfTheLimit() {
-  StepperModel model = Holding(100);
+  NumberFieldModel model = Holding(100);
   Expect(!model.CanStep(StepDirection::kUp));
   Expect(model.CanStep(StepDirection::kDown));
 
@@ -226,7 +226,7 @@ void TestAStepIsOpenWhileTheValueAsReadIsShortOfTheLimit() {
 }
 
 void TestWhatTheAppSetsReplacesTypedTextAndCountsAsCommitted() {
-  StepperModel model = Holding(10);
+  NumberFieldModel model = Holding(10);
   model.Typed("25");
   Expect(model.SetValue(30).has_value());
   Expect(model.Text() == "30");
@@ -246,7 +246,7 @@ void TestWhatTheAppSetsReplacesTypedTextAndCountsAsCommitted() {
 }  // namespace
 
 int main() {
-  TestAStepperStartsAtNothing();
+  TestANumberFieldStartsAtNothing();
   TestASetValueIsRoundedToThePlacesFirst();
   TestAValueTheAppSetsOutsideTheRangeOrNotFiniteIsRefused();
   TestAValueIsRefusedByWhatItRoundsTo();

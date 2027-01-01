@@ -1,11 +1,10 @@
 // Covers: basic-widgets R2, R4, R20, R21, R22, R24, R25, R26, R27, R29
 //
-// The stepper through the public API: a field with an up and a down button at
-// its end, what the app sets and reads, what the buttons and typed text show,
-// what commits and clicks tell the app, the field's names and focus, and the
-// stepper disabled as a whole.
-// jscpd:ignore-start (each file names the headers it uses, as the include check
-// asks)
+// The number field through the public API: a field with an up and a down button
+// at its end, what the app sets and reads, what the buttons and typed text
+// show, what commits and clicks tell the app, the field's names and focus, and
+// the number field disabled as a whole. jscpd:ignore-start (each file names the
+// headers it uses, as the include check asks)
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
@@ -24,7 +23,7 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/modifiers.h"
-#include "solibre/toolkit/stepper.h"
+#include "solibre/toolkit/number_field.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 // jscpd:ignore-end
@@ -41,7 +40,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::Box;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
-using solibre::toolkit::Stepper;
+using solibre::toolkit::NumberField;
 using solibre::toolkit::testing::ChildrenOf;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::EditField;
@@ -65,9 +64,9 @@ constexpr std::uint32_t kDownText = 7;
 constexpr std::uint32_t kUpKey = 0xff52;
 constexpr std::uint32_t kDownKey = 0xff54;
 
-void TestAStepperIsAFieldWithAnUpAndADownButtonAtItsEnd() {
+void TestANumberFieldIsAFieldWithAnUpAndADownButtonAtItsEnd() {
   Harness harness;
-  (void)ContentOf<Stepper>(harness);
+  (void)ContentOf<NumberField>(harness);
 
   Expect(harness.Run() == 1);
 
@@ -96,7 +95,7 @@ void TestAStepperIsAFieldWithAnUpAndADownButtonAtItsEnd() {
 // Covers: basic-widgets R29
 void TestTheButtonsAreNamedIncreaseAndDecrease() {
   Harness harness;
-  (void)ContentOf<Stepper>(harness);
+  (void)ContentOf<NumberField>(harness);
 
   Expect(harness.Run() == 1);
 
@@ -109,25 +108,26 @@ void TestTheButtonsAreNamedIncreaseAndDecrease() {
 // Covers: basic-widgets R20, R27
 void TestTheAppSetsAndReadsTheValueWhichTheFieldShows() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
-  Expect(stepper.Value() == 0);
-  Expect(
-      stepper.SetRange({.least = -1, .greatest = 1, .step = 0.05, .places = 2})
-          .has_value());
-  Expect(stepper.SetValue(0.5).has_value());
-  Expect(Is(stepper.SetValue(2), Error::kOutOfRange));
-  Expect(Is(stepper.SetRange({.least = 1, .greatest = 0}), Error::kOutOfRange));
+  NumberField &number_field = ContentOf<NumberField>(harness);
+  Expect(number_field.Value() == 0);
+  Expect(number_field
+             .SetRange({.least = -1, .greatest = 1, .step = 0.05, .places = 2})
+             .has_value());
+  Expect(number_field.SetValue(0.5).has_value());
+  Expect(Is(number_field.SetValue(2), Error::kOutOfRange));
+  Expect(Is(number_field.SetRange({.least = 1, .greatest = 0}),
+            Error::kOutOfRange));
 
   Expect(harness.Run() == 1);
 
-  Expect(stepper.Value() == 0.5);
+  Expect(number_field.Value() == 0.5);
   Expect(LastFor<app::SetField>(harness.Platform(), kField).text == "0.50");
 }
 
 // Covers: basic-widgets R20
-void TestAStepperShowsZeroWhenMadeAndHoldsAtMost32Characters() {
+void TestANumberFieldShowsZeroWhenMadeAndHoldsAtMost32Characters() {
   Harness harness;
-  (void)ContentOf<Stepper>(harness);
+  (void)ContentOf<NumberField>(harness);
 
   Expect(harness.Run() == 1);
 
@@ -145,19 +145,20 @@ std::vector<bool> Enabled(Harness &harness) {
 // Covers: basic-widgets R24
 void TestAButtonIsDisabledWhileTheValueIsItsLimit() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
+  NumberField &number_field = ContentOf<NumberField>(harness);
   std::vector<std::vector<bool>> seen;
 
-  InTurns(harness, {[] {}, [&] { Expect(stepper.SetValue(100).has_value()); },
-                    [&] {
-                      seen.push_back(Enabled(harness));
-                      Expect(stepper.SetValue(50).has_value());
-                    },
-                    [&] {
-                      seen.push_back(Enabled(harness));
-                      Expect(stepper.SetRange({.least = 50}).has_value());
-                    },
-                    [&] { seen.push_back(Enabled(harness)); }});
+  InTurns(harness,
+          {[] {}, [&] { Expect(number_field.SetValue(100).has_value()); },
+           [&] {
+             seen.push_back(Enabled(harness));
+             Expect(number_field.SetValue(50).has_value());
+           },
+           [&] {
+             seen.push_back(Enabled(harness));
+             Expect(number_field.SetRange({.least = 50}).has_value());
+           },
+           [&] { seen.push_back(Enabled(harness)); }});
 
   Expect(seen == (std::vector<std::vector<bool>>{
                      {false, true}, {true, true}, {true, false}}));
@@ -166,20 +167,20 @@ void TestAButtonIsDisabledWhileTheValueIsItsLimit() {
 // Covers: basic-widgets R24, R26
 void TestTypedTextEnablesTheButtonsAsItIsTypedAndIsWhatTheValueReads() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
-  Expect(stepper.SetValue(100).has_value());
+  NumberField &number_field = ContentOf<NumberField>(harness);
+  Expect(number_field.SetValue(100).has_value());
   std::vector<std::vector<bool>> seen;
   std::vector<double> values;
 
   InTurns(harness, {[] {}, [&] { EditField(harness, 1, kField, "100", "0"); },
                     [&] {
                       seen.push_back(Enabled(harness));
-                      values.push_back(stepper.Value());
+                      values.push_back(number_field.Value());
                       EditField(harness, 1, kField, "0", "5x");
                     },
                     [&] {
                       seen.push_back(Enabled(harness));
-                      values.push_back(stepper.Value());
+                      values.push_back(number_field.Value());
                     }});
 
   Expect(seen ==
@@ -194,24 +195,24 @@ void TestALinkedLabelAndSetLabelNameTheField() {
   Harness harness;
   Box &box = ContentOf<Box>(harness);
   Label &label = box.Add(std::make_unique<Label>(std::string("Width"))).value();
-  Stepper &stepper = box.Add(std::make_unique<Stepper>()).value();
-  Expect(label.SetFor(stepper).has_value());
+  NumberField &number_field = box.Add(std::make_unique<NumberField>()).value();
+  Expect(label.SetFor(number_field).has_value());
 
-  // Nodes: the box 1, the label 2, the stepper's row 3 and its field 4.
+  // Nodes: the box 1, the label 2, the number field's row 3 and its field 4.
   Expect(harness.Run() == 1);
   Expect(LastFor<app::SetText>(harness.Platform(), 2).label_for == 4);
   Expect(LastFor<app::SetField>(harness.Platform(), 4).item.label == "Width");
 
-  Expect(stepper.SetLabel("Height").has_value());
+  Expect(number_field.SetLabel("Height").has_value());
   Expect(harness.Run() == 1);
   Expect(LastFor<app::SetField>(harness.Platform(), 4).item.label == "Height");
   Expect(LastFor<app::SetBox>(harness.Platform(), 3).item.label.empty());
 }
 
 // Covers: basic-widgets R4, R24
-void TestTheFieldIsTheStepperOnlyTabStop() {
+void TestTheFieldIsTheNumberFieldOnlyTabStop() {
   Harness harness;
-  (void)ContentOf<Stepper>(harness);
+  (void)ContentOf<NumberField>(harness);
 
   Expect(harness.Run() == 1);
 
@@ -221,11 +222,11 @@ void TestTheFieldIsTheStepperOnlyTabStop() {
 
 // Covers: basic-widgets R4, R24: the worker disables all below a disabled box,
 // and the buttons keep their own setting for when it is enabled again.
-void TestADisabledStepperIsDisabledAsAWholeAndKeepsItsLimits() {
+void TestADisabledNumberFieldIsDisabledAsAWholeAndKeepsItsLimits() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
-  Expect(stepper.SetEnabled(false).has_value());
-  Expect(stepper.SetValue(0).has_value());
+  NumberField &number_field = ContentOf<NumberField>(harness);
+  Expect(number_field.SetEnabled(false).has_value());
+  Expect(number_field.SetValue(0).has_value());
 
   Expect(harness.Run() == 1);
 
@@ -237,9 +238,9 @@ void TestADisabledStepperIsDisabledAsAWholeAndKeepsItsLimits() {
 // Covers: basic-widgets R29
 void TestFocusAsksForTheFieldsFocus() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
+  NumberField &number_field = ContentOf<NumberField>(harness);
 
-  InTurns(harness, {[] {}, [&] { stepper.Focus(); }, [] {}});
+  InTurns(harness, {[] {}, [&] { number_field.Focus(); }, [] {}});
 
   const auto focus = SentOf<app::FocusField>(harness.Platform());
   Expect(focus.size() == 1 && focus.at(0).node == kField);
@@ -248,28 +249,28 @@ void TestFocusAsksForTheFieldsFocus() {
 // Covers: basic-widgets R29
 void TestTheFieldTakesTheFirstFocusUnlessTheAppSaysNot() {
   Harness harness;
-  (void)ContentOf<Stepper>(harness);
+  (void)ContentOf<NumberField>(harness);
   Expect(harness.Run() == 1);
   Expect(LastFor<app::SetField>(harness.Platform(), kField).first_focus);
 
   Harness second;
-  ContentOf<Stepper>(second).SetFirstFocus(false);
+  ContentOf<NumberField>(second).SetFirstFocus(false);
   Expect(second.Run() == 1);
   Expect(!LastFor<app::SetField>(second.Platform(), kField).first_focus);
 }
 
-// Keeps every value `stepper` tells its handler of in `heard`.
-void Listen(Stepper &stepper, std::vector<double> &heard) {
-  stepper.OnChanged([&heard](double value) { heard.push_back(value); });
+// Keeps every value the `number_field` tells its handler of in `heard`.
+void Listen(NumberField &number_field, std::vector<double> &heard) {
+  number_field.OnChanged([&heard](double value) { heard.push_back(value); });
 }
 
 // Covers: basic-widgets R21, R25
 void TestEnterCommitsTheTypedTextAndTellsTheHandlerOnce() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
+  NumberField &number_field = ContentOf<NumberField>(harness);
   std::vector<double> heard;
-  Listen(stepper, heard);
-  Expect(stepper.SetValue(10).has_value());
+  Listen(number_field, heard);
+  Expect(number_field.SetValue(10).has_value());
 
   InTurns(harness, {[] {}, [&] { EditField(harness, 1, kField, "10", "250"); },
                     [&] { SubmitField(harness, 1, kField); },
@@ -277,7 +278,7 @@ void TestEnterCommitsTheTypedTextAndTellsTheHandlerOnce() {
 
   Expect(heard == std::vector<double>{100});
   Expect(LastFor<app::SetField>(harness.Platform(), kField).text == "100");
-  Expect(stepper.Value() == 100);
+  Expect(number_field.Value() == 100);
 }
 
 // The field given the focus, and losing it.
@@ -290,27 +291,28 @@ solibre::toolkit::testing::Batch FieldFocus(bool focused) {
 void TestLosingTheFocusCommitsTheTypedText() {
   for (const bool disabled : {false, true}) {
     Harness harness;
-    Stepper &stepper = ContentOf<Stepper>(harness);
+    NumberField &number_field = ContentOf<NumberField>(harness);
     std::vector<double> heard;
-    Listen(stepper, heard);
+    Listen(number_field, heard);
 
     InTurns(harness,
             {[] {}, [&] { EditField(harness, 1, kField, "0", "7"); },
-             [&] { Expect(stepper.SetEnabled(!disabled).has_value()); }, [] {}},
+             [&] { Expect(number_field.SetEnabled(!disabled).has_value()); },
+             [] {}},
             {Messages(), FieldFocus(true), Messages(), FieldFocus(false)});
 
     Expect(heard == std::vector<double>{7});
-    Expect(stepper.Value() == 7);
+    Expect(number_field.Value() == 7);
   }
 }
 
 // Covers: basic-widgets R22, R24, R25
 void TestAClickCommitsThenStepsAndTellsTheHandlerOnceWithTheFinalValue() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
+  NumberField &number_field = ContentOf<NumberField>(harness);
   std::vector<double> heard;
-  Listen(stepper, heard);
-  Expect(stepper.SetValue(100).has_value());
+  Listen(number_field, heard);
+  Expect(number_field.SetValue(100).has_value());
 
   InTurns(harness,
           {[] {}, [&] { EditField(harness, 1, kField, "100", "50"); }, [] {},
@@ -325,10 +327,10 @@ void TestAClickCommitsThenStepsAndTellsTheHandlerOnceWithTheFinalValue() {
 // Covers: basic-widgets R24, R25
 void TestAClickThatLeavesTheValueAsItWasCallsNothing() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
+  NumberField &number_field = ContentOf<NumberField>(harness);
   std::vector<double> heard;
-  Listen(stepper, heard);
-  Expect(stepper.SetValue(100).has_value());
+  Listen(number_field, heard);
+  Expect(number_field.SetValue(100).has_value());
 
   // At the limit, and then typing 99 and stepping back up to it.
   InTurns(harness,
@@ -338,25 +340,25 @@ void TestAClickThatLeavesTheValueAsItWasCallsNothing() {
            Messages(RegionClicked(1, kUp))});
 
   Expect(heard.empty());
-  Expect(stepper.Value() == 100);
+  Expect(number_field.Value() == 100);
   Expect(LastFor<app::SetField>(harness.Platform(), kField).text == "100");
 }
 
-// Covers: basic-widgets R4: a click sent before the app disabled the stepper
-// still arrives, and does nothing.
-void TestAClickOnADisabledStepperDoesNothing() {
+// Covers: basic-widgets R4: a click sent before the app disabled the number
+// field still arrives, and does nothing.
+void TestAClickOnADisabledNumberFieldDoesNothing() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
+  NumberField &number_field = ContentOf<NumberField>(harness);
   std::vector<double> heard;
-  Listen(stepper, heard);
-  Expect(stepper.SetValue(5).has_value());
-  Expect(stepper.SetEnabled(false).has_value());
+  Listen(number_field, heard);
+  Expect(number_field.SetValue(5).has_value());
+  Expect(number_field.SetEnabled(false).has_value());
 
   Expect(harness.Run({Messages(RegionClicked(1, kUp)),
                       Messages(RegionClicked(1, kDown))}) == 1);
 
   Expect(heard.empty());
-  Expect(stepper.Value() == 5);
+  Expect(number_field.Value() == 5);
 }
 
 // A key sent while the worker's focus is the field.
@@ -371,14 +373,14 @@ app::Key KeyOnField(std::uint32_t keysym, bool pressed, bool repeat = false,
                   .focus = kField};
 }
 
-// A stepper as its window's content, with the values its handler heard and the
-// keys the window's key handler heard.
+// A number field as its window's content, with the values its handler heard and
+// the keys the window's key handler heard.
 struct Keyed {
   Keyed() {
-    auto content = window.SetContent(std::make_unique<Stepper>());
+    auto content = window.SetContent(std::make_unique<NumberField>());
     Expect(content.has_value());
-    stepper = &content->get();
-    Listen(*stepper, values);
+    number_field = &content->get();
+    Listen(*number_field, values);
     window.OnKey([this](const solibre::toolkit::Key &key) {
       keys.push_back(key.keysym);
     });
@@ -386,7 +388,7 @@ struct Keyed {
 
   Harness harness;
   solibre::toolkit::Window &window = harness.MakeWindow();
-  Stepper *stepper = nullptr;
+  NumberField *number_field = nullptr;
   std::vector<double> values;
   std::vector<std::uint32_t> keys;
 };
@@ -394,7 +396,7 @@ struct Keyed {
 // Covers: basic-widgets R23, R25
 void TestUpAndDownStepOnAPressAndEachRepeat() {
   Keyed rig;
-  Expect(rig.stepper->SetValue(50).has_value());
+  Expect(rig.number_field->SetValue(50).has_value());
 
   Expect(rig.harness.Run({Messages(KeyOnField(kUpKey, true)),
                           Messages(KeyOnField(kUpKey, true, true)),
@@ -424,7 +426,7 @@ void TestAKeyCommitsEvenWhenItsButtonIsDisabled() {
 // window hears the others.
 void TestAKeyWithAModifierIsNotTaken() {
   Keyed rig;
-  Expect(rig.stepper->SetValue(50).has_value());
+  Expect(rig.number_field->SetValue(50).has_value());
   std::vector<solibre::toolkit::Modifiers> heard;
   rig.window.OnKey([&heard](const solibre::toolkit::Key &key) {
     heard.push_back(key.modifiers);
@@ -470,22 +472,23 @@ void TestANewPressThatGoesOnKeepsItsRelease() {
 }
 
 // Covers: basic-widgets R25: the handler runs last, so it may set the value or
-// destroy the stepper.
-void TestTheHandlerMaySetTheValueOrDestroyTheStepper() {
+// destroy the number field.
+void TestTheHandlerMaySetTheValueOrDestroyTheNumberField() {
   Harness harness;
-  Stepper &stepper = ContentOf<Stepper>(harness);
-  stepper.OnChanged(
-      [&stepper](double) { Expect(stepper.SetValue(3).has_value()); });
+  NumberField &number_field = ContentOf<NumberField>(harness);
+  number_field.OnChanged([&number_field](double) {
+    Expect(number_field.SetValue(3).has_value());
+  });
   Expect(harness.Run({Messages(RegionClicked(1, kUp))}) == 1);
   Expect(LastFor<app::SetField>(harness.Platform(), kField).text == "3");
 
-  // Each way the handler is reached, with the stepper gone after it.
+  // Each way the handler is reached, with the number field gone after it.
   for (const bool by_click : {true, false}) {
     Harness other;
     solibre::toolkit::Window &window = other.MakeWindow();
-    auto content = window.SetContent(std::make_unique<Stepper>());
+    auto content = window.SetContent(std::make_unique<NumberField>());
     Expect(content.has_value());
-    Stepper &doomed = content->get();
+    NumberField &doomed = content->get();
     int heard = 0;
     doomed.OnChanged([&window, &heard](double) {
       ++heard;
@@ -505,23 +508,23 @@ void TestTheHandlerMaySetTheValueOrDestroyTheStepper() {
 }  // namespace
 
 int main() {
-  TestAStepperIsAFieldWithAnUpAndADownButtonAtItsEnd();
+  TestANumberFieldIsAFieldWithAnUpAndADownButtonAtItsEnd();
   TestTheButtonsAreNamedIncreaseAndDecrease();
   TestTheAppSetsAndReadsTheValueWhichTheFieldShows();
-  TestAStepperShowsZeroWhenMadeAndHoldsAtMost32Characters();
+  TestANumberFieldShowsZeroWhenMadeAndHoldsAtMost32Characters();
   TestAButtonIsDisabledWhileTheValueIsItsLimit();
   TestTypedTextEnablesTheButtonsAsItIsTypedAndIsWhatTheValueReads();
   TestALinkedLabelAndSetLabelNameTheField();
-  TestTheFieldIsTheStepperOnlyTabStop();
-  TestADisabledStepperIsDisabledAsAWholeAndKeepsItsLimits();
+  TestTheFieldIsTheNumberFieldOnlyTabStop();
+  TestADisabledNumberFieldIsDisabledAsAWholeAndKeepsItsLimits();
   TestFocusAsksForTheFieldsFocus();
   TestTheFieldTakesTheFirstFocusUnlessTheAppSaysNot();
   TestEnterCommitsTheTypedTextAndTellsTheHandlerOnce();
   TestLosingTheFocusCommitsTheTypedText();
   TestAClickCommitsThenStepsAndTellsTheHandlerOnceWithTheFinalValue();
   TestAClickThatLeavesTheValueAsItWasCallsNothing();
-  TestAClickOnADisabledStepperDoesNothing();
-  TestTheHandlerMaySetTheValueOrDestroyTheStepper();
+  TestAClickOnADisabledNumberFieldDoesNothing();
+  TestTheHandlerMaySetTheValueOrDestroyTheNumberField();
   TestUpAndDownStepOnAPressAndEachRepeat();
   TestAKeyCommitsEvenWhenItsButtonIsDisabled();
   TestAKeyWithAModifierIsNotTaken();

@@ -1,5 +1,6 @@
 // Numbers with a set count of decimal places (basic-widgets, Numbers): the
-// one rounding rule of the toolkit's progress percentage and stepper. Pure.
+// one rounding rule of the toolkit's progress percentage and number field.
+// Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_DECIMALS_H_
 #define SOLIBRE_TOOLKIT_CORE_DECIMALS_H_
 
@@ -24,8 +25,9 @@ struct Decimal {
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// The largest count either side of 0: 10^9, the largest a stepper takes, at
-/// 6 places, the most it shows. Below 2^53, so every count is an exact double.
+/// The largest count either side of 0: 10^9, the largest a number field takes,
+/// at 6 places, the most it shows. Below 2^53, so every count is an exact
+/// double.
 inline constexpr std::int64_t kLargestCount = 1'000'000'000'000'000;
 
 /// `value`, which is finite, at `places`, 0 to 6, rounded by its shortest

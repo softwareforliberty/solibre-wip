@@ -1,7 +1,7 @@
 // Covers: basic-widgets R45
 //
-// The keys the stepper rests on, over the whole app and worker: a focus key
-// taker around a focused `TextField` hears plain Up and Down, which neither
+// The keys the number field rests on, over the whole app and worker: a focus
+// key taker around a focused `TextField` hears plain Up and Down, which neither
 // the worker nor the field uses, and not Super+Up, which the field takes; and
 // keypad Enter submits a plain field. The window's key handler hears none of
 // the keys that were taken.

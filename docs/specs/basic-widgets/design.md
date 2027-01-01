@@ -27,8 +27,9 @@ Alternatives:
 - **A virtual hook on `Dialog`, or a longer `DialogMaker::Open`:** both are
   compiled into apps through `PromptDialog<T>`, so both break Q1.
 - **Public "content" for every dialog:** more API than R30 and R35 ask for.
-- **Building the stepper on `slider_model`:** see [Stepper model](#stepper-model).
-- **`Window::OnKey` for the stepper's keys:** a field's own keys come first,
+- **Building the number field on `slider_model`:** see
+  [Number field model](#number-field-model).
+- **`Window::OnKey` for the number field's keys:** a field's own keys come first,
   and R23 keeps them from `OnKey`; the focus key taker does both (source:
   research/field-keys.md).
 
@@ -60,22 +61,22 @@ there is no new decision record. ADRs 0016, 0024, 0032 and 0039 shape it.
   `PercentageText(double, places)`, `WidestPercentage(places)`.
 - **Entry points:** `toolkit/core/progress_share.h`.
 
-### Stepper model
+### Number field model
 
-- **Job:** a stepper's range, value and typed text, and every rule of R20 to
+- **Job:** a number field's range, value and typed text, and every rule of R20 to
   R27 that needs no node.
 - **Depends on:** Decimals.
-- **Interface:** `StepperModel`: `SetRange(least, greatest, step, places)` and
+- **Interface:** `NumberFieldModel`: `SetRange(least, greatest, step, places)` and
   `SetValue(double)`, each refusing by Limits; `Value()`, which reads typed
   text (R26); `Text()`; `Typed(text)`; `Commit()` and `Step(direction)`, each
   returning whether the value differs from the one committed before the call,
   which `SetRange` and `SetValue` also set (R25);
   `CanStep(direction)` (R24).
-- **Entry points:** `toolkit/core/stepper_model.h`.
+- **Entry points:** `toolkit/core/number_field_model.h`.
 
 `canvas-slider`'s `SliderModel` snaps to whole steps counted from the minimum,
 refuses an empty range, and owns a drag and its own keys; it has no places and
-no typed text. The stepper snaps to nothing, allows least equal to greatest,
+no typed text. The number field snaps to nothing, allows least equal to greatest,
 and rounds to places. The two share only `std::clamp`, so neither copies the
 other and nothing needs merging once both are in master. That branch also has
 a gate rule that lets only the slider include `slider_model.h`.
@@ -144,27 +145,27 @@ A column of a row button and the slot. A change of state or title rebuilds the
 button's content with the other chevron and renames it (R18). The button is a
 focus node, so the ring setting covers it and not the content (R4).
 
-### Stepper
+### Number field
 
 - **Job:** R20 to R29: passing the field's and the buttons' events to the
-  Stepper model, and showing what it says.
-- **Depends on:** Stepper model, `TextField`, `Button`, `Parts`.
-- **Interface:** `StepperRange{least, greatest, step, places}`;
-  `SetRange(StepperRange)`, `SetValue(double)`, `Value()`, `Focus()`,
+  Number field model, and showing what it says.
+- **Depends on:** Number field model, `TextField`, `Button`, `Parts`.
+- **Interface:** `NumberFieldRange{least, greatest, step, places}`;
+  `SetRange(NumberFieldRange)`, `SetValue(double)`, `Value()`, `Focus()`,
   `SetFirstFocus(bool)` (passed to the field, as `SearchField` does),
   `OnChanged(function<void(double)>)`.
-- **Entry points:** `<solibre/toolkit/stepper.h>`.
+- **Entry points:** `<solibre/toolkit/number_field.h>`.
 
 A row of the field and a column of two buttons. The field is the input node,
 so a linked label names and focuses it, and it is the one Tab stop
 (`Parts::SetFocusStop`). `Widget::SetLabel` names a widget's root today, so
 `WidgetNode` gains `SetNameNode`, the root unless set, which `SetLabel` edits;
-only the stepper sets it, and every other widget's name stays where it is
-(R29). The field joins no undo stack, and on every commit, step and set the
-stepper drops the typing steps the field holds (R28): `Parts::ForgetTyping`,
-through `NodeState::ForgetTyping` and `WindowEvents::ForgetTyping`, does to
-them what losing the focus does, while the field stays. Only the stepper
-calls it.
+only the number field sets it, and every other widget's name stays where it
+is (R29). The field joins no undo stack, and on every commit, step and set
+the number field drops the typing steps its text field holds (R28):
+`Parts::ForgetTyping`, through `NodeState::ForgetTyping` and
+`WindowEvents::ForgetTyping`, does to them what losing the focus does, while
+the field stays. Only the number field calls it.
 
 ### Dialog frame
 
@@ -236,7 +237,7 @@ window.
 
 - **Job:** R41 to R43.
 - **Depends on:** the public toolkit; `demo/core` on nothing of it.
-- **Interface:** `demo/pages/` gains `progress_section`, `stepper_section`,
+- **Interface:** `demo/pages/` gains `progress_section`, `number_field_section`,
   `group_box_section`, `collapsible_section`, `input_dialog_section` and
   `progress_dialog_section`, each with one `Add…` function its page calls in
   the order of the spec's Demo sections. `demo/core/demo_work.h` holds the
@@ -261,7 +262,7 @@ come after `Progress bar`, so its row stays put.
 ## Boundary types
 
 - **App to toolkit:** doubles, strings and the option structs above. Doubles
-  become `Decimal` in Stepper model and Progress share, and nowhere else.
+  become `Decimal` in Number field model and Progress share, and nowhere else.
 - **Toolkit to worker:** existing node properties only: grow shares, texts,
   `enabled`, hidden boxes and the existing animation. No value crosses (R1).
 - **Worker to toolkit:** clicks, edits, submits, focus changes and keys, as
@@ -289,7 +290,7 @@ come after `Progress bar`, so its row stays put.
 ## State and concurrency
 
 Everything runs on the app's event loop thread. The widget owns its state: the
-model in Stepper, value, label setting and places in ProgressBar's state,
+model in Number field, value, label setting and places in ProgressBar's state,
 expansion in CollapsibleSection. A handler is called last, after the widget is
 consistent, since it may set the value or destroy the widget. A dialog's
 window owns the dialog, as today; posted handlers are copies and touch no
@@ -317,7 +318,7 @@ branch:
 | Every part | `Makefile`, `toolkit/docs/reference.md`, `toolkit/docs/how-to.md`, `GLOSSARY.md`, `docs/README.md`, gui.md, the specs of toolkit-demo, toolkit-showcase and spreadsheet | lines added, in the last batch where possible |
 | The new widgets | `toolkit/include/solibre/toolkit/toolkit.h` | includes each of the five new public headers |
 | ProgressBar | `toolkit/core/looks.*` | the root's and the track's look |
-| Stepper | `toolkit/core/widget_node.*`, `toolkit/tests/core/test_widget_node.cc`, `toolkit/tests/api/test_widget.cc` | `SetNameNode`, and its tests |
+| Number field | `toolkit/core/widget_node.*`, `toolkit/tests/core/test_widget_node.cc`, `toolkit/tests/api/test_widget.cc` | `SetNameNode`, and its tests |
 | Demo | `demo/core/pages.cc`, `demo/pages/controls_page.*`, `demo/docs/reference.md`, `test_pages.cc`, `test_demo_boxes.cc`, `tests/smoke/references/demo-boxes.txt` | a row per section; calls to the section files; the box lookup and its line |
 
 `canvas-slider` leaves `dialog.cc`, `dialog.h`, `progress_bar.*`,
@@ -337,7 +338,7 @@ taken.
 Besides the parts R46 names, one more gains a `Now: basic-widgets` line:
 toolkit-demo's Accessibility roles, where a widget's label is its text or
 placeholder. A section's header is named `Collapse <title>` or
-`Expand <title>` (R18), a stepper's buttons `Increase` and `Decrease` (R29),
+`Expand <title>` (R18), a number field's buttons `Increase` and `Decrease` (R29),
 and an input dialog's field the dialog's text (R34).
 
 The `Now: basic-widgets` line that R46 gives the `Dialog` row of the
@@ -347,7 +348,7 @@ only two.
 
 ## Testing
 
-- **Core:** `test_decimals`, `test_progress_share`, `test_stepper_model` and
+- **Core:** `test_decimals`, `test_progress_share`, `test_number_field_model` and
   the demo's `test_demo_work`, with tables for Numbers, Limits, R9 and the
   acceptance examples.
 - **API:** one test file per part, checking the nodes sent and the handlers
@@ -373,10 +374,10 @@ sources are found by wildcard.
 
 | Id | Components |
 | --- | --- |
-| R1 | Stepper, CollapsibleSection; integration tests |
+| R1 | Number field, CollapsibleSection; integration tests |
 | R2 | every widget; `core/looks` |
 | R3 | every widget, through the window model |
-| R4 | every widget; Content slot; Stepper's input node |
+| R4 | every widget; Content slot; Number field's input node |
 | R5 | ProgressBar, Progress share |
 | R6 | ProgressBar, Progress share |
 | R7 | ProgressBar |
@@ -392,16 +393,16 @@ sources are found by wildcard.
 | R17 | CollapsibleSection |
 | R18 | CollapsibleSection |
 | R19 | CollapsibleSection, Content slot |
-| R20 | Stepper model, Decimals, Stepper |
-| R21 | Stepper, Stepper model, Decimals |
-| R22 | Stepper, Stepper model |
-| R23 | Stepper |
-| R24 | Stepper model, Stepper |
-| R25 | Stepper model, Stepper |
-| R26 | Stepper model |
-| R27 | Stepper model |
-| R28 | Stepper |
-| R29 | Stepper, `WidgetNode` |
+| R20 | Number field model, Decimals, Number field |
+| R21 | Number field, Number field model, Decimals |
+| R22 | Number field, Number field model |
+| R23 | Number field |
+| R24 | Number field model, Number field |
+| R25 | Number field model, Number field |
+| R26 | Number field model |
+| R27 | Number field model |
+| R28 | Number field |
+| R29 | Number field, `WidgetNode` |
 | R30 | InputDialog, Dialog frame |
 | R31 | InputDialog |
 | R32 | InputDialog, Dialog frame |
@@ -450,3 +451,4 @@ window.
 | --- | --- | --- | --- |
 | 2026-12-31 | Stepper, Parts | New private call `Parts::ForgetTyping`, by which the stepper drops its field's typing steps on every commit, step and set | R28: the steps otherwise bring old text back over the new number |
 | 2026-12-31 | Stepper | `SetFirstFocus(bool)` added | The demo's stepper must not take the window's first focus (toolkit-showcase R31) |
+| 2027-01-01 | Number field, Number field model | Renamed from the stepper, with its class, files and demo section | The user's decision (spec change log) |

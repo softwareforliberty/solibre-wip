@@ -4,13 +4,13 @@
 
 The toolkit `org.solibre.toolkit` gains six things an app expects of a
 widget set: a value and an optional percentage label on `ProgressBar`, and
-the new `GroupBox`, `CollapsibleSection`, `Stepper`, `InputDialog` and
+the new `GroupBox`, `CollapsibleSection`, `NumberField`, `InputDialog` and
 `ProgressDialog`. The app holds every value and decides each change (ADR
 0039); the scene worker draws what it is sent and forwards input. All six are
 built from what the display already offers, with no protocol or display
 change. The demo app shows each one, determinate progress bars such as 50%
 among them. App authors are the users; `color-widgets` and Image Editor will
-use the stepper.
+use the number field.
 
 ## Scope
 
@@ -27,7 +27,7 @@ use the stepper.
   core; and to the commit gate, the audit, the breaches or Docker.
 - The other session's work: `FormRow`, `SegmentedControl`, tool buttons,
   `Slider`, `PointerArea` and the color widgets.
-- A spinner, and a stepper button that repeats while held.
+- A spinner, and up and down buttons that repeat while held.
 - A checkable group box; a mode that keeps one section open at a time;
   animating a section's height or a progress bar's width; an input dialog for
   numbers, choices or passwords; any app but the demo using the new parts.
@@ -37,7 +37,7 @@ use the stepper.
 ## Definitions
 
 Glossary terms are as `GLOSSARY.md` says, with this task's: Progress bar,
-Group box, Collapsible section, Stepper, Input dialog and Progress dialog.
+Group box, Collapsible section, Number field, Input dialog and Progress dialog.
 toolkit-demo, toolkit-parts, toolkit-polish and toolkit-showcase are
 the specs in `docs/specs/<name>/spec.md`.
 
@@ -47,10 +47,10 @@ the specs in `docs/specs/<name>/spec.md`.
   otherwise; any other is refused.
 - **Determinate:** of a progress bar, having a value; without one it is
   **indeterminate**.
-- **Typed text:** what a stepper's field holds since the user last edited it
+- **Typed text:** what a number field's text holds since the user last edited it
   and before it is committed.
-- **Commit:** a stepper taking its typed text as its value (R21).
-- **Places:** the number of decimal places a stepper or a percentage shows.
+- **Commit:** a number field taking its typed text as its value (R21).
+- **Places:** the number of decimal places a number field or a percentage shows.
 - **Ways out:** of a dialog, Escape, its close button and Super+W.
 - **Closeable:** of a progress dialog, one the user can close (R38).
 
@@ -59,8 +59,8 @@ the specs in `docs/specs/<name>/spec.md`.
 ### Every part
 
 - **R1:** The worker holds no value of a new widget: not the progress value,
-  whether a section is expanded, nor a stepper's number. For
-  `CollapsibleSection` and for `Stepper`, a test shows that the press or key
+  whether a section is expanded, nor a number field's number. For
+  `CollapsibleSection` and for `NumberField`, a test shows that the press or key
   reaches the app, and that the worker draws the new value only once the app
   sends it.
 - **R2:** Each part is made of existing node kinds and properties; no node
@@ -71,7 +71,7 @@ the specs in `docs/specs/<name>/spec.md`.
   behaves as toolkit-polish R1 to R10 say. A disabled progress bar's track
   and bar draw unchanged, and its percentage label dims as a `Label` does.
   The focus ring setting (toolkit-polish R55) covers a section's header, not
-  its content, and a stepper's field.
+  its content, and a number field's text field.
 
 ### ProgressBar
 
@@ -139,9 +139,9 @@ the specs in `docs/specs/<name>/spec.md`.
 - **R19:** New content replaces the old and is hidden at once in a collapsed
   section. A section with no content still toggles.
 
-### Stepper
+### Number field
 
-- **R20:** `Stepper` shows a number in a text field with an up and a down
+- **R20:** `NumberField` shows a number in a text field with an up and a down
   button at its end. The app sets, in one call, its least and greatest value,
   its step and its places, 0 to 100, 1 and 0 when made; and it sets and reads
   the value, 0 when made. [Limits](#limits) gives what is refused. A new range
@@ -184,11 +184,11 @@ the specs in `docs/specs/<name>/spec.md`.
   type `25` and click another button of the window: its handler reads 25.
 - **R27:** The app setting the value replaces any typed text. A value is
   rounded to the places first.
-- **R28:** A stepper's edits and steps stay out of its window's undo stack;
+- **R28:** A number field's edits and steps stay out of its window's undo stack;
   Super+Z in the field undoes only text typed since its last commit, step or
   value or range set by the app. Acceptance: at 10, type `25`, press Enter,
   then Super+Z: the field still shows `25`, and leaving it calls no handler.
-- **R29:** A label linked to a stepper, and `SetLabel`, name its field, and a
+- **R29:** A label linked to a number field, and `SetLabel`, name its field, and a
   click on the label focuses the field. The buttons' accessible names are
   `Increase` and `Decrease`. The field may take its window's first focus, as
   any `TextField` does, unless the app says not.
@@ -266,20 +266,20 @@ the specs in `docs/specs/<name>/spec.md`.
 - **R44:** The toolkit's `reference.md` gives each new class a row and
   `ProgressBar`'s row its value and label, and `how-to.md` a section for each
   part. The progress bar's says to give one with a label no height below the
-  label's line. The stepper's says how to take an undo step from its handler
+  label's line. The number field's says how to take an undo step from its handler
   and that R26 makes reading it in an `OK` handler safe. The progress
   dialog's says when to make one closeable, how to show one again for work
   that went on, to check `IsOpen` when work ends, and how to wait before
   showing one. The demo's `reference.md` and the documents in Scope follow.
 - **R45:** Native tests name `Covers: basic-widgets Rn` for R1 to R43, with
-  each refusal, each limit of the stepper, each way a dialog ends, and render
+  each refusal, each limit of the number field, each way a dialog ends, and render
   tests of each look in the light and dark variants. Among them are the cases
   no test covers today (source: research/field-keys.md): a focus key taker
   hearing Up and Down from a focused `TextField`, and not Super+Up; keypad
   Enter in a plain field; and, in a dialog's focused field, Enter and keypad
   Enter answering once and Escape canceling.
 - **R46:** These gain `Now: basic-widgets` lines and change log rows:
-  toolkit-demo's `ProgressBar` row of Toolkit API and its R26 (a stepper's
+  toolkit-demo's `ProgressBar` row of Toolkit API and its R26 (a number
   field takes Up and Down); toolkit-showcase's Demo window; toolkit-polish
   R10 (the percentage label dims); toolkit-parts R38 and spreadsheet's
   `Dialog` row of Toolkit API, which except the progress dialog (R37, R38);
@@ -296,7 +296,7 @@ The design gives the exact names; toolkit-parts R37 (optionals) holds.
 | `ProgressBar` | set the value (`std::optional<double>`), read it; turn the percentage label on or off; set its places |
 | `GroupBox` | made with a title or none; set and read the title (`std::optional<std::string>`); `SetContent` |
 | `CollapsibleSection` | made with the application and a title; set and read the title; `SetContent`, `SetExpanded`, `IsExpanded`, a handler given the new state |
-| `Stepper` | set the range (least, greatest, step, places); set and read the value; `Focus`; `SetFirstFocus`, true unless set; a handler given the value |
+| `NumberField` | set the range (least, greatest, step, places); set and read the value; `Focus`; `SetFirstFocus`, true unless set; a handler given the value |
 | `InputDialog` | `Show(application, owner, title, text, options)`, the options being R30 to R32's; `OnAnswer(optional<string>)` |
 | `ProgressDialog` | `Show(application, owner, title, text, options)`, the options being R35's: cancel title, starting value, percentage places, closeable; set the text; set the value; a cancel handler; a closed handler |
 
@@ -307,13 +307,13 @@ The design gives the exact names; toolkit-parts R37 (optionals) holds.
 | Progress bar with its label | a bar 6 high, gap 8, then the percentage in `font.body`, `text.body`, aligned to its trailing end; both centered on the label's line, which is the part's height unless the app sets one |
 | Group box | title in `font.body`, `text.body`, one line ending in an ellipsis; 8 below it a box with a 1-unit `card.border`, radius `card.radius`, padding 12 and no fill, which takes the height left |
 | Collapsible section | header as wide as the section, 28 high, looking as a sidebar list's row does, hover and pressed included: a 16-unit stock chevron, gap 8, the title in `font.body` ending in an ellipsis; content 8 below it, not indented |
-| Stepper | 120 wide unless set, 36 high: a text field that takes the room left, gap 4, then the up button over the down button, each 24 × 18, showing `▲` and `▼` |
+| Number field | 120 wide unless set, 36 high: a text field that takes the room left, gap 4, then the up button over the down button, each 24 × 18, showing `▲` and `▼` |
 | Input dialog | `PromptDialog`'s, 420 × 208, the field as wide as the text, between the text and the buttons |
 | Progress dialog | `PromptDialog`'s, 420 × 178, a bar 6 high between the text and the button; without a button 420 × 130; with the percentage label, whose line is 20 high there, 14 higher in both cases |
 
 ### Numbers
 
-A stepper shows its value with exactly its places, `.` before them, `-` for a
+A number field shows its value with exactly its places, `.` before them, `-` for a
 negative value, no grouping, and never `-0`. As typed text it takes an
 optional `+` or `-`, then ASCII digits with at most one `.` among or beside
 them and at least one digit, spaces around the whole ignored: ` 7`, `.5` and
@@ -324,11 +324,11 @@ nearest, halves away from zero.
 
 | What | Refused when |
 | --- | --- |
-| Stepper's least and greatest value | not finite, beyond ±1,000,000,000, or least above greatest |
-| Stepper's step | not finite, above 1,000,000,000, or not above 0 once rounded to the places |
-| Stepper's places | outside 0 to 6 |
-| Stepper's value set by the app | not finite, or outside the range once rounded |
-| Stepper's typed text | the field takes at most 32 characters |
+| Number field's least and greatest value | not finite, beyond ±1,000,000,000, or least above greatest |
+| Number field's step | not finite, above 1,000,000,000, or not above 0 once rounded to the places |
+| Number field's places | outside 0 to 6 |
+| Number field's value set by the app | not finite, or outside the range once rounded |
+| Number field's typed text | the field takes at most 32 characters |
 
 Least and greatest are rounded to the places as the value is.
 
@@ -339,7 +339,7 @@ New sections by page; the page's other sections keep their order.
 | Page and place | Section: what it shows |
 | --- | --- |
 | Controls, today's place | Progress bar: the indeterminate one; then three without the percentage label, at 0%, 50% and 100%, each named so by a `Label` before it; then two at one third with it, showing `33%` and `33.33%`; then one with it at 50% that the buttons `Less` and `More` move by 10%, stopping at 0% and 100% |
-| Controls, after Progress bar | Stepper: whole numbers 0 to 100 at 10, caption `Value: 10`; `Decimals`, 0 to 1, step 0.05, 2 places, at 0.50; `At its limit`, 0 to 10 at 10; and a disabled one |
+| Controls, after Progress bar | Number field: whole numbers 0 to 100 at 10, caption `Value: 10`; `Decimals`, 0 to 1, step 0.05, 2 places, at 0.50; `At its limit`, 0 to 10 at 10; and a disabled one |
 | Layout, last | Group box: `Shipping`, holding a checkbox `Gift wrap` and a text field; and a disabled one, `Billing`, holding the same |
 | Layout, last | Collapsible section: `Details`, expanded, holding a text field; and `More options`, collapsed, holding a checkbox; caption `Details: expanded` |
 | Windows & dialogs, last | Input dialog: `Show Input Dialog`, asking `What is your name?`, caption `Name: <text>` or `none`; and `Show Checked Input Dialog`, whose check takes only ASCII digits, at least one, caption `Number: <text>` or `none` |
@@ -382,9 +382,9 @@ more.
   the worker, so they are no pattern to copy.
 - `canvas-slider` changes some of the same toolkit and demo files, so each new
   demo section has a file of its own. The rules of its `slider_model` aren't
-  the stepper's: it snaps values to whole steps from the minimum and knows no
-  decimal places or typed text. The stepper has rules of its own and copies
-  none of `slider_model`'s.
+  the number field's: it snaps values to whole steps from the minimum and
+  knows no decimal places or typed text. The number field has rules of its own
+  and copies none of `slider_model`'s.
 - Demo reference images are taken last, after a rebase on master.
 - American spelling.
 
@@ -406,21 +406,21 @@ more.
 - **A click on a section's header leaves the focus where it is,** as every
   button's click does (toolkit-demo R22), unless the focus was in the content
   it hides.
-- **A stepper stops at its limit** and doesn't wrap, and a step from a typed
+- **A number field stops at its limit** and doesn't wrap, and a step from a typed
   value that is no multiple of the step isn't snapped to one, as in Qt.
-- **One call sets a stepper's whole range,** so no order of calls can leave it
+- **One call sets a number field's whole range,** so no order of calls can leave it
   invalid on the way.
 - **The dialogs' heights** add the field or bar and one gap to today's 160, so
   the text keeps the room a prompt dialog gives it.
 - **An input dialog's starting text isn't selected:** `TextField` has no call
   to select, and adding one is no part of this.
-- **An app wanting undo of a stepper's changes** registers the step from its
+- **An app wanting undo of a number field's changes** registers the step from its
   handler, where it knows what the number changed.
 - **Demo sections go last on their pages** where they can, so fewer reference
-  images change; the stepper goes before Tooltip, which moves anyway as the
+  images change; the number field goes before Tooltip, which moves anyway as the
   Progress bar section grows.
-- **`canvas-slider` changes none of the key and focus behavior** the stepper
-  and the input dialog rest on, as read at e96289e4 (source:
+- **`canvas-slider` changes none of the key and focus behavior** the number
+  field and the input dialog rest on, as read at e96289e4 (source:
   research/field-keys.md).
 
 ## Open questions
@@ -439,3 +439,4 @@ None.
 | 2027-01-01 | R11, R15 | Content stretches to the width of a group box and of a collapsible section; acceptance added | Building batch 3 showed the spec said nothing of the width, and content that does not stretch leaves a field with none |
 | 2026-12-31 | R29, Toolkit API | `Stepper` gains `SetFirstFocus`, true unless set | Only the demo's Text page field may take the window's first focus (toolkit-showcase R31), so the demo's stepper must be able to opt out |
 | 2026-12-31 | R28 | Super+Z undoes only what was typed since the last commit, step or set; acceptance added | The field's steps lasted until it lost the focus, so Super+Z after Enter or a step put old, mixed text over the new number, which leaving the field then committed |
+| 2027-01-01 | All that name it | The stepper is called a number field, its class `NumberField`; behavior doesn't change | The user's decision: it ships as a whole control, a number field with up and down buttons, not only the buttons |

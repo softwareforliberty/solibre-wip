@@ -1,4 +1,4 @@
-#include "stepper_model.h"
+#include "number_field_model.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,7 +16,7 @@ namespace solibre::toolkit::detail {
 
 namespace {
 
-// The most places a stepper shows, and the farthest from 0 its numbers go.
+// The most places a number field shows, and the farthest from 0 its numbers go.
 constexpr int kMostPlaces = 6;
 constexpr double kFarthest = 1'000'000'000;
 
@@ -27,8 +27,9 @@ bool IsWithin(double value) {
 
 }  // namespace
 
-std::expected<void, Error> StepperModel::SetRange(double least, double greatest,
-                                                  double step, int places) {
+std::expected<void, Error> NumberFieldModel::SetRange(double least,
+                                                      double greatest,
+                                                      double step, int places) {
   // The places are checked first: only valid ones can round.
   if (places < 0 || places > kMostPlaces || !IsWithin(least) ||
       !IsWithin(greatest) || !std::isfinite(step) || step > kFarthest) {
@@ -49,7 +50,7 @@ std::expected<void, Error> StepperModel::SetRange(double least, double greatest,
   return {};
 }
 
-std::expected<void, Error> StepperModel::SetValue(double value) {
+std::expected<void, Error> NumberFieldModel::SetValue(double value) {
   const Decimal rounded = RoundTo(value, value_.places);
   if (!std::isfinite(value) || rounded.count < least_.count ||
       rounded.count > greatest_.count) {
@@ -60,15 +61,15 @@ std::expected<void, Error> StepperModel::SetValue(double value) {
   return {};
 }
 
-double StepperModel::Value() const { return ValueOf(Read()); }
+double NumberFieldModel::Value() const { return ValueOf(Read()); }
 
-std::string StepperModel::Text() const {
+std::string NumberFieldModel::Text() const {
   return typed_ ? *typed_ : TextOf(value_);
 }
 
-void StepperModel::Typed(std::string text) { typed_ = std::move(text); }
+void NumberFieldModel::Typed(std::string text) { typed_ = std::move(text); }
 
-Decimal StepperModel::Read() const {
+Decimal NumberFieldModel::Read() const {
   std::optional<Decimal> number =
       typed_ ? ParseDecimal(*typed_, value_.places) : std::nullopt;
   if (!number) {
@@ -78,14 +79,14 @@ Decimal StepperModel::Read() const {
   return *number;
 }
 
-bool StepperModel::Commit() {
+bool NumberFieldModel::Commit() {
   const Decimal before = value_;
   value_ = Read();
   typed_.reset();
   return value_ != before;
 }
 
-bool StepperModel::Step(StepDirection direction) {
+bool NumberFieldModel::Step(StepDirection direction) {
   const Decimal before = value_;
   [[maybe_unused]] const bool committed = Commit();
   // Counts stay far inside their type, so a step can't overflow one.
@@ -95,7 +96,7 @@ bool StepperModel::Step(StepDirection direction) {
   return value_ != before;
 }
 
-bool StepperModel::CanStep(StepDirection direction) const {
+bool NumberFieldModel::CanStep(StepDirection direction) const {
   return direction == StepDirection::kUp ? Read().count < greatest_.count
                                          : Read().count > least_.count;
 }

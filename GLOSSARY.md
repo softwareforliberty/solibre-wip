@@ -305,10 +305,10 @@ A header with a chevron and a title that shows or hides the content below
 it, which keeps its state while hidden; the toolkit's `CollapsibleSection`.
 _Avoid:_ expander, disclosure group, accordion (several of them)
 
-**Stepper:**
+**Number field:**
 A field holding a number within a range, with an up and a down button that
-move it by a step; the app holds the number. The toolkit's `Stepper`.
-_Avoid:_ spin box, spin button, number field, spinner (a busy mark)
+move it by a step; the app holds the number. The toolkit's `NumberField`.
+_Avoid:_ stepper, spin box, spin button, spinner (a busy mark)
 
 **Title-bar buttons:**
 The buttons an app asks for in a window's title bar: close, minimize and
