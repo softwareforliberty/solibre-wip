@@ -1,6 +1,7 @@
 #include "looks.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -314,14 +315,40 @@ Properties SliderLook() {
   return properties;
 }
 
-Properties SliderLineLook(Axis axis, bool knob, std::int32_t knob_size) {
+namespace {
+
+// A line of a slider along `axis`, `thickness` units across, which fills the
+// slider's box.
+Properties FillingLine(Axis axis, std::int32_t thickness) {
   Properties properties = BoxLook(axis);
   const bool across = axis == Axis::kRow;
-  properties.item.width = across ? kSliderLength : kSliderThickness;
-  properties.item.height = across ? kSliderThickness : kSliderLength;
+  properties.item.width = across ? kSliderLength : thickness;
+  properties.item.height = across ? thickness : kSliderLength;
   properties.item.grow = 1;
   properties.item.align_self = app::AlignSelf::kStretch;
+  return properties;
+}
+
+// A number of half units as a padding writes it.
+std::string Halves(std::int32_t halves) {
+  return std::to_string(halves / 2) + (halves % 2 == 0 ? "" : ".5");
+}
+
+}  // namespace
+
+Properties SliderLineLook(Axis axis, bool knob, std::int32_t knob_size,
+                          std::optional<std::int32_t> knob_center) {
+  Properties properties = FillingLine(axis, kSliderThickness);
+  const bool across = axis == Axis::kRow;
   properties.align_items = app::Align::kCentre;
+  if (knob_center) {
+    // From the edge to the knob's center, less half of what the line holds.
+    properties.align_items = app::Align::kStart;
+    std::string &edge = across ? properties.container.padding_top
+                               : properties.container.padding_left;
+    edge = std::to_string(*knob_center -
+                          ((knob ? knob_size : kSliderTrackThickness) / 2));
+  }
   if (knob) {
     // Which also centers a knob longer than its slider (R15).
     properties.justify = app::Justify::kCentre;
@@ -334,6 +361,38 @@ Properties SliderLineLook(Axis axis, bool knob, std::int32_t knob_size) {
     start = std::to_string(knob_size / 2);
     end = start;
   }
+  return properties;
+}
+
+Properties SliderTickLineLook(Axis axis, const TickLineSizes &sizes) {
+  Properties properties = FillingLine(axis, sizes.across);
+  const bool row = axis == Axis::kRow;
+  properties.align_items =
+      sizes.centered ? app::Align::kCentre : app::Align::kStart;
+  // Half the knob less half a mark at the start, and half of each at the end,
+  // in half units.
+  (row ? properties.container.padding_left : properties.container.padding_top) =
+      Halves(sizes.knob_size - sizes.mark);
+  (row ? properties.container.padding_right
+       : properties.container.padding_bottom) =
+      Halves(sizes.knob_size + sizes.mark);
+  return properties;
+}
+
+Properties SliderTickCellLook(Axis axis, std::int32_t across) {
+  Properties properties = SliderSpaceLook(axis);
+  (axis == Axis::kRow ? properties.item.height : properties.item.width) =
+      across;
+  return properties;
+}
+
+Properties SliderTickMarkLook(Axis axis, const TickMarkShape &shape) {
+  Properties properties = BoxLook(Axis::kNone);
+  const bool row = axis == Axis::kRow;
+  (row ? properties.item.y : properties.item.x) = shape.from;
+  properties.item.width = row ? shape.thickness : shape.length;
+  properties.item.height = row ? shape.length : shape.thickness;
+  properties.container.fill = std::string(shape.role);
   return properties;
 }
 

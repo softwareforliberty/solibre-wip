@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -92,9 +93,12 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties SliderLook();
 /// A line of a slider along `axis`, 160 units long and 24 across, which fills
 /// the slider's box: the track's, inset at each end by half a knob of
-/// `knob_size`, or with `knob` the knob's, which centers what it holds.
-[[nodiscard]] Properties SliderLineLook(Axis axis, bool knob,
-                                        std::int32_t knob_size);
+/// `knob_size`, or with `knob` the knob's, which centers what it holds. With a
+/// `knob_center`, for a bar that isn't in the middle, what it holds is that far
+/// from the top or left edge, and not in the middle across.
+[[nodiscard]] Properties SliderLineLook(
+    Axis axis, bool knob, std::int32_t knob_size,
+    std::optional<std::int32_t> knob_center = std::nullopt);
 /// A part of a slider's track along `axis`, 4 units thick with rounded ends,
 /// in the color `role`, as long as its grow factor's share.
 [[nodiscard]] Properties SliderBarLook(Axis axis, std::string_view role);
@@ -104,6 +108,44 @@ enum class Axis : std::uint8_t {
 /// A slider's knob: round, `size` units across, with a 1-unit border, which
 /// draws the slider's focus ring.
 [[nodiscard]] Properties SliderKnobLook(std::int32_t size);
+// Plain values: their members are their interface.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+
+/// What the line of a slider's tick marks is sized by, in units.
+struct TickLineSizes {
+  /// How thick the line is, across the slider.
+  std::int32_t across = 0;
+  /// The knob's length along the slider, and a mark's thickness.
+  std::int32_t knob_size = 0;
+  std::int32_t mark = 0;
+  /// Whether the line's cells are in the middle of the slider's box across,
+  /// and not at its top or left edge.
+  bool centered = true;
+};
+
+/// A tick mark: where it is from the top or left edge of its cell, and its
+/// length across the slider and thickness along it, in units.
+struct TickMarkShape {
+  std::int32_t from = 0;
+  std::int32_t length = 0;
+  std::int32_t thickness = 0;
+  /// The theme role it is filled with.
+  std::string_view role;
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// The line of a slider's tick marks along `axis`, 160 units long, which fills
+/// the slider's box. It is inset at each end so that a mark at the start of a
+/// cell has its center where the knob's is (slider-follow-ups R7).
+[[nodiscard]] Properties SliderTickLineLook(Axis axis,
+                                            const TickLineSizes &sizes);
+/// A cell of that line, `across` units thick, as long along `axis` as its grow
+/// factor's share, which places its marks by position.
+[[nodiscard]] Properties SliderTickCellLook(Axis axis, std::int32_t across);
+/// A tick mark in a cell of a line along `axis`.
+[[nodiscard]] Properties SliderTickMarkLook(Axis axis,
+                                            const TickMarkShape &shape);
 /// A split view's divider (toolkit-showcase R9): a 1-unit line the worker
 /// drags, stretched across its row.
 [[nodiscard]] Properties DividerLook();
