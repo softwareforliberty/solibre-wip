@@ -270,6 +270,9 @@ struct DividerProps {
   int max = 0;
   friend bool operator==(const DividerProps &, const DividerProps &) = default;
 };
+/// The buttons an enabled divider takes a press of: the left one, as the bits
+/// of a box's `pointer_buttons` (controls-state-in-app-part-1 R14).
+inline constexpr std::uint8_t kDividerButtons = 1;
 /// One of the app's grid calls on a node, kept until the commit and given to
 /// the window in the order the app made them (R34).
 struct GridCall {

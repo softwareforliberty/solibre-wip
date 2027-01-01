@@ -69,10 +69,9 @@ std::uint8_t ButtonsHeldOn(const Tree &tree, const ChangedWindow &changed,
   if (node == nullptr || changed.removed.contains(id)) {
     return 0;
   }
-  // A divider takes the left button while it is enabled, which `StateOf`
-  // says.
+  // Whether the divider is enabled is `StateOf`'s to say.
   if (std::holds_alternative<DividerProps>(node->props)) {
-    return 1;
+    return kDividerButtons;
   }
   const auto *box = std::get_if<BoxProps>(&node->props);
   return box == nullptr ? 0 : box->pointer_buttons;

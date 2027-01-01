@@ -428,10 +428,8 @@ class Resolver {
       out.focusable = box->focusable;
       out.pointer_buttons = box->pointer_buttons;
     }
-    // An enabled divider takes the left button
-    // (controls-state-in-app-part-1 R14).
     if (std::holds_alternative<DividerProps>(node.props) && enabled) {
-      out.pointer_buttons = 1;
+      out.pointer_buttons = kDividerButtons;
     }
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       out.first_focus = field->first_focus;
