@@ -949,17 +949,17 @@ void TestTheGroupEnabledSwitchEnablesTheShippingColumn() {
   const FakePlatform &seen = probe.Platform();
   const std::uint32_t enabled =
       NodeLabeled<app::SetSwitch>(seen, "Group enabled");
-  const std::uint32_t gift = ChoiceNode(seen, "Gift wrap");
-  const std::uint32_t column = ParentOf(seen, gift);
+  // `Standard` is in the radio group, which is in the column before the field.
+  // It is on no other page, so the column is found by it.
+  const std::uint32_t group = ParentOf(seen, ChoiceNode(seen, "Standard"));
+  const std::uint32_t column = ParentOf(seen, group);
   Expect(enabled != 0 && column != 0);
   Expect(!LastFor<app::SetSwitch>(seen, enabled).on);
   Expect(!LastFor<app::SetBox>(seen, column).item.enabled);
-  // `Standard` is in the radio group, which is in the column before the field.
-  const std::uint32_t group = ParentOf(seen, ChoiceNode(seen, "Standard"));
   const std::uint32_t postcode =
       solibre::demo::testing::FieldNode(seen, "Postcode");
   const std::uint32_t apply = ButtonWith(seen, "Apply");
-  Expect(ParentOf(seen, group) == column && ParentOf(seen, postcode) == column);
+  Expect(ParentOf(seen, postcode) == column);
   Expect(AddedAt(seen, group) < AddedAt(seen, postcode));
   Expect(ParentOf(seen, apply) == column);
   Expect(solibre::demo::testing::TextNode(seen, "Shipping") != 0);

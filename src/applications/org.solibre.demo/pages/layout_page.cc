@@ -22,6 +22,7 @@
 
 #include "core/pages.h"
 #include "demo_result.h"
+#include "pages/group_box_section.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
 
@@ -269,7 +270,7 @@ Result<BuiltPage> BuildLayoutPage(const PageSpec &spec, PageHost &host) {
          InSection(page,
                    [&host](Column &section) { return AddCard(host, section); }),
          InSection(page, AddGaps), InSection(page, AddAligns),
-         InSection(page, AddGrow)});
+         InSection(page, AddGrow), InSection(page, AddGroupBoxes)});
   });
 }
 

@@ -106,10 +106,20 @@ std::vector<std::string> SectionTitles(std::size_t place) {
 void TestTheLayoutPageHasCornersAndEdgesAfterBox() {
   const auto titles = SectionTitles(4);
 
-  Expect(titles.size() == 9 && titles.at(2) == "Box" &&
+  Expect(titles.size() == 10 && titles.at(2) == "Box" &&
          titles.at(3) == "Corners and edges" && titles.at(4) == "Separator");
   Expect(DemoPages().at(4).sections.at(3).keywords ==
          std::vector<std::string>{"Box"});
+}
+
+// Covers: basic-widgets R41: the Layout page ends with `Group box`, keyed by
+// `GroupBox`, after `Grow and shrink`.
+void TestTheLayoutPageEndsWithGroupBox() {
+  const auto &sections = DemoPages().at(4).sections;
+
+  Expect(sections.size() == 10 && sections.at(8).title == "Grow and shrink" &&
+         sections.at(9).title == "Group box");
+  Expect(sections.back().keywords == std::vector<std::string>{"GroupBox"});
 }
 
 // Covers: toolkit-polish R40: the Window parts page's first section is two:
@@ -154,5 +164,6 @@ int main() {
   TestEachPageHasTheIconOfItsName();
   TestEachSectionIsAChildRowKeyedByTheClassesItShows();
   TestTheIconsPageHasAPointerAreaAfterImage();
+  TestTheLayoutPageEndsWithGroupBox();
   return check_status();
 }

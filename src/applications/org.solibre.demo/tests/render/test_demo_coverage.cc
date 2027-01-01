@@ -61,8 +61,8 @@ const std::set<std::string> kExplicit{"PopUpMenu", "Menu", "MenuItem",
 
 // The classes no page shows yet, each until its section comes (basic-widgets
 // R41). A listed class that a page shows fails, so no name outlives that.
-const std::set<std::string> kNotShownYet{"CollapsibleSection", "GroupBox",
-                                         "InputDialog", "ProgressDialog"};
+const std::set<std::string> kNotShownYet{"CollapsibleSection", "InputDialog",
+                                         "ProgressDialog"};
 
 // The classes of every public header of the toolkit.
 std::vector<solibre::demo::testing::ScannedClass> ScannedClasses() {
