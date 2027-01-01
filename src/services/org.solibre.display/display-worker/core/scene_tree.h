@@ -544,6 +544,17 @@ struct FocusRequest {
   friend bool operator==(const FocusRequest &, const FocusRequest &) = default;
 };
 
+/// A move of the focus inside a group that the commit asks for: `node` takes
+/// it if the focus is below `within`, and `reveal` scrolls it into view
+/// (controls-state-in-app-part-1 R12).
+struct FocusMove {
+  WindowId window = 0;
+  NodeId within = 0;
+  NodeId node = 0;
+  bool reveal = true;
+  friend bool operator==(const FocusMove &, const FocusMove &) = default;
+};
+
 /// A scroll request of the commit: a list's row (files-app R38), or a node
 /// inside a scroll to bring to its top (toolkit-showcase R12), when `target`
 /// is given.
@@ -603,6 +614,9 @@ struct CommitResult {
   /// commit (files-app R39).
   std::vector<FocusRequest> focus;
   std::vector<ScrollRequest> scrolls;
+  /// The focus moves of the commit, each window's in the app's order, which
+  /// come before its focus request (controls-state-in-app-part-1 R12).
+  std::vector<FocusMove> moves;
   /// The grids' cell sets and calls this commit decided, by window and node.
   std::vector<GridAnswer> grids;
 };
@@ -760,6 +774,8 @@ class SceneTrees {
     /// empty for a clear, and each list's last scroll row (files-app R39).
     std::optional<std::optional<NodeId>> focus;
     std::map<NodeId, ScrollRequest> scrolls;
+    /// The window's focus moves since the last commit, in order.
+    std::vector<FocusMove> moves;
   };
 
   /// What each of the app's messages does to the pending trees.

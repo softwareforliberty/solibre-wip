@@ -433,7 +433,8 @@ void SceneTrees::DropPending() {
                                  .motion_sent = {},
                                  .counts = CountsOf(window.tree),
                                  .focus = {},
-                                 .scrolls = {}});
+                                 .scrolls = {},
+                                 .moves = {}});
   }
   pending_menus_ = menus_;
   gathering_.Drop();
@@ -710,7 +711,8 @@ std::expected<void, std::string> SceneTrees::Create(
                                            .motion_sent = {},
                                            .counts = counts,
                                            .focus = {},
-                                           .scrolls = {}});
+                                           .scrolls = {},
+                                           .moves = {}});
   if (items.empty()) {
     return {};
   }
@@ -1344,7 +1346,23 @@ std::expected<void, std::string> SceneTrees::Handle(
       (box == nullptr || !box->focusable)) {
     return Problem("node " + Number(m.node) + " is of another kind");
   }
-  (*PendingOf(m.window))->focus = m.node;
+  Pending &pending = **PendingOf(m.window);
+  if (m.within < 0) {
+    pending.focus = m.node;
+    return {};
+  }
+  const auto within = static_cast<NodeId>(m.within);
+  if (pending.window.tree.Find(within) == nullptr) {
+    return Problem("node " + Number(within) + " is not in use");
+  }
+  if (!IsBelow(pending.window.tree, m.node, within)) {
+    return Problem("node " + Number(m.node) + " is not inside node " +
+                   Number(within));
+  }
+  pending.moves.push_back({.window = m.window,
+                           .within = within,
+                           .node = m.node,
+                           .reveal = m.reveal});
   return {};
 }
 
@@ -2696,8 +2714,11 @@ CommitResult SceneTrees::Commit() {
     for (const auto &[node, request] : pending.scrolls) {
       result.scrolls.push_back(request);
     }
+    result.moves.insert(result.moves.end(), pending.moves.begin(),
+                        pending.moves.end());
     pending.focus.reset();
     pending.scrolls.clear();
+    pending.moves.clear();
     pending.fresh = false;
     pending.touched.clear();
     pending.removed.clear();
@@ -2763,7 +2784,8 @@ std::expected<void, std::string> SceneTrees::CreateBuilt(WindowId id,
                                .motion_sent = {},
                                .counts = {},
                                .focus = {},
-                               .scrolls = {}});
+                               .scrolls = {},
+                               .moves = {}});
   if (auto built = BuildMenu(id, std::move(menu)); !built) {
     pending_.erase(id);
     return built;

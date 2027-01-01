@@ -240,7 +240,7 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
   EXPECT(worker::kMinVersion == 13 && worker::kMaxVersion == 13);
-  EXPECT(app::kMinVersion == 13 && app::kMaxVersion == 13);
+  EXPECT(app::kMinVersion == 14 && app::kMaxVersion == 14);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -1016,7 +1016,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 13;
+  static constexpr int kVersion = 14;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -1232,7 +1232,9 @@ struct App {
                                         .colour = "",
                                         .max_length = 1,
                                         .first_focus = false}));
-    all.push_back(Make(0, app::FocusField{.window = 2, .node = 7}));
+    all.push_back(Make(
+        0,
+        app::FocusField{.window = 2, .node = 7, .within = 4, .reveal = false}));
     all.push_back(Make(0, app::ClearFocus{2}));
     all.push_back(
         Make(0, app::ScrollToRow{.window = 2, .node = 6, .row = 999999}));
@@ -1584,13 +1586,16 @@ void TestSwitchAndVariantLimits() {
   EXPECT(Allowed<Worker>(worker::Variant{worker::ThemeVariant::kLight, true}));
 }
 
-// Covers: files-app R39: the focus and scroll messages take every window,
-// node and row the interface allows, and none outside.
+// Covers: files-app R39; controls-state-in-app-part-1 R12: the focus and
+// scroll messages take every window, node and row the interface allows, and
+// none outside.
 void TestFocusAndScrollLimits() {
   EXPECT(Allowed<App>(app::FocusField{1, 0}));
   EXPECT(Allowed<App>(app::FocusField{2147483647, 2147483647}));
   EXPECT(!Allowed<App>(app::FocusField{0, 0}));
   EXPECT(!Allowed<App>(app::FocusField{1, 2147483648U}));
+  EXPECT(Allowed<App>(app::FocusField{1, 0, 2147483647, false}));
+  EXPECT(!Allowed<App>(app::FocusField{1, 0, -2, true}));
   EXPECT(Allowed<App>(app::ClearFocus{2147483647}));
   EXPECT(!Allowed<App>(app::ClearFocus{0}));
   EXPECT(Allowed<App>(app::ScrollToRow{1, 0, 0}));

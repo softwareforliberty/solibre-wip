@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=13 max-size=16384 {
+interface "app" version=14 max-size=16384 {
   side "app"
   side "worker"
 
@@ -580,9 +580,17 @@ interface "app" version=13 max-size=16384 {
   // window have no focused control, and that a list scroll to a row, each at
   // the commit; `field-focus` tells the app of each change of a field's
   // focus (files-app R37, R38, R39, R43, R44).
+  //
+  // One with `within` set is a move inside a group: `node` takes the focus
+  // only if the focus is below `within` when the worker applies it, and it
+  // scrolls into view only with `reveal`. Each such move of a commit applies
+  // in turn, before the commit's focus request (controls-state-in-app-part-1
+  // R12).
   message "focus-field" id=61 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
+    field "within" "i32" min=-1 max=2147483647 default=-1
+    field "reveal" "bool" default=#true
   }
   message "clear-focus" id=62 from="app" {
     field "window" "u32" min=1 max=2147483647

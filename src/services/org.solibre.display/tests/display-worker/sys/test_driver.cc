@@ -212,7 +212,7 @@ struct Rig {
   }
 
   void Join() const {
-    SendTo(app.peer.Get(), app::Hello{.min_version = 13, .max_version = 13});
+    SendTo(app.peer.Get(), app::Hello{.min_version = 14, .max_version = 14});
     SendTo(app.peer.Get(), app::Join{3});
   }
 };
