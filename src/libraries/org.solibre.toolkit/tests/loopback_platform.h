@@ -344,6 +344,16 @@ class Loopback final : public detail::Platform,
     }
   }
 
+  /// Puts the worker of `stage`, which outlives the run, in the old one's
+  /// place, as after a crash: it knows nothing, and the toolkit sends it all
+  /// again once it is given its session.
+  void Replace(Stage &stage) {
+    stage.Output().Advance(stage_->Output().Now() - stage.Output().Now());
+    stage_ = &stage;
+    mirror_ = display::SceneTrees(stage.Scale());
+    mirror_.SetRole(role_);
+  }
+
   /// What the test does when the worker has nothing more to say.
   void Then(std::function<void()> step) { steps_.push_back(std::move(step)); }
 
