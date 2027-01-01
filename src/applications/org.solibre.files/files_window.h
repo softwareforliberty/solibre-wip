@@ -1,9 +1,9 @@
 // One Files folder window (files-app Window; R4 to R6, R14 to R18, R24, R26,
-// R30, R41, R45): the sidebar and the folder list (`FolderView`) beside a
-// toolbar of Back, Forward, the path bar and the filter field, and a status
-// bar, over a `Browser`. The window holds its own fields (rename, Go to
-// Folder, filter) and keys; what changes files, the pins or the menus it
-// tells its owner, which carries it out.
+// R30, R41, R45; files-whole-filesystem R1): the sidebar and the folder list
+// (`FolderView`) beside a toolbar of Back, Forward, the path bar and the filter
+// field, and a status bar, over a `Browser`. The window holds its own fields
+// (rename, Go to Folder, filter) and keys; what changes files, the pins or the
+// menus it tells its owner, which carries it out.
 #ifndef SOLIBRE_FILES_FILES_WINDOW_H_
 #define SOLIBRE_FILES_FILES_WINDOW_H_
 

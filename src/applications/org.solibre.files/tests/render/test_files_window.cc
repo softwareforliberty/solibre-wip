@@ -1,4 +1,5 @@
-// Covers: desktop R52, R53, R54, R55, R56, R69, R73
+// Covers: desktop R52, R53, R54, R55, R56, R69, R73, files-whole-filesystem R1,
+// R3, R4, R10, R13
 //
 // Files' window over the whole scene worker: the toolkit's sends go to a
 // `Worker` over the real Unicode edge and the shipped fonts. The sidebar, the
@@ -59,6 +60,7 @@ using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::fileoperations::Entry;
+using solibre::fileoperations::Kind;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::filechooser::testing::Document;
 using solibre::filechooser::testing::FakeFolders;
@@ -1320,10 +1322,104 @@ void TestGoToFolderShowsTheFolderItNames() {
   rig.RunWithNothingRejected();
 }
 
+// Goes to the absolute `path` by Go to Folder, whose field opens holding the
+// shown folder: the field is emptied first.
+void GoToPath(Rig &rig, const std::string &path) {
+  OpenTheGoToField(rig);
+  rig.Loop().Then([&rig, path] {
+    for (int press = 0; press < 16; ++press) {
+      Press(rig, kBackspace);
+    }
+    PressText(rig, path);
+  });
+  PressEnterAndWait(rig);
+}
+
+// Covers: files-whole-filesystem R1, R4: the Computer place shows `/`, titled
+// Computer, and its button has the selected fill.
+void TestTheComputerPlaceShowsTheRootAndFillsItsButton() {
+  Rig rig;
+  rig.folders.Set("/", {Folder("system"), Folder("users")});
+  rig.Loop().Then([&rig] { ClickPlace(rig, "Computer"); });
+  Expect(rig.Run() == 1);
+
+  const NodeId button = ButtonHolding(rig.Scene(), "Computer");
+  Expect(button != 0);
+  Expect(ButtonOf(rig.Scene(), button).container.fill ==
+         "sidebar.item.fill.selected");
+  Expect(LastTitle(rig) == "Computer");
+  Expect(rig.folders.reads.back() == "/");
+}
+
+// Covers: files-whole-filesystem R1: Go to Folder shows a folder outside the
+// home folder, titled by its name.
+void TestGoToFolderShowsAFolderOutsideHome() {
+  Rig rig;
+  rig.folders.Set("/system/current", {Folder("bin")});
+  GoToPath(rig, "/system/current");
+  rig.Loop().Then([&rig] {
+    Expect(ToolbarShows(rig, "current"));
+    Expect(rig.folders.reads.back() == "/system/current");
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R3, R4: the home folder is titled Home after
+// a folder outside it, and its path bar starts at Home, so the only Computer
+// is the sidebar's.
+void TestTheHomeFolderIsTitledHomeWithAPathBarFromHome() {
+  Rig rig;
+  rig.folders.Set("/system/current", {});
+  GoToPath(rig, "/system/current");
+  GoToPath(rig, kHome);
+  rig.Loop().Then([&rig] {
+    Expect(ToolbarShows(rig, "Home"));
+    Expect(TextsOf(rig.Scene(), "Computer").size() == 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R10: a folder that can't be read shows why.
+void TestAnUnreadableFolderShowsWhyItCannotBeOpened() {
+  Rig rig;
+  rig.folders.Fail("/virtual/processes/1/fd", EACCES);
+  GoToPath(rig, "/virtual/processes/1/fd");
+  rig.Loop().Then([&rig] {
+    Expect(
+        TextsOf(rig.Scene(), "This folder can't be opened: Permission denied")
+            .size() == 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-whole-filesystem R13: a click of count 2 on a device row
+// sends no `open-document`, and leaves the folder shown.
+void TestADoubleClickOnADeviceSendsNothing() {
+  Rig rig;
+  rig.folders.Set("/virtual/devices",
+                  {Entry{.name = "zero", .kind = Kind::kOther}});
+  GoToPath(rig, "/virtual/devices");
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, 0, 1000);
+    ClickRow(rig, 0, 1017);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(Opened(rig).empty());
+    Expect(ToolbarShows(rig, "devices"));
+  });
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheComputerPlaceShowsTheRootAndFillsItsButton();
+  TestGoToFolderShowsAFolderOutsideHome();
+  TestTheHomeFolderIsTitledHomeWithAPathBarFromHome();
+  TestAnUnreadableFolderShowsWhyItCannotBeOpened();
+  TestADoubleClickOnADeviceSendsNothing();
   TestADoubleClickOnADocumentSendsItsPath();
   TestOpenOnADocumentSendsItsPath();
   TestABadNameAndAFolderSendNothing();
