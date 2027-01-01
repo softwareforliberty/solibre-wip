@@ -7,7 +7,9 @@
 #include <array>
 #include <expected>
 #include <optional>
+#include <span>
 #include <variant>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
 
@@ -31,13 +33,19 @@ struct MarkCount {
   int count = 0;
 };
 
+/// Marks at these values and no others.
+struct MarkList {
+  std::vector<double> values;
+};
+
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// The way an app says where the marks come (R29).
-using MarkForm = std::variant<MarkInterval, MarkPercentage, MarkCount>;
+using MarkForm =
+    std::variant<MarkInterval, MarkPercentage, MarkCount, MarkList>;
 
-/// `form` as a slider of `minimum` to `maximum` keeps it, or `kOutOfRange`
-/// for what its form doesn't take (R2).
+/// `form` as a slider of `minimum` to `maximum` keeps it, a list sorted with
+/// each value once, or `kOutOfRange` for what its form doesn't take (R2).
 [[nodiscard]] std::expected<MarkForm, Error> CheckForm(const MarkForm &form,
                                                        double minimum,
                                                        double maximum);
@@ -47,6 +55,12 @@ using MarkForm = std::variant<MarkInterval, MarkPercentage, MarkCount>;
 class MarkValues {
  public:
   MarkValues(const MarkForm &form, double minimum, double maximum);
+
+  /// Whether there is no mark value: a list with none within the range.
+  [[nodiscard]] bool Empty() const;
+
+  /// A list's values within the range, in order, or none for another form.
+  [[nodiscard]] std::optional<std::span<const double>> Listed() const;
 
   /// The first and the last mark value.
   [[nodiscard]] double Lowest() const;

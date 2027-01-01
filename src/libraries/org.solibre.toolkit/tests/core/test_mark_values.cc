@@ -1,12 +1,14 @@
-// Covers: slider-follow-ups R2, R3, R6, R29
+// Covers: slider-follow-ups R2, R3, R6, R29, R30, R32
 //
 // The values a slider's tick marks stand for, in each of the forms an app can
 // say them in, and what each form refuses.
 #include "core/mark_values.h"
 
 #include <cmath>
+#include <cstddef>
 #include <expected>
 #include <limits>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -22,6 +24,7 @@ using solibre::toolkit::detail::CheckForm;
 using solibre::toolkit::detail::MarkCount;
 using solibre::toolkit::detail::MarkForm;
 using solibre::toolkit::detail::MarkInterval;
+using solibre::toolkit::detail::MarkList;
 using solibre::toolkit::detail::MarkPercentage;
 using solibre::toolkit::detail::MarkValues;
 
@@ -164,6 +167,88 @@ void TestAnIntervalTooFineToCountAllowsEveryNumber() {
   Expect(marks.Above(50) == 50);
 }
 
+// The values `CheckForm` keeps of a list on a slider of 0 to 100.
+std::vector<double> Kept(const std::vector<double> &values) {
+  const auto checked = CheckForm(MarkList{values}, 0, 100);
+  Expect(checked.has_value());
+  return checked ? std::get<MarkList>(*checked).values : std::vector<double>{};
+}
+
+// Covers: slider-follow-ups R32
+void TestAListIsKeptInOrderWithEachValueOnce() {
+  Expect(Kept({50, 10, 0, 50, 100}) == (std::vector<double>{0, 10, 50, 100}));
+  Expect(Kept({}).empty());
+}
+
+// `count` different values within 0 to 100.
+std::vector<double> Different(int count) {
+  std::vector<double> values;
+  values.reserve(static_cast<std::size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    values.push_back(i / 2.0);
+  }
+  return values;
+}
+
+// Covers: slider-follow-ups R2
+void TestAListWithAValueItDoesNotTakeIsRefused() {
+  for (const double value : {-1.0, 100.5, kInfinity, kNotANumber}) {
+    Expect(Refused(MarkList{{0, value}}));
+  }
+}
+
+// Covers: slider-follow-ups R2, R32
+void TestAListHoldsAHundredAndOneDifferentValuesAndNoMore() {
+  Expect(Kept(Different(101)).size() == 101);
+  Expect(Refused(MarkList{Different(102)}));
+  std::vector<double> repeated = Different(101);
+  repeated.insert(repeated.end(), {0, 0.5, 1});
+  Expect(Kept(repeated).size() == 101);
+}
+
+// Covers: slider-follow-ups R29, R32
+void TestAListMarksOnlyItsValues() {
+  const MarkValues marks(MarkList{{20, 60}}, 0, 100);
+  Expect(!marks.Empty() && !marks.Even());
+  Expect(marks.Lowest() == 20 && marks.Highest() == 60);
+  Expect(marks.Listed().has_value() && marks.Listed()->size() == 2);
+  Expect(!MarkValues(MarkInterval{25}, 0, 100).Listed().has_value());
+}
+
+// Covers: slider-follow-ups R32
+void TestAListsNearestValueIsTheHigherOfTwoEquallyClose() {
+  const MarkValues marks(MarkList{{0, 10, 50, 100}}, 0, 100);
+  Expect(marks.Nearest(20) == 10);
+  Expect(marks.Nearest(30) == 50);
+  Expect(marks.Nearest(76) == 100);
+  const MarkValues two(MarkList{{20, 60}}, 0, 100);
+  Expect(two.Nearest(0) == 20);
+  Expect(two.Nearest(90) == 60);
+}
+
+// Covers: slider-follow-ups R32
+void TestBelowAndAboveGiveTheNextListedValue() {
+  const MarkValues marks(MarkList{{0, 10, 50, 100}}, 0, 100);
+  Expect(marks.Below(10) == 0);
+  Expect(marks.Above(10) == 50);
+  Expect(marks.Below(30) == 10);
+  Expect(marks.Below(0) == 0);
+  Expect(marks.Above(100) == 100);
+}
+
+// Covers: slider-follow-ups R30
+void TestAListsValuesOutsideTheRangeHaveNoMarkUntilItHoldsThemAgain() {
+  const MarkList list{{10, 50, 90}};
+  const MarkValues narrow(list, 0, 60);
+  Expect(narrow.Highest() == 50);
+  Expect(narrow.Listed().has_value() && narrow.Listed()->size() == 2);
+  Expect(narrow.Nearest(60) == 50);
+  Expect(narrow.Above(50) == 50);
+  Expect(MarkValues(list, 95, 100).Empty());
+  Expect(MarkValues(MarkList{}, 0, 100).Empty());
+  Expect(MarkValues(list, 0, 100).Highest() == 90);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -182,5 +267,12 @@ int main() {
   TestAtAnEndThereIsNoneFurther();
   TestARangeWiderThanADoubleStillHasItsMarks();
   TestAnIntervalTooFineToCountAllowsEveryNumber();
+  TestAListIsKeptInOrderWithEachValueOnce();
+  TestAListWithAValueItDoesNotTakeIsRefused();
+  TestAListHoldsAHundredAndOneDifferentValuesAndNoMore();
+  TestAListMarksOnlyItsValues();
+  TestAListsNearestValueIsTheHigherOfTwoEquallyClose();
+  TestBelowAndAboveGiveTheNextListedValue();
+  TestAListsValuesOutsideTheRangeHaveNoMarkUntilItHoldsThemAgain();
   return check_status();
 }

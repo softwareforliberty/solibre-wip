@@ -3,9 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <expected>
+#include <iterator>
 #include <optional>
+#include <span>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
 
@@ -21,6 +26,7 @@ bool IsAmount(double amount) { return std::isfinite(amount) && amount / 2 > 0; }
 bool Takes(const MarkInterval &form) { return IsAmount(form.interval); }
 bool Takes(const MarkPercentage &form) { return IsAmount(form.percentage); }
 bool Takes(const MarkCount &form) { return form.count >= 2; }
+bool Takes(const MarkList & /*form*/) { return true; }
 
 // What a percentage of the whole range is.
 constexpr double kWhole = 100;
@@ -36,6 +42,7 @@ double RatioOf(const MarkPercentage &form, double /*half_range*/) {
 double RatioOf(const MarkCount &form, double /*half_range*/) {
   return form.count - 1;
 }
+double RatioOf(const MarkList & /*form*/, double /*half_range*/) { return 0; }
 
 // The share of that range below a form's `index`th multiple, worked out from
 // the index and the app's own number, never by adding up.
@@ -49,6 +56,10 @@ double ShareOf(const MarkPercentage &form, double index,
 double ShareOf(const MarkCount &form, double index, double /*half_range*/) {
   return index / (form.count - 1);
 }
+double ShareOf(const MarkList & /*form*/, double /*index*/,
+               double /*half_range*/) {
+  return 0;
+}
 
 // Half the range, which is finite where a whole range may overflow.
 double HalfOf(double minimum, double maximum) {
@@ -61,9 +72,42 @@ constexpr double kMillionth = 1e-6;
 
 }  // namespace
 
-std::expected<MarkForm, Error> CheckForm(const MarkForm &form,
-                                         double /*minimum*/,
-                                         double /*maximum*/) {
+namespace {
+
+// The most different values a list holds (R2).
+constexpr std::size_t kMostValues = 101;
+
+// A list in order with each value once, or none for one a slider of `minimum`
+// to `maximum` doesn't take (R2).
+std::optional<MarkList> Tidied(std::vector<double> values, double minimum,
+                               double maximum) {
+  // Never true of a NaN.
+  const auto within = [minimum, maximum](double value) {
+    return value >= minimum && value <= maximum;
+  };
+  if (!std::ranges::all_of(values, within)) {
+    return std::nullopt;
+  }
+  std::ranges::sort(values);
+  const auto repeats = std::ranges::unique(values);
+  values.erase(repeats.begin(), repeats.end());
+  if (values.size() > kMostValues) {
+    return std::nullopt;
+  }
+  return MarkList{std::move(values)};
+}
+
+}  // namespace
+
+std::expected<MarkForm, Error> CheckForm(const MarkForm &form, double minimum,
+                                         double maximum) {
+  if (const auto *list = std::get_if<MarkList>(&form)) {
+    const auto tidied = Tidied(list->values, minimum, maximum);
+    if (!tidied) {
+      return std::unexpected(Error::kOutOfRange);
+    }
+    return *tidied;
+  }
   if (!std::visit([](const auto &one) { return Takes(one); }, form)) {
     return std::unexpected(Error::kOutOfRange);
   }
@@ -80,13 +124,35 @@ MarkValues::MarkValues(const MarkForm &form, double minimum, double maximum)
           },
           form)) {}
 
-double MarkValues::Lowest() const { return minimum_; }
+bool MarkValues::Empty() const {
+  const auto listed = Listed();
+  return listed && listed->empty();
+}
 
-double MarkValues::Highest() const { return maximum_; }
+std::optional<std::span<const double>> MarkValues::Listed() const {
+  const auto *list = std::get_if<MarkList>(&form_);
+  if (list == nullptr) {
+    return std::nullopt;
+  }
+  // The list is in order, so those within the range are side by side.
+  const auto first = std::ranges::lower_bound(list->values, minimum_);
+  const auto end = std::ranges::upper_bound(list->values, maximum_);
+  return std::span<const double>(first, end);
+}
+
+double MarkValues::Lowest() const {
+  const auto listed = Listed();
+  return listed && !listed->empty() ? listed->front() : minimum_;
+}
+
+double MarkValues::Highest() const {
+  const auto listed = Listed();
+  return listed && !listed->empty() ? listed->back() : maximum_;
+}
 
 double MarkValues::Nearest(double number) const {
-  const double within = std::clamp(number, minimum_, maximum_);
-  double nearest = minimum_;
+  const double within = std::clamp(number, Lowest(), Highest());
+  double nearest = Lowest();
   // In order, so the higher of two equally close wins.
   for (const double value : Around(within)) {
     if (std::abs(value - within) <= std::abs(nearest - within)) {
@@ -108,6 +174,19 @@ double MarkValues::ValueAt(double index) const {
 }
 
 std::array<double, 4> MarkValues::Around(double number) const {
+  if (const auto listed = Listed(); listed && !listed->empty()) {
+    const auto at = std::ranges::lower_bound(*listed, number);
+    const std::ptrdiff_t from = (at - listed->begin()) - 2;
+    const std::ptrdiff_t last = std::ssize(*listed) - 1;
+    std::array<double, 4> near{};
+    std::ptrdiff_t index = from;
+    for (double &value : near) {
+      value = (*listed)[static_cast<std::size_t>(
+          std::clamp<std::ptrdiff_t>(index, 0, last))];
+      ++index;
+    }
+    return near;
+  }
   // An interval too fine to count allows every number, as such a step does.
   if (!std::isfinite(ratio_)) {
     return {number, number, number, number};
