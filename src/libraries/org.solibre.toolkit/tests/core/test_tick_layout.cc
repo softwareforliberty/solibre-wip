@@ -181,6 +181,22 @@ void TestAListsEndsAndMiddleAreItsValuesAtTheRangesEndsAndHalf() {
   }
 }
 
+// Covers: slider-follow-ups R8, R11
+void TestAListsMiddleStaysTheMiddleWhenItIsItsLowestOrHighest() {
+  for (const auto &list : std::vector<std::vector<double>>{
+           {50}, {50, 80}, {20, 50}, {0, 50}, {50, 100}}) {
+    int middles = 0;
+    for (const ShownMark &mark :
+         ShownMarks(MarkValues(MarkList{list}, 0, 100), kTrackOf160, 6)) {
+      if (mark.middle) {
+        Expect(mark.share == 0.5);
+        ++middles;
+      }
+    }
+    Expect(middles == 1);
+  }
+}
+
 // The knob is 16 across.
 constexpr double kKnob = 16;
 
@@ -317,6 +333,7 @@ int main() {
   TestATrackUnderTheClosestDistanceShowsNoMarks();
   TestAListsMarksStayInTheOrderEndsMiddleAndFromTheLowestUp();
   TestAListsEndsAndMiddleAreItsValuesAtTheRangesEndsAndHalf();
+  TestAListsMiddleStaysTheMiddleWhenItIsItsLowestOrHighest();
   TestAnAppThatSetsNoChoiceGetsEveryDefault();
   TestTheThicknessFollowsR12sTable();
   TestOnlyOneSideNotCenteredMovesTheKnobFromTheMiddle();

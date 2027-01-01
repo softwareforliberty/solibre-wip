@@ -125,10 +125,15 @@ std::vector<ShownMark> ListMarks(const MarkValues &values,
       mark->end = true;
     }
   }
-  std::vector<ShownMark> order = {marks.front(), marks.back()};
+  // Flagged before any mark is copied, as the middle may be the lowest or the
+  // highest too.
   constexpr double kHalf = 0.5;
-  if (ShownMark *middle = MarkAt(marks, kHalf)) {
+  ShownMark *middle = MarkAt(marks, kHalf);
+  if (middle != nullptr) {
     middle->middle = true;
+  }
+  std::vector<ShownMark> order = {marks.front(), marks.back()};
+  if (middle != nullptr) {
     order.push_back(*middle);
   }
   order.insert(order.end(), marks.begin(), marks.end());
