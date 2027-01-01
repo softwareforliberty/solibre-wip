@@ -18,6 +18,7 @@
 #include <solibre/file-operations/ports.h>
 
 #include <solibre/file-chooser/go_to.h>
+#include <solibre/file-chooser/sidebar.h>
 #include "pins.h"
 // jscpd:ignore-end
 
@@ -137,7 +138,7 @@ std::string GoToLine(const filechooser::GoToRefusal &refusal) {
   switch (refusal.reason) {
     case filechooser::GoToReason::kNotPath:
     case filechooser::GoToReason::kOutsideHome:
-      return "Files shows only folders in your home folder";
+      return "Type a path that starts with / or ~";
     case filechooser::GoToReason::kNoFolder:
       return "There's no folder at " + refusal.path;
     case filechooser::GoToReason::kTrash:
@@ -184,6 +185,10 @@ std::string PermissionsText(std::uint32_t mode) {
 }
 
 std::string PropertiesTitle(const std::string &path) {
+  // `/` has no base name: it is the computer (files-whole-filesystem R4).
+  if (path.size() == 1 && path.front() == '/') {
+    return std::string(filechooser::kComputerName) + " Properties";
+  }
   return fileoperations::DisplayName(fileoperations::BaseName(path)) +
          " Properties";
 }

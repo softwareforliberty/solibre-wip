@@ -30,7 +30,8 @@ namespace solibre::files {
 /// The line of a failure, with `<strerror>` as the system words the `errno`.
 [[nodiscard]] std::string FailureLine(const fileoperations::Failure &failure);
 
-/// The line of Go to Folder's refusal.
+/// The line of Go to Folder's refusal; a path that isn't absolute or `~` gets
+/// `Type a path that starts with / or ~`.
 [[nodiscard]] std::string GoToLine(const filechooser::GoToRefusal &refusal);
 
 /// The line of the refusal of a pinned path over the most bytes.
@@ -65,7 +66,8 @@ struct PropertyRow {
 /// `rwxr-x--- (750)`.
 [[nodiscard]] std::string PermissionsText(std::uint32_t mode);
 
-/// The Properties window's title, `<name> Properties`.
+/// The Properties window's title, `<name> Properties`; for `/`, `Computer
+/// Properties`.
 [[nodiscard]] std::string PropertiesTitle(const std::string &path);
 
 /// The Properties window's rows (R28) for the entry at `path`: `Path`,

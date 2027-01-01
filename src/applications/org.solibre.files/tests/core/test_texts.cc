@@ -1,4 +1,5 @@
-// Covers: files-app R5, R10, R26, R28, Messages; file-libraries R6
+// Covers: files-app R5, R10, R26, R28, Messages; file-libraries R6;
+// files-whole-filesystem R4, R6
 //
 // Each line of text Files' cores give: the rules and failures of Messages, the
 // status bar, the Properties window's title and rows, and the Empty Trash
@@ -88,8 +89,11 @@ void TestTheRefusalsHaveTheirOwnLines() {
 }
 
 void TestGoToFolderRefusalsHaveTheirOwnLines() {
+  // Covers: files-whole-filesystem R6
+  Expect(GoToLine({.reason = GoToReason::kNotPath, .path = "a"}) ==
+         "Type a path that starts with / or ~");
   Expect(GoToLine({.reason = GoToReason::kOutsideHome, .path = ""}) ==
-         "Files shows only folders in your home folder");
+         "Type a path that starts with / or ~");
   Expect(GoToLine({.reason = GoToReason::kNoFolder, .path = "/users/user/x"}) ==
          "There's no folder at /users/user/x");
   Expect(GoToLine({.reason = GoToReason::kTrash, .path = ""}) ==
@@ -133,6 +137,11 @@ void TestThePropertiesTitleNamesTheEntry() {
   Expect(PropertiesTitle("/users/user/notes.txt") == "notes.txt Properties");
   Expect(PropertiesTitle("/users/user/bad\xff") ==
          "bad\xef\xbf\xbd Properties");
+}
+
+// Covers: files-whole-filesystem R4
+void TestTheComputersPropertiesTitleNamesTheComputer() {
+  Expect(PropertiesTitle("/") == "Computer Properties");
 }
 
 void TestADocumentsPropertiesGiveItsSizeInBytesToo() {
@@ -210,6 +219,7 @@ int main() {
   TestTheStatusBarAddsTheSelectedEntry();
   TestTheModeIsGivenAsLettersAndOctal();
   TestThePropertiesTitleNamesTheEntry();
+  TestTheComputersPropertiesTitleNamesTheComputer();
   TestADocumentsPropertiesGiveItsSizeInBytesToo();
   TestAFoldersPropertiesGiveItsCount();
   TestOtherEntriesHaveNoSizeAndAnUnreadTimeIsADash();
