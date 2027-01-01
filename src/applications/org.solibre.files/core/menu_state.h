@@ -1,6 +1,7 @@
 // The state of each of Files' menu items (files-app R3, R4, R7, R9 to R12, R19,
-// R24, R28, R32, R45, Menus): which are enabled, and the titles of the two
-// that change. Pure; the view applies it to the menu.
+// R24, R28, R32, R45, Menus; files-whole-filesystem R7, R11, R13): which are
+// enabled, and the titles of the two that change. Pure; the view applies it to
+// the menu.
 #ifndef SOLIBRE_FILES_CORE_MENU_STATE_H_
 #define SOLIBRE_FILES_CORE_MENU_STATE_H_
 
@@ -30,6 +31,9 @@ struct MenuFacts {
   bool in_trash = false;
   /// Whether the shown folder can be read.
   bool readable = true;
+  /// Whether the shown folder can be changed by the user (files-whole-
+  /// filesystem R11): New Folder, Rename, Duplicate and Move to Trash need it.
+  bool writable = true;
   /// Whether the selected Trash entry has a record to put it back by.
   bool can_put_back = false;
   /// Whether the Trash holds an entry.
@@ -45,6 +49,8 @@ struct MenuFacts {
   bool hidden_shown = false;
   bool can_back = false;
   bool can_forward = false;
+  /// Whether the shown folder has an enclosing folder to go to (R7).
+  bool can_enclose = false;
 };
 
 /// Each item's enabled state, and the two titles that change.

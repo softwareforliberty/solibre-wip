@@ -26,18 +26,19 @@ bool MenuState::Enabled(Command command) const {
 MenuState MenuStateOf(const MenuFacts &facts) {
   const bool target = facts.target;
   const bool selected = target && facts.selection != Selection::kNone;
-  // Rename and Move to Trash leave protected entries and the Trash alone.
-  const bool changeable =
-      selected && !facts.selection_protected && !facts.in_trash;
+  // The items that change the folder need it writable, and not the Trash
+  // (R11); Rename and Move to Trash also leave protected entries alone.
+  const bool editable = !facts.in_trash && facts.writable;
+  const bool changeable = selected && !facts.selection_protected && editable;
   return {
       .new_window = true,
-      .new_folder = target && !facts.in_trash && facts.readable,
+      .new_folder = target && editable && facts.readable,
       .open = target && (facts.selection == Selection::kFolder ||
                          facts.selection == Selection::kDocument),
       .close_window = facts.can_close,
       .properties = target,
       .rename = changeable,
-      .duplicate = selected && !facts.in_trash,
+      .duplicate = selected && editable,
       .move_to_trash = changeable,
       .put_back = selected && facts.in_trash && facts.can_put_back,
       .empty_trash = target && facts.trash_holds,
@@ -48,6 +49,7 @@ MenuState MenuStateOf(const MenuFacts &facts) {
       .filter = target,
       .back = target && facts.can_back,
       .forward = target && facts.can_forward,
+      .enclosing_folder = target && facts.can_enclose,
       .go_to = target,
       .undo_title = facts.undo_title,
       .hidden_title =

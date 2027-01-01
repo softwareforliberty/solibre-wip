@@ -1,5 +1,5 @@
 // Covers: files-app R3, R4, R7, R9, R10, R11, R12, R19, R24, R28, R32, R45;
-// file-libraries R18
+// file-libraries R18; files-whole-filesystem R7, R11, R13
 //
 // The state of each of Files' menu items from the facts about the target
 // window: which are enabled while their rule holds, and the two titles that
@@ -56,6 +56,7 @@ void TestWithNoWindowOnlyNewWindowIsEnabled() {
   Expect(!state.filter);
   Expect(!state.back);
   Expect(!state.forward);
+  Expect(!state.enclosing_folder);
   Expect(!state.go_to);
 }
 
@@ -71,6 +72,7 @@ void TestAWindowEnablesTheItemsThatNeedOnlyIt() {
   Expect(state.go_to);
   Expect(!state.back);
   Expect(!state.forward);
+  Expect(!state.enclosing_folder);
   Expect(!state.empty_trash);
   Expect(!state.undo);
   Expect(!state.put_back);
@@ -93,6 +95,24 @@ void TestNewFolderNeedsAFolderThatCanBeReadOutsideTheTrash() {
   Expect(!MenuStateOf(facts).new_folder);
 }
 
+// Covers: files-whole-filesystem R11
+void TestTheItemsThatChangeTheFolderNeedItToBeWritable() {
+  MenuFacts facts = Window();
+  Expect(MenuStateOf(facts).new_folder);
+  Expect(MenuStateOf(facts).rename);
+  Expect(MenuStateOf(facts).duplicate);
+  Expect(MenuStateOf(facts).move_to_trash);
+
+  facts.writable = false;
+  Expect(!MenuStateOf(facts).new_folder);
+  Expect(!MenuStateOf(facts).rename);
+  Expect(!MenuStateOf(facts).duplicate);
+  Expect(!MenuStateOf(facts).move_to_trash);
+  Expect(MenuStateOf(facts).open);
+  Expect(MenuStateOf(facts).properties);
+}
+
+// Covers: files-whole-filesystem R13
 void TestOpenNeedsASelectedFolderOrDocument() {
   MenuFacts facts = Window();
   Expect(MenuStateOf(facts).open);
@@ -204,6 +224,17 @@ void TestBackAndForwardFollowTheHistoryEnds() {
   Expect(MenuStateOf(facts).forward);
 }
 
+// Covers: files-whole-filesystem R7
+void TestEnclosingFolderNeedsAWindowWithAnEnclosingFolder() {
+  MenuFacts facts = Window();
+  Expect(!MenuStateOf(facts).enclosing_folder);
+  facts.can_enclose = true;
+  Expect(MenuStateOf(facts).enclosing_folder);
+
+  facts.target = false;
+  Expect(!MenuStateOf(facts).enclosing_folder);
+}
+
 // Covers: file-libraries R18: each command is the state of its own item and no
 // other: with only one item enabled, only its command is.
 void TestEnabledGivesTheStateOfEachCommandsItem() {
@@ -243,6 +274,7 @@ int main() {
   TestAWindowEnablesTheItemsThatNeedOnlyIt();
   TestCloseWindowFollowsFilesHavingAWindow();
   TestNewFolderNeedsAFolderThatCanBeReadOutsideTheTrash();
+  TestTheItemsThatChangeTheFolderNeedItToBeWritable();
   TestOpenNeedsASelectedFolderOrDocument();
   TestRenameAndMoveToTrashNeedAnUnprotectedEntryOutsideTheTrash();
   TestDuplicateNeedsASelectedEntryOutsideTheTrash();
@@ -252,6 +284,7 @@ int main() {
   TestTheUndoItemTakesItsTitleAndStateFromTheStep();
   TestTheHiddenFilesItemsTitleFollowsTheWindow();
   TestBackAndForwardFollowTheHistoryEnds();
+  TestEnclosingFolderNeedsAWindowWithAnEnclosingFolder();
   TestEnabledGivesTheStateOfEachCommandsItem();
   return check_status();
 }
