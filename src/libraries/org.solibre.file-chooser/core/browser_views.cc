@@ -111,8 +111,11 @@ std::vector<Crumb> Browser::Crumbs() const {
   std::string folder = start.first.folder;
   std::size_t from = 0;
   // `below` may begin with a `/`, which is no segment.
-  while ((from = start.below.find_first_not_of('/', from)) !=
-         std::string::npos) {
+  for (;;) {
+    from = start.below.find_first_not_of('/', from);
+    if (from == std::string::npos) {
+      break;
+    }
     const std::size_t end =
         std::min(start.below.find('/', from), start.below.size());
     const std::string segment = start.below.substr(from, end - from);

@@ -979,29 +979,27 @@ void TestReachesRefusesEveryPathAtOrBelowTheTrashWithoutTheTrash() {
 // path that isn't plain never.
 void TestReachesAtEachOfTheFourReaches() {
   const auto places = PlacesOf(kHome);
-  const Reach home_only = kHomeOnly;
-  const Reach home_trash = kHomeWithTrash;
   const Reach whole{.extent = Extent::kWhole, .with_trash = false};
-  const Reach whole_trash = kWholeWithTrash;
   const std::string root(1, '/');
 
   for (const std::string &outside : {root, std::string("/system")}) {
-    Expect(!Reaches(home_only, places, outside));
-    Expect(!Reaches(home_trash, places, outside));
+    Expect(!Reaches(kHomeOnly, places, outside));
+    Expect(!Reaches(kHomeWithTrash, places, outside));
     Expect(Reaches(whole, places, outside));
-    Expect(Reaches(whole_trash, places, outside));
+    Expect(Reaches(kWholeWithTrash, places, outside));
   }
-  for (const Reach reach : {home_only, home_trash, whole, whole_trash}) {
+  for (const Reach reach :
+       {kHomeOnly, kHomeWithTrash, whole, kWholeWithTrash}) {
     Expect(Reaches(reach, places, kHome));
     Expect(!Reaches(reach, places, "/a/../b"));
     Expect(!Reaches(reach, places, "/a/"));
     Expect(!Reaches(reach, places, "relative"));
   }
-  for (const Reach reach : {home_only, whole}) {
+  for (const Reach reach : {kHomeOnly, whole}) {
     Expect(!Reaches(reach, places, kTrash));
     Expect(!Reaches(reach, places, kTrash + "/items/f"));
   }
-  for (const Reach reach : {home_trash, whole_trash}) {
+  for (const Reach reach : {kHomeWithTrash, kWholeWithTrash}) {
     Expect(Reaches(reach, places, kTrash));
     Expect(Reaches(reach, places, kTrash + "/items/f"));
   }

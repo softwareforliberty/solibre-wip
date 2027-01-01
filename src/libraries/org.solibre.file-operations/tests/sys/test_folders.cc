@@ -17,11 +17,13 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <ctime>
 #include <expected>
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <print>
 #include <string>
 #include <vector>
 
@@ -304,28 +306,37 @@ void TestAFolderWithNoWritePermissionIsNotWritable(const ScratchTree &tree) {
   // the folders away, goes into the tree and drops, as org.solibre.init's
   // tests do, then names the folders relative to the tree.
   const std::string root = tree.Root();
+  // The child's exit status says which step failed; 0 is success.
+  constexpr int kChownFailed = 2;
+  constexpr int kChdirFailed = 3;
+  constexpr int kDropFailed = 4;
+  constexpr int kOpenNotWritable = 5;
+  constexpr int kRoWritable = 6;
   const int status = RunInChild([&] {
     constexpr unsigned kNobody = 65534;
     for (const char *folder : {"open", "ro"}) {
       // The tree is the test's own, so no one moves it under the call.
       // flawfinder: ignore
       if (::chown((root + "/" + folder).c_str(), kNobody, kNobody) != 0) {
-        return 2;
+        return kChownFailed;
       }
     }
     if (::chdir(root.c_str()) != 0) {
-      return 3;
+      return kChdirFailed;
     }
     if (::setgroups(0, nullptr) != 0 || ::setgid(kNobody) != 0 ||
         ::setuid(kNobody) != 0) {
-      return 4;
+      return kDropFailed;
     }
     if (!folders.Writable("open")) {
-      return 5;
+      return kOpenNotWritable;
     }
-    return folders.Writable("ro") ? 6 : 0;
+    return folders.Writable("ro") ? kRoWritable : 0;
   });
 
+  if (status != 0) {
+    std::println(stderr, "nobody child exited {}", status);
+  }
   Expect(status == 0);
 }
 
