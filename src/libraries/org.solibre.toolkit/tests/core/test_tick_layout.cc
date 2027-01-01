@@ -1,7 +1,7 @@
 // Covers: slider-follow-ups R8, R9
 //
-// Which of a slider's tick marks show on a track of a length, and which of
-// those are the middle and the ends.
+// Which of a slider's tick marks show on a track of a length, which of those
+// are the middle and the ends, and where they are across the slider.
 #include "core/tick_layout.h"
 
 #include <algorithm>
@@ -18,12 +18,15 @@
 namespace {
 
 using solibre::testing::Expect;
+using solibre::toolkit::detail::Across;
 using solibre::toolkit::detail::MarkForm;
 using solibre::toolkit::detail::MarkInterval;
 using solibre::toolkit::detail::MarkList;
 using solibre::toolkit::detail::MarkValues;
 using solibre::toolkit::detail::ShownMark;
 using solibre::toolkit::detail::ShownMarks;
+using solibre::toolkit::detail::TickAcross;
+using solibre::toolkit::detail::TickLook;
 
 // The marks' values on 0 to `maximum`, as they show on a track of `length`.
 std::vector<double> Shown(const MarkForm &form, double length,
@@ -178,6 +181,127 @@ void TestAListsEndsAndMiddleAreItsValuesAtTheRangesEndsAndHalf() {
   }
 }
 
+// The knob is 16 across.
+constexpr double kKnob = 16;
+
+// A size of R27, with its row of R12's table: where every mark starts, from
+// the knob's center, how long a plain and a longer one are, and the
+// thickness by whether any is longer and whether the bar is in the middle.
+struct Size {
+  double length;
+  double gap;
+  double start;
+  double longer;
+  double longer_thickness;
+  double longer_off_center;
+  double plain_thickness;
+  double plain_off_center;
+};
+
+constexpr Size kRegular = {.length = 6,
+                           .gap = 4,
+                           .start = 12,
+                           .longer = 10,
+                           .longer_thickness = 44,
+                           .longer_off_center = 34,
+                           .plain_thickness = 36,
+                           .plain_off_center = 30};
+constexpr Size kCompact = {.length = 4,
+                           .gap = 2,
+                           .start = 10,
+                           .longer = 8,
+                           .longer_thickness = 36,
+                           .longer_off_center = 30,
+                           .plain_thickness = 28,
+                           .plain_off_center = 26};
+constexpr Size kAiry = {.length = 8,
+                        .gap = 6,
+                        .start = 14,
+                        .longer = 12,
+                        .longer_thickness = 52,
+                        .longer_off_center = 38,
+                        .plain_thickness = 44,
+                        .plain_off_center = 34};
+
+// The default look in `size`, with longer marks or none.
+TickLook Look(const Size &size, bool longer = true) {
+  TickLook look;
+  look.length = size.length;
+  look.gap = size.gap;
+  look.longer_middle = longer;
+  look.longer_ends = longer;
+  look.centered = true;
+  return look;
+}
+
+// Covers: slider-follow-ups R28
+void TestAnAppThatSetsNoChoiceGetsEveryDefault() {
+  const TickLook look;
+  Expect(!look.both_sides && look.longer_middle && look.longer_ends);
+  Expect(look.distance == 6 && look.centered);
+  Expect(look.length == 6 && look.gap == 4 && look.thickness == 1);
+  Expect(look.role == "slider.tick");
+}
+
+// Covers: slider-follow-ups R12
+void TestTheThicknessFollowsR12sTable() {
+  for (const Size &size : {kRegular, kCompact, kAiry}) {
+    for (const bool longer : {true, false}) {
+      const double thickness =
+          longer ? size.longer_thickness : size.plain_thickness;
+      TickLook look = Look(size, longer);
+      Expect(Across(look, kKnob).thickness == thickness);
+      look.both_sides = true;
+      Expect(Across(look, kKnob).thickness == thickness);
+      look.centered = false;
+      Expect(Across(look, kKnob).thickness == thickness);
+      look.both_sides = false;
+      Expect(Across(look, kKnob).thickness ==
+             (longer ? size.longer_off_center : size.plain_off_center));
+    }
+  }
+}
+
+// Covers: slider-follow-ups R12
+void TestOnlyOneSideNotCenteredMovesTheKnobFromTheMiddle() {
+  TickLook look = Look(kRegular);
+  Expect(!Across(look, kKnob).knob_center);
+  look.centered = false;
+  Expect(Across(look, kKnob).knob_center == 12);
+  look.both_sides = true;
+  Expect(!Across(look, kKnob).knob_center);
+}
+
+// Covers: slider-follow-ups R11, R13, R15
+void TestEveryMarkStartsItsSizesGapFromTheKnobsEdge() {
+  for (const Size &size : {kRegular, kCompact, kAiry}) {
+    Expect(Across(Look(size), kKnob).start == size.start);
+  }
+  // Clear of the focus ring, a band 2 wide round the knob.
+  Expect(Across(Look(kRegular), kKnob).start - (kKnob / 2) - 2 == 2);
+  Expect(Across(Look(kCompact), kKnob).start - (kKnob / 2) - 2 == 0);
+  Expect(Across(Look(kAiry), kKnob).start - (kKnob / 2) - 2 == 4);
+}
+
+// Covers: slider-follow-ups R11, R27
+void TestOnlyTheMarksChosenAreFourLonger() {
+  for (const Size &size : {kRegular, kCompact, kAiry}) {
+    const TickAcross both = Across(Look(size), kKnob);
+    Expect(both.length == size.length);
+    Expect(both.middle_length == size.longer);
+    Expect(both.end_length == size.longer);
+    TickLook look = Look(size);
+    look.longer_ends = false;
+    const TickAcross middle = Across(look, kKnob);
+    Expect(middle.middle_length == size.longer);
+    Expect(middle.end_length == size.length);
+    Expect(middle.thickness == size.longer_thickness);
+    const TickAcross none = Across(Look(size, false), kKnob);
+    Expect(none.middle_length == size.length);
+    Expect(none.end_length == size.length);
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -193,5 +317,10 @@ int main() {
   TestATrackUnderTheClosestDistanceShowsNoMarks();
   TestAListsMarksStayInTheOrderEndsMiddleAndFromTheLowestUp();
   TestAListsEndsAndMiddleAreItsValuesAtTheRangesEndsAndHalf();
+  TestAnAppThatSetsNoChoiceGetsEveryDefault();
+  TestTheThicknessFollowsR12sTable();
+  TestOnlyOneSideNotCenteredMovesTheKnobFromTheMiddle();
+  TestEveryMarkStartsItsSizesGapFromTheKnobsEdge();
+  TestOnlyTheMarksChosenAreFourLonger();
   return check_status();
 }

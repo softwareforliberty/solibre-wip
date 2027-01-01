@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -149,6 +150,30 @@ std::vector<ShownMark> ListMarks(const MarkValues &values,
 }
 
 }  // namespace
+
+TickAcross Across(const TickLook &look, double knob_size) {
+  // How much longer a longer mark is (R11).
+  constexpr double kExtra = 4;
+  // The knob's center from the edge when not in the middle, as in a slider
+  // with no marks (R12).
+  constexpr double kOffCenter = 12;
+  const double longer = look.length + kExtra;
+  TickAcross across = {
+      .knob_center = std::nullopt,
+      .start = (knob_size / 2) + look.gap,
+      .middle_length = look.longer_middle ? longer : look.length,
+      .end_length = look.longer_ends ? longer : look.length,
+      .length = look.length};
+  const double reach =
+      across.start + std::max(across.middle_length, across.end_length);
+  if (look.both_sides || look.centered) {
+    across.thickness = 2 * reach;
+  } else {
+    across.thickness = kOffCenter + reach;
+    across.knob_center = kOffCenter;
+  }
+  return across;
+}
 
 std::vector<ShownMark> ShownMarks(const MarkValues &values, double track_length,
                                   double distance) {
