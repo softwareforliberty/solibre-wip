@@ -20,6 +20,7 @@
 #include "application_cases.h"
 #include "core/ports.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
@@ -54,6 +55,7 @@ using solibre::toolkit::testing::ExpectOnlyAShownNormalWindowOwnsAPopUpMenu;
 using solibre::toolkit::testing::ExpectRemovingOneOfTwoMenusLeavesTheOtherValid;
 using solibre::toolkit::testing::FirstEnvironment;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
@@ -262,6 +264,48 @@ void TestClosingAWindowFromTheAppDoesNotEndRun() {
 
   Expect(harness.Run() == 1);
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
+// A label reading "one" in a window of its own.
+Label &LabelInAWindow(Harness &harness) {
+  const auto content =
+      harness.MakeWindow().SetContent(std::make_unique<Label>("one"));
+  Expect(content.has_value());
+  return content->get();
+}
+
+// The nodes of a window that closes in the turn that made them are never
+// sent: the transaction of another window's change goes without them, and they
+// take nothing from the next one's count.
+void TestAWindowClosedInItsFirstTurnLeavesTheOthersEditable() {
+  Harness harness;
+  Label &label = LabelInAWindow(harness);
+
+  InTurns(
+      harness,
+      {[&] {
+         Expect(label.SetText("two").has_value());
+         Window &brief = harness.MakeWindow();
+         Expect(brief.SetContent(std::make_unique<Label>("brief")).has_value());
+         brief.Close();
+       },
+       [&] { Expect(label.SetText("three").has_value()); }});
+}
+
+// A new session is not told of a window about to go, whose unsent nodes then
+// take nothing from the count of what it is told.
+void TestAWindowClosingAsASessionStartsLeavesTheOthersEditable() {
+  Harness harness;
+  Label &label = LabelInAWindow(harness);
+  Window &going = harness.MakeWindow();
+  going.OnClose([&going] {
+    Expect(going.SetContent(std::make_unique<Label>("last")).has_value());
+    return true;
+  });
+
+  InTurns(harness,
+          {[] {}, [] {}, [&] { Expect(label.SetText("two").has_value()); }},
+          {Messages(app::Close{2}, app::Session{4}), Messages()});
 }
 
 // Covers: desktop R47: no handler, or a handler that says yes, closes every
@@ -708,6 +752,8 @@ int main() {
   TestAWindowWithNoCloseHandlerClosesOnTheCloseButton();
   TestACloseHandlerThatSaysNoKeepsTheWindow();
   TestClosingAWindowFromTheAppDoesNotEndRun();
+  TestAWindowClosedInItsFirstTurnLeavesTheOthersEditable();
+  TestAWindowClosingAsASessionStartsLeavesTheOthersEditable();
   TestAQuitWithNoHandlerClosesEveryWindowAndRunGivesZero();
   TestAQuitTheHandlerAllowsClosesEveryWindow();
   TestAQuitTheHandlerRefusesChangesNothing();

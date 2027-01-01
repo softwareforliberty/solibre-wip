@@ -116,6 +116,19 @@ comment ([Dialog frame](#dialog-frame)).
   and keeps the old content when the scene refuses the new, `Hide(bool)`.
 - **Entry points:** `toolkit/api/content_slot.h`, private to the toolkit.
 
+### Turn's changes
+
+- **Job:** the count of the messages the next transaction holds, which the
+  scene limits to 4,096 (toolkit-demo R56). A node that leaves before it was
+  sent takes back exactly what it added to it, so that content rebuilt many
+  times in a turn, as a collapsible section's header is, counts once.
+- **Depends on:** the node model.
+- **Interface:** `PendingChanges::Add(more, node)` and `Drop(node)`, where
+  `node` is the `CountedChanges` a node keeps. `Reset` starts a new
+  transaction, so nothing a node added to an earlier one is taken back: the
+  nodes of a window that closes are left out of a transaction unsent.
+- **Entry points:** `toolkit/core/window_model.h`, private to the toolkit.
+
 ### GroupBox
 
 - **Job:** R11 to R14.
@@ -453,3 +466,4 @@ window.
 | 2026-12-31 | Stepper, Parts | New private call `Parts::ForgetTyping`, by which the stepper drops its field's typing steps on every commit, step and set | R28: the steps otherwise bring old text back over the new number |
 | 2026-12-31 | Stepper | `SetFirstFocus(bool)` added | The demo's stepper must not take the window's first focus (toolkit-showcase R31) |
 | 2027-01-01 | Number field, Number field model | Renamed from the stepper, with its class, files and demo section | The user's decision (spec change log) |
+| 2027-01-01 | Turn's changes | A node that leaves unsent takes back what it added to the turn's count, and nothing once that transaction has gone | Rebuilt content filled the turn; taking back after a transaction had gone wrapped the count and froze every window's edits |

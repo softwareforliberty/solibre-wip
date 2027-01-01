@@ -187,6 +187,13 @@ struct Placement {
   std::uint32_t row = 0;
 };
 
+/// What one node added to the count of a transaction's changes, and which
+/// transaction that was.
+struct CountedChanges {
+  std::uint64_t transaction = 0;
+  std::size_t messages = 0;
+};
+
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// Finds a node of a window by its id, or none: how a node finds itself again
@@ -546,6 +553,8 @@ class NodeState {
   std::string class_name_;
   // What the node adds to its window's counts.
   std::size_t counted_text_ = 0;
+  // What its joining and its area's text added to the turn's changes.
+  CountedChanges counted_changes_;
   std::vector<NodeState *> children_;
   std::vector<Message> grid_calls_;
   // The transitions and animations as they stand, and what the worker has not

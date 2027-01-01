@@ -43,15 +43,33 @@ class PendingChanges {
   [[nodiscard]] std::expected<void, Error> Room(std::size_t more) const;
   /// Counts `more` messages.
   void Add(std::size_t more) { count_ += more; }
-  /// Stops counting `fewer` messages that will not be sent after all.
-  void Drop(std::size_t fewer) { count_ -= fewer; }
+  /// Counts `more` messages for the node that keeps `node`.
+  void Add(std::size_t more, CountedChanges &node) {
+    if (node.transaction != transaction_) {
+      node = {.transaction = transaction_, .messages = 0};
+    }
+    node.messages += more;
+    count_ += more;
+  }
+  /// Stops counting what `node` added, which will not be sent after all.
+  /// What it added to a transaction that has gone is no longer counted.
+  void Drop(CountedChanges &node) {
+    if (node.transaction == transaction_) {
+      count_ -= node.messages;
+    }
+    node = {};
+  }
   /// Counts nothing: the transaction was sent.
-  void Reset() { count_ = 0; }
+  void Reset() {
+    count_ = 0;
+    ++transaction_;
+  }
   /// The messages counted.
   [[nodiscard]] std::size_t Count() const { return count_; }
 
  private:
   std::size_t count_ = 0;
+  std::uint64_t transaction_ = 0;
 };
 
 /// The kinds of window: only the desktop makes any but a normal one.

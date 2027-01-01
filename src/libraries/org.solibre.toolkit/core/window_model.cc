@@ -632,7 +632,6 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
 }
 
 void WindowModel::Join(NodeState &subtree) {
-  std::size_t messages = 0;
   for (NodeState *node : subtree.Subtree()) {
     node->window_ = this;
     node->id_ = TakeId();
@@ -646,10 +645,12 @@ void WindowModel::Join(NodeState &subtree) {
     counts_.text_bytes += node->counted_text_;
     counts_.motions += node->motions_.size();
     counts_.grids += node->NodeKind() == scene::Kind::kGrid ? 1 : 0;
-    messages += kMessagesPerNode + node->motions_.size();
-    messages += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
+    const bool text_unsent =
+        node->Area() != nullptr && node->Area()->HasUnsent();
+    pending_->Add(
+        kMessagesPerNode + node->motions_.size() + (text_unsent ? 1 : 0),
+        node->counted_changes_);
   }
-  pending_->Add(messages);
   // The nodes that now share this window with a node they are linked to
   // send their records again, for the link and the name it gives.
   RecordAll(PartnersOf(subtree));
@@ -711,13 +712,13 @@ void WindowModel::Leave(NodeState &subtree) {
     counts_.motions -= node->motions_.size();
     counts_.grids -= node->NodeKind() == scene::Kind::kGrid ? 1 : 0;
     // An id the worker was told of is its own until the removal is sent. A
-    // node it was not told of sends neither its add nor its set, which the
-    // turn's changes no longer count.
+    // node it was not told of sends nothing, so what it counted toward this
+    // turn's changes no longer counts.
     if (node->announced_) {
       release_after_flush_.push_back(node->id_);
     } else {
       free_.insert(node->id_);
-      pending_->Drop(kMessagesPerNode);
+      pending_->Drop(node->counted_changes_);
     }
     node->window_ = nullptr;
     node->id_ = 0;
@@ -774,7 +775,7 @@ void WindowModel::AreaOutQueued(NodeState &node) {
 }
 
 void WindowModel::AreaQueued(NodeState &node) {
-  pending_->Add(1);
+  pending_->Add(1, node.counted_changes_);
   dirty_.insert(node.id_);
 }
 

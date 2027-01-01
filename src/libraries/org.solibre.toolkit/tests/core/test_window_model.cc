@@ -1354,6 +1354,40 @@ void TestANodeThatLeavesUnsentNoLongerCounts() {
   Expect(window.pending.Count() == 2);
 }
 
+// A transition of the fill over `duration`.
+app::SetTransition FillTransition(const std::string &duration) {
+  app::SetTransition transition;
+  transition.property = app::Property::kFill;
+  transition.duration = duration;
+  return transition;
+}
+
+// All a node counted before it was sent goes with it: its motions and its
+// area's text too, so rebuilding them many times in a turn counts nothing.
+void TestANodeThatLeavesUnsentTakesAllItCounted() {
+  Window window;
+  const Node box = MakeNode(Kind::kBox);
+  Expect(box->AddMotion(FillTransition("100")).has_value());
+  const Node area = MakeNode(Kind::kTextArea);
+  Expect(window.model.Root().Adopt(*box).has_value());
+  Expect(window.model.Root().Adopt(*area).has_value());
+  area->AreaSetQueued();
+  window.model.Root().Release(*box);
+  window.model.Root().Release(*area);
+  Expect(window.pending.Count() == 2);
+}
+
+// A transaction that went without a node, as a closing window's does, already
+// stopped counting it: the node then takes nothing from the next one's count.
+void TestANodeLeftOutOfASentTransactionTakesNothingBack() {
+  Window window;
+  const Node box = Add(window.model.Root(), Kind::kBox);
+  window.pending.Reset();
+  window.pending.Add(5);
+  window.model.Root().Release(*box);
+  Expect(window.pending.Count() == 5);
+}
+
 void TestAnEditOfASentNodeCountsAsOneChange() {
   Window window;
   const Node box = Add(window.model.Root(), Kind::kBox);
@@ -1364,14 +1398,6 @@ void TestAnEditOfASentNodeCountsAsOneChange() {
                .has_value());
   }
   Expect(window.pending.Count() == 1);
-}
-
-// A transition of the fill over `duration`.
-app::SetTransition FillTransition(const std::string &duration) {
-  app::SetTransition transition;
-  transition.property = app::Property::kFill;
-  transition.duration = duration;
-  return transition;
 }
 
 void TestAMotionCountsAsOneChangeEach() {
@@ -2383,6 +2409,8 @@ int main() {
   TestASubtreeThatWouldGoTooDeepIsRefusedWhole();
   TestMoreThan4096ChangesInOneTurnAreRefused();
   TestANodeThatLeavesUnsentNoLongerCounts();
+  TestANodeThatLeavesUnsentTakesAllItCounted();
+  TestANodeLeftOutOfASentTransactionTakesNothingBack();
   TestAnEditOfASentNodeCountsAsOneChange();
   TestAMotionCountsAsOneChangeEach();
   TestTheModelCountsMotionsAndRefusesThe257th();
