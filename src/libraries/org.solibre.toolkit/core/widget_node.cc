@@ -151,7 +151,7 @@ void WidgetNode::Hovered(bool inside) {
   handler(inside);
 }
 
-void WidgetNode::OnFlipped(std::function<void(bool)> handler) {
+void WidgetNode::OnFlipped(std::function<void()> handler) {
   on_flipped_ = std::move(handler);
 }
 
@@ -175,7 +175,7 @@ void WidgetNode::Settle() {
   }
   // A copy, so that the handler may destroy its control.
   const auto handler = on_flipped_;
-  handler(now != 0);
+  handler();
 }
 
 void WidgetNode::OnBoxSized(

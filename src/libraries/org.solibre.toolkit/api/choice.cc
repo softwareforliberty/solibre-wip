@@ -121,7 +121,7 @@ CheckState Checkbox::State() const {
 }
 
 void Checkbox::OnToggled(std::function<void(CheckState)> handler) {
-  Node().OnFlipped([this, handler = std::move(handler)](bool /*on*/) {
+  Node().OnFlipped([this, handler = std::move(handler)] {
     if (handler) {
       handler(State());
     }
@@ -182,7 +182,7 @@ RadioGroup::RadioGroup()
                                                   detail::RadioGroupLook())) {
   NameClass("RadioGroup");
   Node().ReadState([this] { return Selected(); });
-  Node().OnFlipped([this](bool /*on*/) {
+  Node().OnFlipped([this] {
     // A copy, so that the handler may destroy its group.
     if (const auto handler = on_selected_) {
       handler(Selected());

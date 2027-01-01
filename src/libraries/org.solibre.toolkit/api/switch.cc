@@ -78,7 +78,11 @@ std::expected<void, Error> Switch::SetOn(bool on) {
 bool Switch::IsOn() const { return track_->Node().State().Props().on; }
 
 void Switch::OnFlipped(std::function<void(bool)> handler) {
-  track_->Node().OnFlipped(std::move(handler));
+  track_->Node().OnFlipped([this, handler = std::move(handler)] {
+    if (handler) {
+      handler(IsOn());
+    }
+  });
 }
 
 }  // namespace solibre::toolkit

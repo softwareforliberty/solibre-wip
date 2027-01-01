@@ -106,9 +106,8 @@ class WidgetNode final : public NodeEvents {
   void OnHovered(std::function<void(bool)> handler);
   /// Runs the hover handler.
   void Hovered(bool inside) override;
-  /// Sets what runs when the user's input changes a flip control, given
-  /// whether its state is then other than 0.
-  void OnFlipped(std::function<void(bool)> handler);
+  /// Sets what runs when the user's input changes a flip control.
+  void OnFlipped(std::function<void()> handler);
   /// Makes the node a flip control's, whose state `read` gives as one number:
   /// on or off, or the selected option's index. The app knows the one it
   /// gives now (controls-state-in-app-part-1 R9).
@@ -200,7 +199,7 @@ class WidgetNode final : public NodeEvents {
   std::function<void()> on_submitted_;
   std::function<void(const RowsChange &)> on_rows_wanted_;
   std::function<void(bool)> on_hovered_;
-  std::function<void(bool)> on_flipped_;
+  std::function<void()> on_flipped_;
   // A flip control's reader, empty for any other node, and the state the app
   // knows.
   std::function<std::size_t()> read_state_;
