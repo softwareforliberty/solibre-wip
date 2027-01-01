@@ -103,10 +103,10 @@ struct NumberField::State {
   }
 
   // Steps the way of `button`, on a click of it. The app doesn't check that a
-  // clicked button is enabled, so a click sent before it was disabled still
-  // arrives.
+  // clicked button is enabled and shown, so a click sent before it was
+  // disabled or hidden still arrives.
   void Click(const Button &button, detail::StepDirection direction) {
-    if (button.IsEnabledInWindow()) {
+    if (detail::Parts::Node(button).State().HearsInput()) {
       Report(model.Step(direction));
     }
   }

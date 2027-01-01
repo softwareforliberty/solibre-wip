@@ -282,6 +282,35 @@ void TestAClickOnADisabledSectionChangesNothing() {
   Expect(section.IsExpanded() && heard == 0);
 }
 
+// Covers: basic-widgets R16: the click on the inner header was made while it
+// still showed, and comes once the outer section has hidden it.
+void TestAClickThatComesOnceTheSectionIsHiddenChangesNothing() {
+  constexpr std::uint32_t kInnerHeader = 8;
+  Harness harness;
+  CollapsibleSection &outer = Place(harness, "Sound");
+  auto made = CollapsibleSection::Make(harness.App(), "Inner");
+  Expect(made.has_value());
+  auto placed = outer.SetContent(std::move(*made));
+  Expect(placed.has_value());
+  const CollapsibleSection &inner = placed->get();
+  int heard = 0;
+  placed->get().OnToggled([&heard](bool) { ++heard; });
+
+  Expect(harness.Run({Messages(app::Region{.window = 1,
+                                           .region = kHeader,
+                                           .kind = app::RegionKind::kClicked,
+                                           .count = 1},
+                               app::Region{.window = 1,
+                                           .region = kInnerHeader,
+                                           .kind = app::RegionKind::kClicked,
+                                           .count = 1})}) == 1);
+
+  Expect(ParentOf(harness, ParentOf(harness, NodeWithText(harness, "Inner"))) ==
+         kInnerHeader);
+  Expect(!outer.IsExpanded());
+  Expect(inner.IsExpanded() && heard == 0);
+}
+
 // R17
 void TestSetExpandedTellsNoHandler() {
   Harness harness;
@@ -327,6 +356,7 @@ int main() {
   TestAnExpandedSectionWithNoContentKeepsItsBoxHidden();
   TestASectionWithNoContentStillToggles();
   TestAClickOnADisabledSectionChangesNothing();
+  TestAClickThatComesOnceTheSectionIsHiddenChangesNothing();
   TestSetExpandedTellsNoHandler();
   TestTheFocusRingSettingDoesNotCoverTheContent();
   return check_status();

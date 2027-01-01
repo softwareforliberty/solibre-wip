@@ -22,6 +22,7 @@
 #include "in_turns.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/box.h"
+#include "solibre/toolkit/collapsible_section.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/modifiers.h"
@@ -40,6 +41,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Box;
+using solibre::toolkit::CollapsibleSection;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::NumberField;
@@ -51,6 +53,8 @@ using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::NodeWithText;
+using solibre::toolkit::testing::ParentOf;
 using solibre::toolkit::testing::RegionClicked;
 using solibre::toolkit::testing::SentOf;
 using solibre::toolkit::testing::SubmitField;
@@ -381,6 +385,29 @@ void TestAClickOnADisabledNumberFieldDoesNothing() {
   Expect(number_field.Value() == 5);
 }
 
+// Covers: basic-widgets R16: the click on the up button was made while it
+// still showed, and comes once its section has hidden it.
+void TestAClickThatComesOnceTheNumberFieldIsHiddenDoesNothing() {
+  // In a section, 1, whose header is 2, the up button's id.
+  constexpr std::uint32_t kHiddenUp = 10;
+  Harness harness;
+  auto made = CollapsibleSection::Make(harness.App(), "Sound");
+  Expect(made.has_value());
+  auto section = harness.MakeWindow().SetContent(std::move(*made));
+  Expect(section.has_value());
+  auto placed = section->get().SetContent(std::make_unique<NumberField>());
+  Expect(placed.has_value());
+  std::vector<double> heard;
+  Listen(placed->get(), heard);
+
+  Expect(harness.Run({Messages(RegionClicked(1, 2),
+                               RegionClicked(1, kHiddenUp))}) == 1);
+
+  Expect(ParentOf(harness, NodeWithText(harness, "\xE2\x96\xB2")) == kHiddenUp);
+  Expect(!section->get().IsExpanded());
+  Expect(heard.empty() && placed->get().Value() == 0);
+}
+
 // A key sent while the worker's focus is the field.
 app::Key KeyOnField(std::uint32_t keysym, bool pressed, bool repeat = false,
                     std::uint8_t modifiers = 0) {
@@ -545,6 +572,7 @@ int main() {
   TestAClickCommitsThenStepsAndTellsTheHandlerOnceWithTheFinalValue();
   TestAClickThatLeavesTheValueAsItWasCallsNothing();
   TestAClickOnADisabledNumberFieldDoesNothing();
+  TestAClickThatComesOnceTheNumberFieldIsHiddenDoesNothing();
   TestTheHandlerMaySetTheValueOrDestroyTheNumberField();
   TestUpAndDownStepOnAPressAndEachRepeat();
   TestAKeyCommitsEvenWhenItsButtonIsDisabled();

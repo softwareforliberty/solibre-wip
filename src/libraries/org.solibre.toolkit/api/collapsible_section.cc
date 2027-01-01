@@ -108,8 +108,9 @@ std::expected<std::reference_wrapper<Widget>, Error> CollapsibleSection::Place(
 }
 
 void CollapsibleSection::Click() {
-  // The toolkit passes on every click the worker reports.
-  if (!IsEnabledInWindow()) {
+  // The toolkit passes on every click the worker reports, also one made
+  // before the section was disabled or hidden.
+  if (!Node().State().HearsInput()) {
     return;
   }
   SetExpanded(!expanded_);
