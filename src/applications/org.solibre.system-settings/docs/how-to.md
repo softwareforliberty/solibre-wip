@@ -15,10 +15,11 @@ nothing.
 
 ## Leave it running when it is stopped
 
-If System Settings stops responding, its switch still flips under your click, but
-the system does not change until System Settings runs again. Then it switches once,
-to the switch's last state, and never through the states between. If the window goes
-first, the flip is lost and the system keeps its look.
+If System Settings stops responding, its switch does not move under your click until
+System Settings runs again. Then the switch and the system change once, to the state
+your clicks end in, and never through the states between; an even number of clicks
+changes nothing. If the window goes first, the clicks are lost and the system keeps
+its look.
 
 ## See why a switch has no effect
 

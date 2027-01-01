@@ -23,13 +23,13 @@ the system's own applications folder, by the bundle and not by the app's id, so 
 in `/applications/` that copies the id still has none. A request without the right is
 a protocol error for the display, and the toolkit refuses it before it is sent.
 
-## Why a flip does not wait
+## Why a flip waits for the app
 
-The worker flips the switch the moment you click, as it moves a text field's caret,
-and then tells the app. What the flip does, asking for the variant, waits for the
-app. If the app is stopped, several flips wait and only the last is heard, so the
-screen changes once when the app runs again. The app's own `SetOn` carries the number
-of the last flip it heard, so it never undoes a flip it has not seen.
+The switch's state is the app's: the worker sends the app your click, the toolkit
+turns the switch over and the worker draws it (ADR 0048). So the switch never shows a
+state whose variant nothing has asked for. If the app is stopped, the switch stays as
+it is and your clicks wait. When the app runs again only the state they end in is
+heard, so the screen changes at most once.
 
 ## Why no message comes back for its own flip
 

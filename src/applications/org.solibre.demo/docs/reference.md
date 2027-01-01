@@ -51,7 +51,8 @@ and `Redo`.
 | Tab, Shift+Tab | moves the focus; the sidebar list is one stop |
 | Up, Down, Home, End | in the sidebar list, move among its rows and show their pages |
 | Left, Right | in the sidebar list, collapse and expand a page's sections |
-| Space | presses the focused button, flips a checkbox, selects a radio option |
+| Space | presses the focused button, flips a checkbox |
+| Up, Down, Left, Right | on a radio group, select the previous or next option |
 | Left, Right, Home, End | move the caret in a field |
 | Alt+Left, Alt+Right | moves by a word |
 | Super+Left, Super+Right | moves to the start, the end of the text |
