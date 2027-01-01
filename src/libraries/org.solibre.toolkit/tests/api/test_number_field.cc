@@ -3,8 +3,10 @@
 // The number field through the public API: a field with an up and a down button
 // at its end, what the app sets and reads, what the buttons and typed text
 // show, what commits and clicks tell the app, the field's names and focus, and
-// the number field disabled as a whole. jscpd:ignore-start (each file names the
-// headers it uses, as the include check asks)
+// the number field disabled as a whole.
+
+// jscpd:ignore-start (each file names the headers it uses, as the include check
+// asks)
 #include <cstdint>
 #include <initializer_list>
 #include <memory>

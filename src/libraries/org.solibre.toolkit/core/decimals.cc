@@ -1,3 +1,4 @@
+// Rounds, writes and reads numbers with a set count of decimal places.
 #include "decimals.h"
 
 #include <algorithm>

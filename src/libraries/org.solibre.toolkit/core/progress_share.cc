@@ -1,3 +1,4 @@
+// A progress bar's share of its track and its percentage's text.
 #include "progress_share.h"
 
 #include <algorithm>

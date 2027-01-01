@@ -1,3 +1,5 @@
+// The number field: a text field with an up and a down button (basic-widgets
+// R20 to R29).
 #include <solibre/toolkit/number_field.h>
 
 #include <cstdint>
@@ -66,17 +68,6 @@ std::unique_ptr<Button> StepButton(const std::string &text,
 // Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct NumberField::State {
-  detail::NumberFieldModel model;
-  std::unique_ptr<TextField> field = std::make_unique<TextField>();
-  std::unique_ptr<Column> buttons = std::make_unique<Column>();
-
-  // The buttons, which `buttons` owns.
-  Button *up = nullptr;
-  Button *down = nullptr;
-  std::function<void(double)> on_changed;
-  // The keys whose press stepped, whose release is the number field's too.
-  std::set<std::uint32_t> taken;
-
   // Steps on a press or repeat of Up or Down with no modifier held: whether it
   // took `key`. The release is taken too, with whatever is held by then.
   bool TakeKey(const Key &key) {
@@ -132,6 +123,16 @@ struct NumberField::State {
     Ignore(up->SetEnabled(model.CanStep(detail::StepDirection::kUp)));
     Ignore(down->SetEnabled(model.CanStep(detail::StepDirection::kDown)));
   }
+
+  detail::NumberFieldModel model;
+  std::unique_ptr<TextField> field = std::make_unique<TextField>();
+  std::unique_ptr<Column> buttons = std::make_unique<Column>();
+  // The buttons, which `buttons` owns.
+  Button *up = nullptr;
+  Button *down = nullptr;
+  std::function<void(double)> on_changed;
+  // The keys whose press stepped, whose release is the number field's too.
+  std::set<std::uint32_t> taken;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

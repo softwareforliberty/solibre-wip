@@ -52,16 +52,6 @@ Animation BarAnimation() {
 // The parts beside the bar. Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct ProgressBar::State {
-  Box track;
-  Box rest;
-  // The percentage's cell, in the root only while the label is shown.
-  Box cell;
-  Label widest{""};
-  Label percentage{""};
-  std::optional<double> value;
-  bool shown = false;
-  int places = 0;
-
   // Gives the label's texts what the value and places say.
   [[nodiscard]] std::expected<void, Error> Write() {
     return All(
@@ -84,6 +74,16 @@ struct ProgressBar::State {
     return value ? bar.StopAnimation(Property::kOffset)
                  : bar.Animate(Property::kOffset, BarAnimation());
   }
+
+  Box track;
+  Box rest;
+  // The percentage's cell, in the root only while the label is shown.
+  Box cell;
+  Label widest{""};
+  Label percentage{""};
+  std::optional<double> value;
+  bool shown = false;
+  int places = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

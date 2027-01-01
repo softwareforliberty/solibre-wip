@@ -26,9 +26,9 @@ namespace solibre::toolkit::testing {
   return pixels;
 }
 
-/// `colour` as a pixel of an image, without its alpha.
-[[nodiscard]] inline std::uint32_t PixelOf(const display::Colour &colour) {
-  return display::testing::Rgb(colour.red, colour.green, colour.blue);
+/// `color` as a pixel of an image, without its alpha.
+[[nodiscard]] inline std::uint32_t PixelOf(const display::Colour &color) {
+  return display::testing::Rgb(color.red, color.green, color.blue);
 }
 
 }  // namespace solibre::toolkit::testing

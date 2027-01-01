@@ -6,6 +6,7 @@
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>

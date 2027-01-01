@@ -1,3 +1,6 @@
+// The group box: an outlined box with a title over its content (basic-widgets
+// R11 to R14).
+
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <solibre/toolkit/group_box.h>

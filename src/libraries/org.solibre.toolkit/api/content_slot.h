@@ -16,6 +16,8 @@
 
 namespace solibre::toolkit::detail {
 
+/// One replaceable content widget in a box of its own, which is hidden or
+/// shown as one.
 class ContentSlot {
  public:
   /// The box the content is in, which the widget with the slot joins under

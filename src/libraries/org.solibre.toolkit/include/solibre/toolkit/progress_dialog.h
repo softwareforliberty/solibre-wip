@@ -1,6 +1,7 @@
 // A dialog that shows how far some work has got (basic-widgets R35 to R39).
 #ifndef SOLIBRE_TOOLKIT_PROGRESS_DIALOG_H_
 #define SOLIBRE_TOOLKIT_PROGRESS_DIALOG_H_
+
 // jscpd:ignore-start (each header names the toolkit headers it uses, as the
 // include check asks)
 #include <expected>

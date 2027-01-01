@@ -439,22 +439,22 @@ std::uint32_t PixelAt(const solibre::display::testing::Image &image,
          0xFFFFFFU;
 }
 
-// Whether a pixel of `box` is exactly `colour`, as the middle of a text's
+// Whether a pixel of `box` is exactly `color`, as the middle of a text's
 // strokes is. The rounded corners are left out, as they show the window's
 // background, which a text may share its color with.
 bool Holds(const solibre::display::testing::Image &image, const RectF &box,
-           std::uint32_t colour) {
+           std::uint32_t color) {
   constexpr float kRadius = 6;
   const RectF between{.x = box.x + kRadius,
                       .y = box.y,
                       .width = box.width - (2 * kRadius),
                       .height = box.height};
-  return std::ranges::any_of(PixelsIn(image, between), [colour](auto pixel) {
-    return (pixel & 0xFFFFFFU) == colour;
+  return std::ranges::any_of(PixelsIn(image, between), [color](auto pixel) {
+    return (pixel & 0xFFFFFFU) == color;
   });
 }
 
-// Covers: basic-widgets R1, R20: a field with the two buttons one above the
+// Covers: basic-widgets R20: a field with the two buttons one above the
 // other at its end, in the theme's colors in light and in dark.
 void TestTheLookInLightAndDark() {
   Rig rig;
@@ -475,17 +475,17 @@ void TestTheLookInLightAndDark() {
   Expect(down.x == up.x && down.y == up.y + up.height);
   for (const Variant variant : {Variant::kLight, Variant::kDark}) {
     const auto image = rig.Worker().Drawn(tree, kSize, variant);
-    const auto colour = [&rig, variant](const char *role) {
+    const auto color = [&rig, variant](const char *role) {
       return PixelOf(solibre::display::ResolveColour(rig.Worker().ThemeOf(),
                                                      variant, role));
     };
     // The border is the field's edge, and its fill lies before its text.
-    Expect(PixelAt(image, field, 0) == colour("field.border"));
-    Expect(PixelAt(image, field, 4) == colour("field.fill"));
-    Expect(Holds(image, field, colour("text.body")));
+    Expect(PixelAt(image, field, 0) == color("field.border"));
+    Expect(PixelAt(image, field, 4) == color("field.fill"));
+    Expect(Holds(image, field, color("text.body")));
     for (const RectF &button : {up, down}) {
-      Expect(PixelAt(image, button, 3) == colour("button.fill"));
-      Expect(Holds(image, button, colour("button.text")));
+      Expect(PixelAt(image, button, 3) == color("button.fill"));
+      Expect(Holds(image, button, color("button.text")));
     }
   }
 }

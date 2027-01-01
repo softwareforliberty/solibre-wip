@@ -1,3 +1,4 @@
+// A number field's value, range and typed text.
 #include "number_field_model.h"
 
 #include <algorithm>

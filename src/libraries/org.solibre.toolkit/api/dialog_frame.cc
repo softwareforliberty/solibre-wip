@@ -1,3 +1,5 @@
+// The frame every dialog is made in: its window, card, buttons and the ways
+// out of it.
 #include "dialog_frame.h"
 
 // jscpd:ignore-start (each file names the headers it uses)

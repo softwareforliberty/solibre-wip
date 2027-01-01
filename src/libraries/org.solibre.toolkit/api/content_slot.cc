@@ -1,3 +1,4 @@
+// One replaceable content widget in a box of its own.
 #include "content_slot.h"
 
 // jscpd:ignore-start (each file names the headers it uses, as the include check

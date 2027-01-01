@@ -1,6 +1,7 @@
 // A dialog that asks for one line of text (basic-widgets R30 to R34).
 #ifndef SOLIBRE_TOOLKIT_INPUT_DIALOG_H_
 #define SOLIBRE_TOOLKIT_INPUT_DIALOG_H_
+
 // jscpd:ignore-start (each header names the toolkit headers it uses, as the
 // include check asks)
 #include <expected>

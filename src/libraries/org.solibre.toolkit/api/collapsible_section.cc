@@ -1,3 +1,6 @@
+// The collapsible section: a header button over content it shows or hides
+// (basic-widgets R15 to R19).
+
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <solibre/toolkit/collapsible_section.h>

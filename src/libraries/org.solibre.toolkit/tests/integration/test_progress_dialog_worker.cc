@@ -128,12 +128,12 @@ void ExpectHalfFilled(JoinedRig &rig, const SizeD &size) {
   Expect(BoxOf(layout, kBar).width == track.width / 2);
   for (const Variant variant : {Variant::kLight, Variant::kDark}) {
     const auto image = rig.Worker().Drawn(SceneOf(rig), size, variant);
-    const auto colour = [&rig, variant](const char *role) {
+    const auto color = [&rig, variant](const char *role) {
       return PixelOf(solibre::display::ResolveColour(rig.Worker().ThemeOf(),
                                                      variant, role));
     };
-    Expect(PixelAt(image, track, 0.25) == colour("progress.bar"));
-    Expect(PixelAt(image, track, 0.75) == colour("progress.track"));
+    Expect(PixelAt(image, track, 0.25) == color("progress.bar"));
+    Expect(PixelAt(image, track, 0.75) == color("progress.track"));
   }
 }
 
