@@ -20,7 +20,7 @@ pass its `OnSubmitted` to the dialog's default answer itself: today Enter in
 such a field would not press the default button.
 
 A click on any `Button`, Tab stop or not, leaves the focus in the field, so
-**the Stepper can't rely on focus loss to check typed text before a button
+**the number field can't rely on focus loss to check typed text before a button
 steps**. `Parts::SetFocusStop(box, &field)` takes the box's buttons out of the
 Tab order.
 
@@ -92,7 +92,7 @@ closing a panel window, then `Window::OnKey` [1].
   `TestUpAndDownSelectTheNeighboursSkippingSeparatorsAndStopAtTheEnds`
   (`tk/tests/api/test_select.cc:188`).
 - `SearchField` uses the older window-wide `SetKeyTaker` and checks
-  `HasFocus()` itself. [11] The focus taker suits a Stepper better: it runs
+  `HasFocus()` itself. [11] The focus taker suits a number field better: it runs
   only for its own focus, and before a list's keys.
 - The grid's cell editor hears Up and Down through a grid-only path in
   `Dispatch` [12], so it isn't a pattern for a plain field.
@@ -162,7 +162,7 @@ closing a panel window, then `Window::OnKey` [1].
 
 **What the two widgets need, from the above**
 
-- **Stepper:** a taker for Up and Down; the check of typed text on
+- **Number field:** a taker for Up and Down; the check of typed text on
   `OnSubmitted`, on `OnFocusChanged(false)`, and before every step, by key or
   button; `SetFocusStop` for its buttons. If text must also be checked when
   the window loses keyboard focus, closes, or the field is removed, no field
