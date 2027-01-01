@@ -1,5 +1,3 @@
-// Covers: files-whole-filesystem R11
-//
 // The fake folder source the apps' core tests use answers `Writable` as the
 // port says: a folder is writable unless the test listed it as not.
 #include <string>
