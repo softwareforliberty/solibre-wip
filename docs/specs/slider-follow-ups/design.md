@@ -113,7 +113,8 @@ there is no new decision record. ADRs
 
 ### Looks (`<K>/core/looks.*`)
 
-- **Job here:** the records of the new boxes. **Depends on:** as today.
+- **Job here:** the records of the new boxes. **Depends on:** as today, and
+  Tick layout, for `kPlainSliderThickness`.
 - **Interface:** `SliderLineLook` takes an optional center for a bar that isn't
   centered; without one it gives today's record (R19). New: a look each for
   the marks' line, a cell of it and a mark.
@@ -393,3 +394,4 @@ a rule for them would be a gate change for little gain:
 | 2027-01-01 | Stack sidebar (new, R35) | The strip is made only while the pane is compact | Making it in the demo's first turn took the turn past the limit of 4,096 changes |
 | 2027-01-01 | Demo (Testing) | The check at 360 units wide is in `test_demo_worker.cc` | `test_demo_window.cc` runs over a fake platform, which lays nothing out |
 | 2027-01-01 | Display worker (new) | A window's scene notes the boxes that ask for their size when it is shown, not only on a later commit | A window that committed nothing more showed a slider with no marks (R10). Approved by the user |
+| 2027-01-01 | Looks | It depends on Tick layout too | A slider's line is as thick as `kPlainSliderThickness`, which `tick_layout.h` holds |
