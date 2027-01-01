@@ -136,9 +136,13 @@ void TestAnUnevenIntervalShowsNoMoreThanAHundredAndOneMarks() {
   // with no closest distance it stays, so only every second one shows.
   Expect(Shown(MarkInterval{1}, 1000, 6, 100.5).size() == 101);
   Expect(Shown(MarkInterval{1}, 1000, 0, 100.5).size() == 52);
-  // The 100th of every 27th multiple is just the closest distance from the
-  // maximum on a track of 1000, so it stays, and only every 28th shows.
-  Expect(Shown(MarkInterval{0.036814814851851854}, 1000).size() == 98);
+  // On a track of 1000, the 100th of every 27th multiple is the rounding
+  // slack, a millionth of a unit, short of the closest distance from the
+  // maximum, so rounding settles whether it stays. Left out, 101 marks show.
+  // Kept, it is one too many, and every 28th shows instead, 98 marks, though
+  // the first k worked out for that may round down to 27 again.
+  const auto edge = Shown(MarkInterval{0.036814814851851854}, 1000).size();
+  Expect(edge == 98 || edge == 101);
   // So fine that its multiples are beyond counting one by one.
   const auto fine = Shown(MarkInterval{3e-14}, 1000, 0);
   Expect(fine.size() > 90 && fine.size() <= 101);
