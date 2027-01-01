@@ -1,4 +1,4 @@
-// Covers: toolkit-showcase R17, R18, R19, R20, R21
+// Covers: toolkit-showcase R17, R18, R19, R20, R21; slider-follow-ups R35
 //
 // The stack sidebar's modes through the public API, against the fake worker:
 // the mode the app sets and its refusals, the compact strip, the hidden pane
@@ -43,6 +43,7 @@ using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Icon;
 using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::kRowFill;
 using solibre::toolkit::testing::kRowFilled;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
@@ -398,6 +399,63 @@ void TestACompactSidebarShowsAnIconButtonForEachPageRowInPlaceOfTheList() {
     Expect(sent.ShownButtons(title).empty());
   }
   Expect(sent.PaneWidth() == 48);
+}
+
+// Names the first page of the rig `Delta`.
+void RenameAlpha(const Rig &rig) {
+  Expect(rig.sidebar
+             ->SetPage(0, {.title = "Delta",
+                           .icon = Icon(),
+                           .header = "Pages",
+                           .keywords = {},
+                           .children = {}})
+             .has_value());
+}
+
+// Covers: slider-follow-ups R35: a stack sidebar that is not compact makes no
+// strip, whatever pages are set and footer rows added.
+void TestASidebarThatIsNotCompactMakesNoStrip() {
+  const Sent sent = Probe([](const Rig &rig) {
+    rig.sidebar->SetSearch(true);
+    Expect(rig.sidebar->AddFooterAction("Help", Icon(), [] {}).has_value());
+  });
+
+  for (const char *title : {"Search", "Alpha", "Beta", "Gamma", "Help"}) {
+    Expect(sent.WithTooltip(title).empty(), title);
+  }
+}
+
+// Covers: slider-follow-ups R35: a strip made as the sidebar turns compact has
+// every row set before, the footer's too, and fills the icon of the page shown.
+void TestASidebarTurnedCompactShowsTheRowsAsTheyAreThen() {
+  const Sent sent = RunCompact([](const Rig &rig) {
+    Expect(rig.sidebar->AddFooterAction("Help", Icon(), [] {}).has_value());
+    Expect(rig.stack->SetShown(2).has_value());
+  });
+
+  for (const char *title : {"Alpha", "Beta", "Gamma", "Help"}) {
+    Expect(sent.Shown(sent.Tip(title)), title);
+  }
+  Expect(sent.FillOf(sent.Tip("Gamma")) == kRowFilled);
+  Expect(sent.FillOf(sent.Tip("Alpha")) == kRowFill);
+}
+
+// Covers: slider-follow-ups R35: a page set while the sidebar is compact shows
+// in the strip at once; one set after it has left waits for it to be compact
+// again.
+void TestOnlyACompactSidebarsStripFollowsItsPages() {
+  const Sent compact = RunCompact(RenameAlpha);
+  Expect(compact.Shown(compact.Tip("Delta")));
+  Expect(compact.WithTooltip("Alpha").empty());
+
+  const auto leave = [](const Rig &rig) {
+    Expect(rig.sidebar->SetMode(SidebarMode::Compact()).has_value());
+    Expect(rig.sidebar->SetMode(SidebarMode::Full()).has_value());
+    RenameAlpha(rig);
+  };
+  Expect(Probe(leave).WithTooltip("Delta").empty());
+  const Sent back = RunCompact(leave);
+  Expect(back.Shown(back.Tip("Delta")));
 }
 
 // Covers: R17: each header of a compact stack sidebar is a line as wide as the
@@ -757,11 +815,22 @@ void TestTheSearchButtonOfACompactSidebarSwitchesToFullAndFocusesTheField() {
              });
 }
 
+// The search button of an auto rig's strip, which is made as a medium width
+// turns the pane compact.
+std::uint32_t SearchButtonAtAMediumWidth() {
+  return RunWith(AutoModeWithSearch,
+                 [](const Sent & /*probe*/) {
+                   return std::vector<Batch>{Resized(600)};
+                 })
+      .Tip("Search");
+}
+
 // Covers: R18, R20: at a medium width the search button of an auto stack
 // sidebar opens the overlay with the search field focused.
 void TestTheSearchButtonOfAnAutoSidebarAtAMediumWidthOpensTheOverlayOnTheField() {
-  const Sent sent = RunWith(AutoModeWithSearch, [](const Sent &probe) {
-    return std::vector<Batch>{Resized(600), Click(probe.Tip("Search"))};
+  const Sent sent = RunWith(AutoModeWithSearch, [](const Sent & /*probe*/) {
+    return std::vector<Batch>{Resized(600),
+                              Click(SearchButtonAtAMediumWidth())};
   });
 
   Expect(sent.ListShown());
@@ -772,8 +841,9 @@ void TestTheSearchButtonOfAnAutoSidebarAtAMediumWidthOpensTheOverlayOnTheField()
 // Escape in one with text empties it first is the search field's own case,
 // tests/api/test_search_field.cc: the fake worker has no fonts to type with.)
 void TestEscapeInAnEmptySearchFieldClosesTheOverlay() {
-  const Phase open = [](const Sent &first) {
-    return std::vector<Batch>{Resized(600), Click(first.Tip("Search"))};
+  const Phase open = [](const Sent & /*first*/) {
+    return std::vector<Batch>{Resized(600),
+                              Click(SearchButtonAtAMediumWidth())};
   };
   const Phase focus_and_escape = [](const Sent &opened) {
     return std::vector<Batch>{
@@ -811,6 +881,9 @@ int main() {
   TestAutoThresholdsOutOfRangeOrNotNarrowBelowWideAreRefused();
   TestACompactSidebarShowsAnIconButtonForEachPageRowInPlaceOfTheList();
   TestEachHeaderOfACompactSidebarIsALineAsWideAsTheStrip();
+  TestASidebarThatIsNotCompactMakesNoStrip();
+  TestASidebarTurnedCompactShowsTheRowsAsTheyAreThen();
+  TestOnlyACompactSidebarsStripFollowsItsPages();
   TestTheFooterRowsOfACompactSidebarAreIconsAfterALine();
   TestACompactSidebarWithSearchOnHasASearchButtonFirstInPlaceOfTheField();
   TestTheTooltipOfAnIconIsShownBesideTheStrip();

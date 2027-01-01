@@ -204,6 +204,14 @@ slider (box, report-size while marks are on)
     three. A test checks the fit with the real font.
 - **Entry points:** `slider_section.h`.
 
+### Stack sidebar (`<K>/api/stack_sidebar.cc`)
+
+- **Job:** R35. **Depends on:** its strip, as before.
+- **Interface:** none changes. A change of the strip's rows marks it stale, and
+  it is rebuilt only while the pane is compact: then at once, else when the
+  mode turns it compact. A strip left behind by a compact pane stays as it was,
+  hidden.
+
 ## Boundary types
 
 | Boundary | Types | Converted in |
@@ -342,6 +350,7 @@ finds them and doesn't change.
 | R24 | Theme; Testing |
 | R25, R26 | the documents they name |
 | R27 | Tick layout; Slider |
+| R35 | Stack sidebar |
 | Q21 | Slider; Testing |
 | Q22 | Slider (flow 4); Testing |
 
@@ -369,3 +378,4 @@ a rule for them would be a gate change for little gain:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2027-01-01 | Stack sidebar (new, R35) | The strip is made only while the pane is compact | Making it in the demo's first turn took the turn past the limit of 4,096 changes |

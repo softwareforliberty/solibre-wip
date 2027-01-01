@@ -189,7 +189,11 @@ struct StackSidebar::State {
   void Unwire();
   std::unique_ptr<Row> MakeModeRow();
   bool TakeEscape(const Key &key);
-  void RebuildStrip();
+  // The strip's rows changed. It is made only while the pane is compact, so
+  // that a sidebar that isn't compact spends none of a turn's changes on it
+  // (slider-follow-ups R35).
+  void StripChanged();
+  void RefreshStrip();
   void StyleStrip() const;
   void StripClicked(const detail::StripRow &row, const Widget &button);
   void Pick(const RowKey &key);
@@ -213,6 +217,8 @@ struct StackSidebar::State {
   Column *strip_column = nullptr;
   std::unique_ptr<detail::SidebarStrip> strip;
   bool search_on = false;
+  // Whether the strip's buttons are behind the rows.
+  bool strip_stale = false;
   bool wired = false;
   bool overlaid = false;
   Row *mode_row = nullptr;
@@ -366,12 +372,22 @@ std::expected<void, Error> StackSidebar::State::Rebuild(
   table = std::move(fresh);
   pages = next;
   Followed(stack->Shown());
-  RebuildStrip();
+  StripChanged();
   return {};
 }
 
-// Gives the strip a button for each page row of the table.
-void StackSidebar::State::RebuildStrip() {
+void StackSidebar::State::StripChanged() {
+  strip_stale = true;
+  RefreshStrip();
+}
+
+// Gives the strip of a compact pane a button for each page row of the table,
+// if the rows have changed since it was last made.
+void StackSidebar::State::RefreshStrip() {
+  if (!strip_stale || modes.Look().pane != detail::SidebarPaneMode::kCompact) {
+    return;
+  }
+  strip_stale = false;
   std::vector<detail::StripRow> rows;
   if (search_on) {
     rows.push_back({.kind = detail::StripKind::kSearch,
@@ -498,6 +514,8 @@ void StackSidebar::State::Sync(std::optional<detail::SidebarOpener> closed) {
   const bool compact = look.pane == detail::SidebarPaneMode::kCompact;
   const bool listed =
       look.pane == detail::SidebarPaneMode::kFull || look.overlay;
+  // Before anything shows the strip or gives its search button the focus.
+  RefreshStrip();
   Ignore(detail::Parts::Hide(*mode_row, !look.mode_button));
   Ignore(detail::Parts::Hide(*strip_column, !compact || look.overlay));
   Ignore(detail::Parts::Hide(*list, !listed));
@@ -713,7 +731,7 @@ std::expected<void, Error> StackSidebar::State::AddFooterRow(
     Ignore(Rebuild(pages));
   }
   StyleFooter();
-  RebuildStrip();
+  StripChanged();
   Sync();
   return {};
 }
@@ -764,7 +782,7 @@ void StackSidebar::State::SetSearch(bool on) {
     Ignore(search->SetText(""));
     list->SetSearchText("");
   }
-  RebuildStrip();
+  StripChanged();
   Sync();
 }
 

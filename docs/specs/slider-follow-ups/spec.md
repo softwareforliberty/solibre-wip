@@ -316,6 +316,15 @@ defaults.
 - **R22:** `demo-boxes.txt` and the reference pictures this changes are
   retaken, each picture checked by eye. Every existing smoke test row passes
   with no change to its script.
+- **R35:** With the section's new sliders, the demo's compact sidebar still
+  shows every row. For that, a stack sidebar that isn't compact makes no
+  strip; it makes it when it turns compact, with the rows, the selection and
+  the footer as they are then, and while compact each change of them reaches
+  the strip. What the user sees and every public call stay the same.
+  Acceptance: in a window 640 by 640, the demo's strip has the search button,
+  each page's row and About; a sidebar that isn't compact, given three pages,
+  sends no strip button, and turned compact shows all three, that of the page
+  shown filled.
 
 ### Tests and documents
 
@@ -499,3 +508,4 @@ None.
 | 2027-01-01 | Track length (R8, R9) | Which marks show goes by the slider's length rounded to a whole unit | `box-sized`, the only way the app hears it with no new message, carries whole units |
 | 2027-01-01 | R15 | In the compact size the focus ring may overlap a mark by one device pixel at a fractional scale | The worker rounds the knob and the mark to pixels apart, and draws every ring above the nodes; changing that would change today's ring |
 | 2027-01-01 | R15 | "It covers no part of a mark" names its one exception; the meaning is unchanged | spec-3's spec-reviewer 1: the two sentences read as a contradiction |
+| 2027-01-01 | R35 (new) | A stack sidebar makes its compact strip only while it is compact | With R20's new sliders the demo's first turn wanted 4,147 changes, over the limit of 4,096: the toolkit stopped at 4,093 and the compact strip lost every row after `Controls`, with no error. After, the turn counts 3,737 |
