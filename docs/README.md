@@ -120,7 +120,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0014 An app's rights are claimed in its manifest and honoured only for built-in bundles](adr/0014-app-rights-are-claimed-in-the-manifest-and-honoured-for-built-in-bundles.md)
 - [0015 Source folders mirror the installed kinds](adr/0015-source-folders-mirror-the-installed-kinds.md)
 - [0016 Library visibility is a manifest property, not a folder](adr/0016-library-visibility-is-a-manifest-property.md)
-- [0017 The Trash is a folder of the user's library, with a record file for each entry](adr/0017-the-trash-is-a-folder-of-the-users-library-with-a-record-file-per-entry.md)
+- [0017 The Trash is a folder of the user's library, with a record file for each entry](adr/0017-the-trash-is-a-folder-of-the-users-library-with-a-record-file-per-entry.md) (amended by 0047)
 - [0019 The scene worker fits a number to its cell](adr/0019-the-scene-worker-fits-a-number-to-its-cell.md)
 - [0020 A sheet allocates through a port and stages each change](adr/0020-a-sheet-allocates-through-a-port-and-stages-each-change.md)
 - [0021 UI parts apps share go in the toolkit](adr/0021-ui-parts-apps-share-go-in-the-toolkit.md)
@@ -149,6 +149,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0044 The smoke flow settles apps with a round trip before it stops one](adr/0044-the-smoke-flow-settles-apps-with-a-round-trip-before-it-stops-one.md)
 - [0045 The cell editor grows to its text](adr/0045-the-cell-editor-grows-to-its-text.md)
 - [0046 A large image is pieces in a two-way view](adr/0046-a-large-image-is-pieces-in-a-two-way-view.md)
+- [0047 Files reaches the whole filesystem; the Trash stays one folder, filled by moves](adr/0047-files-reaches-the-whole-filesystem-the-trash-stays-one-folder.md)
 
 ## Specs
 
@@ -169,6 +170,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [file-libraries](specs/file-libraries/)
 - [file-tracking](specs/file-tracking/)
 - [files-app](specs/files-app/)
+- [files-whole-filesystem](specs/files-whole-filesystem/)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
 - [fuzz-explore](specs/fuzz-explore/)
 - [fuzz-memory](specs/fuzz-memory/)

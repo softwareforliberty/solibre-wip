@@ -23,7 +23,9 @@ Select the entry and press F2 or Enter, pick `Rename`, or click the selected row
 once more and wait half a second. A field holds the name: type the new one and press
 Enter. A name that breaks a rule shows why in the status bar and Enter does nothing
 until it is fixed. Escape, or clicking elsewhere, cancels. The home folder's
-places and the Trash's entries can't be renamed.
+places, the Trash's entries, and the folders `/`, `/users` and your home folder
+can't be renamed. In a folder you can't write to, Rename is disabled, and F2,
+Enter and the slow click do nothing.
 
 ## Make a folder or a copy
 
@@ -35,7 +37,9 @@ copy` in the same folder, up to 64 MB or 1,000 entries.
 
 Super+Backspace, or `Move to Trash`, moves the selected entry to the Trash. In the
 Trash, `Put Back` returns an entry to where it came from, unless that folder is
-gone or its name is taken. `Empty Trash…` asks, then deletes every entry in the
+gone or its name is taken. Any writable folder's entries can go to the Trash, but
+an entry on another file system than your home folder can't: the move fails and
+nothing is copied. `Empty Trash…` asks, then deletes every entry in the
 Trash for good.
 
 ## Undo
@@ -46,15 +50,19 @@ one step is kept, for all of Files' windows.
 
 ## Pin a folder
 
-Select a folder (or none, for the shown folder) and pick `Add to Sidebar`. It joins
-the sidebar after the places, in every window and after a restart. `Remove from
+Select a folder (or none, for the shown folder) and pick `Add to Sidebar`. The
+folder can be anywhere in the file system. It joins the sidebar after the places,
+in every window and after a restart. `Remove from
 Sidebar` unpins it. Sixteen can be pinned.
 
 ## Go to a folder by its path
 
 Super+Shift+G (`Go to Folder…`) puts a field in the path bar's place holding the
-shown folder as `~` or `~/documents`. Type a path below your home folder and press
-Enter. Escape closes it.
+shown folder as `~` or `~/documents` at or below your home folder, and as its
+absolute path elsewhere, such as `/system/current`. Type `~`, `~/<path>` or an
+absolute path and press Enter. Text that isn't such a path shows `Type a path that
+starts with / or ~`, and a path that isn't a folder shows `There's no folder at
+<path>`; the field stays open. Escape closes it.
 
 ## Filter, sort and show hidden entries
 
@@ -70,7 +78,9 @@ folder, with its kind, size, place and dates. Closing it, or Escape, shuts it.
 
 ## Go back to where you were
 
-Click `‹` for Back and `›` for Forward, or press Super+Left and Super+Right. Each
+Click `‹` for Back and `›` for Forward, or press Super+Left and Super+Right.
+Super+Up, or `Enclosing Folder` in the `Go` menu, shows the folder that holds the
+shown one and selects the folder you came from; it does nothing at `/`. Each
 window has its own history, and a folder you open after going back drops the folders
 that were ahead of it.
 
@@ -89,7 +99,7 @@ windows you have go on as before.
 | `This folder is empty` | the folder holds nothing, or only hidden names |
 | `The Trash is empty` | nothing is in the Trash |
 | `No items match` | the filter matches no row |
-| `This folder can't be opened: <reason>` | the system refused to list it, for the reason it gave |
+| `This folder can't be opened: <reason>` | the system refused to list it, for the reason it gave, as for a system folder you may not read |
 | `More items not shown` | the folder has over 10,000 entries and Files shows the first 10,000 |
 | `Couldn't <verb> <name>: <reason>` | an operation failed and changed nothing |
 | `<name> is already taken`, `A name can't contain /` | the rename rules |

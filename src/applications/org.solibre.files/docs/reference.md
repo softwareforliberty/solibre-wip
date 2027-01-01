@@ -2,15 +2,17 @@
 
 ## The window
 
-Titled with the shown folder's name: `Home` for the home folder, `Desktop`,
-`Documents`, `Downloads`, `Music`, `Pictures` and `Videos` for its six, `Trash` for
-the Trash, else the folder's own name. A name over 128 bytes is cut and ends in `…`; a
+Titled with the shown folder's name: `Computer` for `/`, `Home` for the home
+folder, `Desktop`, `Documents`, `Downloads`, `Music`, `Pictures` and `Videos` for
+its six, `Trash` for the Trash, else the folder's own name. Outside the home
+folder and the Trash the path bar's buttons start at `Computer`, as in
+`Computer › system › current`. A name over 128 bytes is cut and ends in `…`; a
 byte that is not valid UTF-8 shows as U+FFFD. 800 by 480 units, at least 600 by 320,
 resizable.
 
 | Part | Content |
 | --- | --- |
-| Sidebar | 168 units wide: the places, the pinned folders, then `Trash`; the shown one is filled |
+| Sidebar | 168 units wide: `Computer`, the places, the pinned folders (anywhere), then `Trash`; the shown one is filled |
 | Toolbar | 40 units high: `‹` (Back), `›` (Forward), the path bar and the filter field (placeholder `Filter`) |
 | Header row | `Name`, `Kind`, `Size`, `Modified`, each a sort button |
 | List | rows 28 units high: icon, name, kind, size and modified |
@@ -32,13 +34,15 @@ resizable.
 | Input | Does |
 | --- | --- |
 | a click on a row | selects it |
-| a click of count 2, or Super+O | opens the selected folder, or asks for the document to open, in Spreadsheet when its name ends in `.csv` and in Text Editor otherwise |
-| F2, Enter, or a slow second click | rename the selected entry |
+| a click of count 2, or Super+O | opens the selected folder, or asks for the document to open, in Spreadsheet when its name ends in `.csv` and in Text Editor otherwise; any other entry does nothing |
+| F2, Enter, or a slow second click | rename the selected entry; nothing in a read-only folder |
 | Up, Down, Home, End, Page Up, Page Down | move the selection |
 | letters | select the first row starting with them |
-| Super+Backspace | Move to Trash |
+| Super+Backspace | Move to Trash; nothing in a read-only folder |
+| Super+Shift+N, Super+D | New Folder, Duplicate; nothing in a read-only folder |
 | Super+Z | Undo |
 | Super+Left, Super+Right | Back, Forward |
+| Super+Up | Enclosing Folder; nothing at `/` |
 | Escape | closes a rename or Go to Folder field, or clears the filter |
 
 ## The menus
@@ -48,7 +52,7 @@ resizable.
 | `File` | `New Window` (Super+N), `New Folder` (Super+Shift+N), `Open` (Super+O), `Close Window`; `Properties` (Super+I), `Rename`, `Duplicate` (Super+D); `Move to Trash`, `Put Back`, `Empty Trash…`; `Add to Sidebar`, `Remove from Sidebar` |
 | `Edit` | `Undo …` (Super+Z) |
 | `View` | `Show Hidden Files` or `Hide Hidden Files`, `Filter` (Super+F) |
-| `Go` | `Back`, `Forward`, `Go to Folder…` (Super+Shift+G) |
+| `Go` | `Back`, `Forward`, `Enclosing Folder` (Super+Up), `Go to Folder…` (Super+Shift+G) |
 
 An item that can't act is disabled. Files has no Settings, so `Settings…` in its app
 menu is disabled.
@@ -68,7 +72,9 @@ menu is disabled.
 
 The app id is `org.solibre.files`, its bundle `applications/files.app/` in the
 image. The Trash is the folder `library/trash/` of your home folder, holding the
-entries under `items/` and a record of where each came from. The windows are
+entries under `items/` and a record of where each came from, which may be any
+absolute path outside the Trash. Entries reach it by moves only, so one on another
+file system can't. The windows are
 kept in the `windows` config of `org.solibre.files`; the pinned folders come from the
 [pinned-places service](../../../services/org.solibre.pinned-places/docs/reference.md)
 and follow every change live.

@@ -11,12 +11,12 @@ built by `make docs` from the entry-point headers below.
 | `entry_texts.h` | `kEllipsis` (`…`), `kDash` (`—`), `kHiddenHomeFolder`, `EntryKind`, `EntryKindOf`, `KindText`, `CountText`, `SizeText`, `DateText`, `LongDateText`, `Printable`, `DisplayName`, `Lowered` |
 | `failure.h` | `Reason` and `Failure`: a refusal or failure, typed, with what its line names |
 | `operations.h` | `Operations`, `Outcome`, `FolderMove`, the steps `MadeFolder`, `Renamed`, `Trashed` and `Duplicated`, `UndoPort`, `kMostCopyBytes`, `kMostCopyEntries` |
-| `path_text.h` | `Parent`, `BaseName`, `Join`, `IsPlain`, `AtOrBelow` |
+| `path_text.h` | `Parent`, `BaseName`, `Join`, `IsPlain`, `IsRootOrPlain`, `AtOrBelow` |
 | `places.h` | `kPlaces` (7), `Places`, `PlacesOf`, `PlacePath`, `TrashItems`, `TrashRecordsFolder`, `ShowsTrash`, `TrashShown` |
-| `ports.h` | `Kind`, `Entry`, `Resolved`, `FolderSource`, `Clock`, `FileSystem`, `TrashRecords`, `Identity`, `Described`, `Surveyed`, `Privacy`, `kMostEntries` (10,000) |
+| `ports.h` | `Kind`, `Entry`, `Resolved`, `FolderSource` (which tells whether a folder is `Writable`), `Clock`, `FileSystem`, `TrashRecords`, `Identity`, `Described`, `Surveyed`, `Privacy`, `kMostEntries` (10,000) |
 | `watcher.h` | `WatchKey`, `WatchReport` (`kMoved`, `kDeleted`, `kChanged`), `WatchStart`, `FileWatcher` (`Descriptor`, `Watch`, `Follow`, `Path`, `End`, `TakeReports`), `SysFileWatcher` (`Open`) |
 | `trash.h` | `kMostOriginBytes` (1,024), `IsProtected`, `ValidOrigin`, `IsTrashEntry` |
-| `system.h` | the system edge: `SysFolders`, `SysClock`, `SysFileSystem`, `SysTrashRecords`, `HomeFolder`, `TrashFolder`, `kMostRecordBytes` (4,096). For a program's `main.cc` and tests only |
+| `system.h` | the system edge: `SysFolders` (`Writable` asks `faccessat` for `W_OK|X_OK`), `SysClock`, `SysFileSystem`, `SysTrashRecords`, `HomeFolder`, `TrashFolder`, `kMostRecordBytes` (4,096). For a program's `main.cc` and tests only |
 
 ## Operations
 
@@ -39,7 +39,9 @@ undoes it to the `UndoPort`.
 A Trash record is a KDL v2 file at `records/<entry name>.kdl` holding
 `trashed origin="<absolute path>" date="<RFC 3339 UTC>"`, a regular file of at
 most 4 KiB, written with mode 0600 and `O_EXCL`, read with no link followed.
-See ADR 0017.
+The origin may be any absolute path of at most 1,024 bytes outside the Trash
+folder, with no empty, `.` or `..` segment (`ValidOrigin`). See ADR 0017 and
+ADR 0047.
 
 ## The file watcher
 

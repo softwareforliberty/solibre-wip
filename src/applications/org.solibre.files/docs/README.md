@@ -1,9 +1,10 @@
 # Files
 
-For its users. Files manages the files in your home folder: a list of a folder's
-folders and documents, a sidebar of your places and pinned folders, a path bar,
-Back and Forward buttons, and a Trash. It starts from its tile in the dock and
-shows your home folder, or the windows you had open.
+For its users. Files manages your files and shows the whole file system, from
+Computer (`/`) down: a list of a folder's folders and documents, a sidebar of
+Computer, your places and pinned folders, a path bar, Back and Forward buttons,
+and a Trash. It starts from its tile in the dock and shows your home folder, or
+the windows you had open.
 
 You can make folders, rename, duplicate and move things to the Trash and put them
 back, see a document's properties, filter a folder's rows, show hidden entries and

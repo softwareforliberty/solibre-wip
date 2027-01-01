@@ -435,7 +435,7 @@ before 5 merged.
   menus, submenus for pop-up menus, and dragging from a title into a menu.
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
-- In Files: live updates, going above the home folder, copying or moving
+- In Files: live updates, copying or moving
   between folders, deleting outright other than emptying the Trash, and
   icon and column views, opening a
   document in an app other than the one the core picks, and opening a link

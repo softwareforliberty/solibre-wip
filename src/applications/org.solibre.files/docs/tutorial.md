@@ -6,7 +6,7 @@ Trash and put it back. It takes a few minutes.
 ## 1. Open Files
 
 Start the OS with `make run` and click the Files tile, the folder icon at the
-left of the dock. A window titled `Home` opens. Its sidebar lists the places (Home,
+left of the dock. A window titled `Home` opens. Its sidebar lists the places (Computer, Home,
 Desktop, Documents, Downloads, Music, Pictures, Videos) and, last, the Trash. The
 toolbar holds `‹` and `›`, the path bar and a filter field; a status bar at the
 bottom counts the rows.

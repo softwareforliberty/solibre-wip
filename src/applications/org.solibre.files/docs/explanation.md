@@ -19,15 +19,22 @@ connection 256, and the toolkit refuses a window that would pass the display's 6
 of window pixels, so a refused window only means nothing opens: the windows that
 exist, and Files, carry on. (The user chose this over a count limit of Files' own.)
 
-## Why only the home folder
+## Why Files reaches everything
 
-Files shows the home folder and what is below it, and cannot go above it. The
-built-in user's folders are owned by the `app` identity with mode 0700, so only the
-apps can read them, and the rest of the file system is not Files' business. Going
-above the home folder and copying or moving between folders are left for later
-tasks. Opening a document is the app's: Files sends the document's path to the
-system, which finds the app that opens its format, Spreadsheet for a path ending in
-`.csv` and Text Editor for any other.
+Files shows the whole file system, from Computer (`/`) down, and starts at your
+home folder. It sets no boundary of its own: what it can read is what its
+identity's permissions allow, so a folder the `app` identity may not open shows
+`This folder can't be opened: Permission denied`, and a folder it may not write
+to has New Folder, Rename, Duplicate and Move to Trash disabled. Copying or moving
+between folders is left for later tasks. The Save and Open windows of Text Editor
+and Spreadsheet keep to the home folder. Opening a document is the app's: Files
+sends the document's path to the system, which finds the app that opens its
+format, Spreadsheet for a path ending in `.csv` and Text Editor for any other.
+
+The Trash is one folder in your home folder and entries reach it by a move, never a
+copy. An entry on another file system than the home folder's can't follow: the move
+fails with `EXDEV`, Files says so and nothing is copied. See the decision record
+[0047](../../../../docs/adr/0047-files-reaches-the-whole-filesystem-the-trash-stays-one-folder.md).
 
 ## The Trash is a folder
 
@@ -36,7 +43,8 @@ folder, and writes a small record beside it saying where it came from, so Put Ba
 knows. Nothing is deleted until you empty the Trash, so a mistake costs a move, not
 the file. Files keeps one undo step, for all its windows, because a longer history
 would have to say what to do when a folder it names has changed; the Trash is the
-longer memory. See the decision record
+longer memory. See the decision records
+[0047](../../../../docs/adr/0047-files-reaches-the-whole-filesystem-the-trash-stays-one-folder.md) and
 [0017](../../../../docs/adr/0017-the-trash-is-a-folder-of-the-users-library-with-a-record-file-per-entry.md).
 
 ## Why a rename is a field in the row
