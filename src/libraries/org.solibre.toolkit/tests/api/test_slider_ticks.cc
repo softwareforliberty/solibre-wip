@@ -1,10 +1,14 @@
-// Covers: slider-follow-ups R1, R4, R6, R9, R10, R11, R12, R13, R14, R19
+// Covers: slider-follow-ups R1, R2, R4, R6, R9, R10, R11, R12, R13, R14, R19,
+// R29, R30, R32
 //
 // A slider's tick marks: the boxes of their line, and what the calls that set
 // them send over a fake platform.
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <cstddef>
+#include <expected>
+#include <functional>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -19,6 +23,7 @@
 #include "in_turns.h"
 #include "protocol/app.h"
 #include "slider_content.h"
+#include "solibre/toolkit/error.h"
 #include "solibre/toolkit/separator.h"
 #include "solibre/toolkit/slider.h"
 // jscpd:ignore-end
@@ -28,7 +33,9 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
+// jscpd:ignore-start (each file names the names it uses)
 using solibre::testing::Expect;
+using solibre::toolkit::Error;
 using solibre::toolkit::Orientation;
 using solibre::toolkit::Slider;
 using solibre::toolkit::detail::Axis;
@@ -40,11 +47,14 @@ using solibre::toolkit::detail::SliderLineLook;
 using solibre::toolkit::detail::TickLine;
 using solibre::toolkit::detail::TickLook;
 using solibre::toolkit::testing::BoxOf;
+using solibre::toolkit::testing::Event;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
+using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeSlider;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+// jscpd:ignore-end
 
 constexpr double kKnob = 16;
 
@@ -394,9 +404,149 @@ void TestTurningTheMarksOnRunsNoHandlerAndKeepsTheValue() {
   Expect(slider.Value() == 40);
 }
 
+// A slider of 0 to `maximum` at 0, whose marks are turned on by `set`, once
+// the worker has reported 160 units: its marks' cells' grow factors.
+std::vector<int> GrowsAfter(
+    double maximum,
+    const std::function<std::expected<void, Error>(Slider &)> &set) {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 0);
+  Expect(slider.SetRange(0, maximum).has_value());
+  Expect(set(slider).has_value());
+  Expect(harness.Run({Messages(Heard(160))}) == 1);
+  return GrowsOf(MarksLineOf(slider));
+}
+
+// Covers: slider-follow-ups R29
+void TestEachFormGivesMarksAtTheValuesItDescribes() {
+  const auto every50 = GrowsAfter(
+      200, [](Slider &slider) { return slider.SetTickMarkInterval(50); });
+  // Every 50 of 0 to 200: 5 marks, a quarter apart.
+  Expect(every50.size() == 6);
+  Expect(GrowsAfter(200, [](Slider &slider) {
+           return slider.SetTickMarkPercentage(25);
+         }) == every50);
+  Expect(GrowsAfter(200, [](Slider &slider) {
+           return slider.SetTickMarkCount(5);
+         }) == every50);
+  Expect(GrowsAfter(200, [](Slider &slider) {
+           return slider.SetTickMarkValues({200, 150, 0, 50, 100, 50});
+         }) == every50);
+}
+
+// Covers: slider-follow-ups R29
+void TestAFormReplacesTheOneBefore() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 0);
+
+  Expect(slider.SetTickMarkInterval(25).has_value());
+  Expect(slider.SetTickMarkCount(3).has_value());
+  Expect(harness.Run({Messages(Heard(160))}) == 1);
+
+  Expect(MarkCountOf(slider) == 3);
+}
+
+// Covers: slider-follow-ups R32
+void TestAnEmptyListRemovesTheMarks() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 0);
+
+  Expect(slider.SetTickMarkInterval(25).has_value());
+  Expect(slider.SetTickMarkValues({}).has_value());
+  Expect(harness.Run() == 1);
+
+  Expect(LinesOf(slider) == 2);
+}
+
+// Covers: slider-follow-ups R2
+void TestARefusedFormChangesNeitherTheBoxesNorTheFormNorTheValue() {
+  constexpr double kNotANumber = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kSmallest = std::numeric_limits<double>::denorm_min();
+  std::vector<double> many;
+  for (int i = 0; i <= 101; ++i) {
+    many.push_back(i / 2.0);
+  }
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  std::size_t before = 0;
+  std::vector<int> grows;
+
+  InTurns(
+      harness,
+      {[&] { Expect(slider.SetTickMarkInterval(25).has_value()); },
+       [&] {
+         before = harness.Platform().Sent().size();
+         grows = GrowsOf(MarksLineOf(slider));
+         for (const double bad : {0.0, -1.0, kNotANumber, kSmallest}) {
+           Expect(Is(slider.SetTickMarkInterval(bad), Error::kOutOfRange));
+           Expect(Is(slider.SetTickMarkPercentage(bad), Error::kOutOfRange));
+         }
+         Expect(Is(slider.SetTickMarkCount(1), Error::kOutOfRange));
+         Expect(Is(slider.SetTickMarkValues({0, 101}), Error::kOutOfRange));
+         Expect(
+             Is(slider.SetTickMarkValues({kNotANumber}), Error::kOutOfRange));
+         Expect(Is(slider.SetTickMarkValues(many), Error::kOutOfRange));
+         Expect(harness.Platform().Sent().size() == before);
+         Expect(GrowsOf(MarksLineOf(slider)) == grows);
+       }},
+      {Messages(Heard(160))});
+
+  Expect(MarkCountOf(slider) == 5);
+  Expect(slider.Value() == 40);
+}
+
+// Covers: slider-follow-ups R4, R30
+void TestSetRangeKeepsTheFormAndItsMarksFollow() {
+  const auto with = [](double maximum, const auto &set) {
+    Harness harness;
+    Slider &slider = MakeSlider(harness, 0);
+    Expect(set(slider).has_value());
+    InTurns(harness, {[&] { Expect(slider.SetRange(0, maximum).has_value()); }},
+            {Messages(Heard(160))});
+    return MarkCountOf(slider);
+  };
+  // An interval in values stays, and its marks double; a share or a number of
+  // marks stays too, and a list keeps the values within the range.
+  Expect(with(200, [](Slider &slider) {
+           return slider.SetTickMarkInterval(25);
+         }) == 9);
+  Expect(with(200, [](Slider &slider) {
+           return slider.SetTickMarkPercentage(25);
+         }) == 5);
+  Expect(with(200, [](Slider &slider) { return slider.SetTickMarkCount(5); }) ==
+         5);
+  Expect(with(40, [](Slider &slider) {
+           return slider.SetTickMarkValues({0, 30, 60});
+         }) == 2);
+}
+
+// Covers: slider-follow-ups R4
+void TestFormsSetInMidDragRunNoHandlerAndTheDragGoesOn() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 0);
+  std::vector<double> changes;
+  slider.OnChanged([&](double value) {
+    changes.push_back(value);
+    Expect(slider.SetTickMarkInterval(25).has_value());
+  });
+
+  Expect(harness.Run({Messages(Event(app::BoxPointerKind::kPress, 8)),
+                      Messages(Event(app::BoxPointerKind::kDrag, 80)),
+                      Messages(Event(app::BoxPointerKind::kDrag, 152))}) == 1);
+
+  Expect(changes == std::vector<double>{50, 100});
+  Expect(LinesOf(slider) == 3);
+}
+
 }  // namespace
 
 int main() {
+  TestEachFormGivesMarksAtTheValuesItDescribes();
+  TestAFormReplacesTheOneBefore();
+  TestAnEmptyListRemovesTheMarks();
+  TestARefusedFormChangesNeitherTheBoxesNorTheFormNorTheValue();
+  TestSetRangeKeepsTheFormAndItsMarksFollow();
+  TestFormsSetInMidDragRunNoHandlerAndTheDragGoesOn();
   TestTheLineIsAsLongAsTheSliderAndAsThickAsTheChoicesSay();
   TestTheLineIsInsetSoThatAMarksCenterIsTheKnobs();
   TestTheCellsShareTheTrackAsTheKnobDoes();

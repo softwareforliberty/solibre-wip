@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
@@ -67,6 +68,23 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   /// beside the slider, which shows as many as its length has room for, once
   /// the app has heard it. `OnChanged` doesn't run.
   [[nodiscard]] std::expected<void, Error> SetTickMarks();
+  /// The four forms of tick marks, each replacing the one before. Each gives
+  /// `Error::kOutOfRange`, changing nothing, for what it doesn't take, and
+  /// runs no handler.
+  ///
+  /// Marks every `interval` of the slider's values, from the minimum, and one
+  /// at the maximum. `interval` is finite and above 0.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkInterval(double interval);
+  /// Marks every `percentage` of the range, 100 being the whole range.
+  /// `percentage` is finite and above 0.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkPercentage(
+      double percentage);
+  /// `count` marks, 2 or more, both end marks counted.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkCount(int count);
+  /// Marks at `values` and no others, in any order, each once: up to 101
+  /// different values within the range. No values removes the marks.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkValues(
+      const std::vector<double> &values);
   /// Removes the tick marks, if any.
   [[nodiscard]] std::expected<void, Error> RemoveTickMarks();
   /// The value.
@@ -87,6 +105,11 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   // Takes `model`, whose marks may be others, and sends what that changes.
   [[nodiscard]] std::expected<void, Error> Update(
       const detail::SliderModel &model);
+  // Updates the slider with a copy of the model that `change` takes, so that a
+  // refusal changes nothing.
+  [[nodiscard]] std::expected<void, Error> ChangeMarks(
+      const std::function<std::expected<void, Error>(detail::SliderModel &)>
+          &change);
   // Swaps the line of tick marks, if what it should show has changed.
   [[nodiscard]] std::expected<void, Error> Redraw();
   // What the worker says of a press on the slider.

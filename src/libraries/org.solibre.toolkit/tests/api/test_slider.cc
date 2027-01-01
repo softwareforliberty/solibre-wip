@@ -46,6 +46,7 @@ using solibre::toolkit::Orientation;
 using solibre::toolkit::Slider;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::Event;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
@@ -303,23 +304,6 @@ void TestASliderUnderAButtonIsRefused() {
   Expect(Is(button.SetContent(std::move(*made)), Error::kControlUnderButton));
 
   Expect(harness.Run() == 1);
-}
-
-// The worker's event of the slider, node `node`, at (x, y) units from the
-// top left of its box of `width` by `height` units.
-app::BoxPointer Event(app::BoxPointerKind kind, std::int32_t x,
-                      std::int32_t y = 12, std::int32_t width = 160,
-                      std::int32_t height = 24, std::uint32_t node = 1) {
-  return app::BoxPointer{.window = 1,
-                         .node = node,
-                         .kind = kind,
-                         .button = app::BoxButton::kLeft,
-                         .x = x * 256,
-                         .y = y * 256,
-                         .width = width * 256,
-                         .height = height * 256,
-                         .modifiers = 0,
-                         .time = 0};
 }
 
 // The values `slider`'s `OnChanged` is told, each as `Value` then gives it.

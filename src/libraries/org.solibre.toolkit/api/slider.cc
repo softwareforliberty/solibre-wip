@@ -170,15 +170,44 @@ std::expected<void, Error> Slider::Update(const detail::SliderModel &model) {
 std::expected<void, Error> Slider::SetTickMarks() {
   // Every 10 percent of the range (slider-follow-ups R1).
   constexpr double kPercentage = 10;
+  return SetTickMarkPercentage(kPercentage);
+}
+
+std::expected<void, Error> Slider::ChangeMarks(
+    const std::function<std::expected<void, Error>(detail::SliderModel &)>
+        &change) {
   detail::SliderModel next = state_->model;
-  return next.SetMarks(detail::MarkPercentage{kPercentage}).and_then([&] {
-    return Update(next);
+  return change(next).and_then([&] { return Update(next); });
+}
+
+std::expected<void, Error> Slider::SetTickMarkInterval(double interval) {
+  return ChangeMarks([interval](detail::SliderModel &model) {
+    return model.SetMarks(detail::MarkInterval{interval});
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkPercentage(double percentage) {
+  return ChangeMarks([percentage](detail::SliderModel &model) {
+    return model.SetMarks(detail::MarkPercentage{percentage});
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkCount(int count) {
+  return ChangeMarks([count](detail::SliderModel &model) {
+    return model.SetMarks(detail::MarkCount{count});
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkValues(
+    const std::vector<double> &values) {
+  return ChangeMarks([&values](detail::SliderModel &model) {
+    return model.SetMarks(detail::MarkList{values});
   });
 }
 
 std::expected<void, Error> Slider::RemoveTickMarks() {
-  detail::SliderModel next = state_->model;
-  return next.SetMarks(std::nullopt).and_then([&] { return Update(next); });
+  return ChangeMarks(
+      [](detail::SliderModel &model) { return model.SetMarks(std::nullopt); });
 }
 
 void Slider::Point(const detail::PointerInput &input, bool vertical) {
@@ -264,7 +293,9 @@ std::expected<void, Error> Slider::Keep(const detail::SliderModel &model) {
 // Each setter changes a copy of the model, so that a refusal changes nothing.
 std::expected<void, Error> Slider::SetRange(double minimum, double maximum) {
   detail::SliderModel next = state_->model;
-  return next.SetRange(minimum, maximum).and_then([&] { return Keep(next); });
+  return next.SetRange(minimum, maximum)
+      .and_then([&] { return Keep(next); })
+      .and_then([&] { return Redraw(); });
 }
 
 std::expected<void, Error> Slider::SetStep(std::optional<double> step) {
