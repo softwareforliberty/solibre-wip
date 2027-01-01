@@ -1087,11 +1087,10 @@ step_settings_dark() {
 }
 
 # system-settings R11, R14, Smoke test: with System Settings stopped, a click
-# on the switch flips it in the worker at once and nothing else: 2 seconds
-# later the screen is dark with the switch off. Once it is continued the app
-# answers, the screen is light within 5 seconds and the stored variant's file
-# holds
-# `light` within 5 seconds.
+# on the switch changes nothing (controls-state-in-app-part-1 R19): 2 seconds
+# later the screen is still dark with the switch on. Once it is continued the
+# app answers, the screen is light within 5 seconds and the stored variant's
+# file holds `light` within 5 seconds.
 step_settings_hung() {
   local pid status=0
   step_line "${PIDOF}; echo \"settings \$(pidof_ system-settings)\"" \
@@ -1102,7 +1101,7 @@ step_settings_hung() {
   smoke::click_switch || status=1
   ((status != 0)) || sleep "${SETTINGS_HUNG_WAIT}"
   ((status != 0)) \
-    || smoke::desktop_matches settings-hung "${SETTINGS_ROW_SECONDS}" \
+    || smoke::desktop_matches settings-dark "${SETTINGS_ROW_SECONDS}" \
     || status=1
   step_line "kill -CONT ${pid}" || status=1
   ((status != 0)) || {
