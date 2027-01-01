@@ -53,6 +53,7 @@ using solibre::toolkit::Button;
 using solibre::toolkit::Checkbox;
 using solibre::toolkit::CheckState;
 using solibre::toolkit::Column;
+using solibre::toolkit::Environment;
 using solibre::toolkit::Error;
 using solibre::toolkit::Key;
 using solibre::toolkit::List;
@@ -62,6 +63,7 @@ using solibre::toolkit::Window;
 using solibre::toolkit::detail::ClassesIn;
 using solibre::toolkit::detail::Parts;
 using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::EnvironmentWithTheme;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
@@ -518,6 +520,56 @@ void TestAHandlerMayDestroyItsGroup() {
   Expect(kept);
 }
 
+// Has the app fill the turn that handles the environment, to the last change
+// it takes.
+void FillTheTurnOfTheEnvironment(Harness &harness) {
+  harness.App().OnEnvironment([&harness](const Environment &) {
+    while (harness.App().OpenDocument("/home/user/a.txt")) {
+    }
+  });
+}
+
+// Covers: controls-state-in-app-part-1 R10: a click and an arrow key select
+// in a full turn too, both options changing and the handler running once.
+void TestAClickAndAnArrowStillSelectInAFullTurn() {
+  for (const bool arrow : {false, true}) {
+    Group rig;
+    FillTheTurnOfTheEnvironment(rig.harness);
+
+    Expect(rig.harness.Run({arrow ? Messages(EnvironmentWithTheme(),
+                                             KeyOn(kFirst, keysym::kDown, ""))
+                                  : Messages(EnvironmentWithTheme(),
+                                             RegionClicked(1, kSecond))}) == 1);
+
+    Expect(rig.heard == std::vector<std::size_t>{1});
+    Expect(LastFor<app::SetChoice>(rig.harness.Platform(), kFirst).state ==
+           app::ChoiceState::kOff);
+    Expect(LastFor<app::SetChoice>(rig.harness.Platform(), kSecond).state ==
+           app::ChoiceState::kOn);
+  }
+}
+
+// Covers: controls-state-in-app-part-1 R10: a checkbox's handler sets it back
+// in a full turn.
+void TestAHandlerSetsItsCheckboxBackInAFullTurn() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  std::vector<CheckState> heard;
+  box.OnToggled([&box, &heard](CheckState state) {
+    heard.push_back(state);
+    Expect(box.SetState(CheckState::kOff).has_value());
+  });
+  FillTheTurnOfTheEnvironment(harness);
+
+  Expect(harness.Run(
+             {Messages(EnvironmentWithTheme(), RegionClicked(1, kBox))}) == 1);
+
+  Expect(heard == std::vector<CheckState>{CheckState::kOn});
+  Expect(box.State() == CheckState::kOff);
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kBox).state ==
+         app::ChoiceState::kOff);
+}
+
 // Covers: controls-state-in-app-part-1 R11: the acceptance, Down pressed
 // twice with A selected and focused.
 void TestTwoWaitingDownKeysSelectTheOptionTwoOn() {
@@ -547,8 +599,8 @@ void TestEachRepeatOfAHeldArrowStepsWithModifiersToo() {
 }
 
 // A radio group of the enabled options told, above a list that takes the
-// keys, in a window that counts the keys and the list's selections that reach
-// them. The group is node 2 and its first option node 3.
+// keys, in a window that records the list's selections and the keys that
+// reach it. The group is node 2 and its first option node 3.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct GroupAboveAList {
   explicit GroupAboveAList(const std::vector<std::string> &texts)
@@ -564,8 +616,13 @@ struct GroupAboveAList {
     auto &list = static_cast<List &>(list_added->get());
     Expect(list.SetRowCount(10).has_value());
     Expect(list.SetKeysEnabled(true).has_value());
-    list.OnSelected([this](std::uint32_t) { ++reached; });
-    window.OnKey([this](const Key &) { ++reached; });
+    list.OnSelected([this](std::uint32_t row) {
+      reached.push_back("row " + std::to_string(row));
+    });
+    window.OnKey([this](const Key &key) {
+      const std::string press = key.repeat ? "repeat" : "press";
+      reached.push_back(key.pressed ? press : "release");
+    });
   }
 
   // Presses Down, repeats it and releases it, while the first option has the
@@ -583,7 +640,7 @@ struct GroupAboveAList {
   Window &window;
   Column &column;
   RadioGroup *group = nullptr;
-  int reached = 0;
+  std::vector<std::string> reached;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -594,7 +651,7 @@ void TestAGroupsArrowsReachNoListAndNoKeyHandler() {
   rig.HoldDown();
 
   Expect(rig.group->Selected() == 2);
-  Expect(rig.reached == 0);
+  Expect(rig.reached.empty());
 }
 
 // Covers: controls-state-in-app-part-1 R11: even with no other option to
@@ -611,8 +668,12 @@ void TestArrowsWithNoOtherEnabledOptionStillStopAtTheGroup() {
   rig.HoldDown();
 
   Expect(rig.group->Selected() == 0);
-  Expect(rig.reached == 0);
+  Expect(rig.reached.empty());
 }
+
+// What a held Down that no group takes gives: the whole of it, in order, at
+// the window's key handler.
+const std::vector<std::string> kHeldDownGoesOn{"press", "repeat", "release"};
 
 // Covers: controls-state-in-app-part-1 R7
 void TestArrowsOfADisabledGroupReachTheListOrTheKeyHandler() {
@@ -622,7 +683,7 @@ void TestArrowsOfADisabledGroupReachTheListOrTheKeyHandler() {
   rig.HoldDown();
 
   Expect(rig.group->Selected() == 0);
-  Expect(rig.reached != 0);
+  Expect(rig.reached == kHeldDownGoesOn);
 }
 
 // Covers: controls-state-in-app-part-1 R7
@@ -633,7 +694,7 @@ void TestArrowsOfAHiddenGroupReachTheListOrTheKeyHandler() {
   rig.HoldDown();
 
   Expect(rig.group->Selected() == 0);
-  Expect(rig.reached != 0);
+  Expect(rig.reached == kHeldDownGoesOn);
 }
 
 // Each focus move the group asked for, as the node moved to, the group and
@@ -742,6 +803,8 @@ int main() {
   TestASetSelectedRefusedForRoomChangesNothing();
   TestASetSelectedOfWaitingOptionsGoesThroughInAFullTurn();
   TestAHandlerMayDestroyItsGroup();
+  TestAClickAndAnArrowStillSelectInAFullTurn();
+  TestAHandlerSetsItsCheckboxBackInAFullTurn();
   TestAClickOnTheSelectedOptionChangesNothing();
   TestAClickOnAnOptionOfADisabledGroupChangesNothing();
   TestAClickAfterTheAppsSetSelectedRunsTheHandler();

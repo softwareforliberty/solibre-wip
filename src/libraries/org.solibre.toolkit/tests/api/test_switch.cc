@@ -197,6 +197,25 @@ void TestAClickTurnsTheSwitchOverAndSendsItsState() {
   Expect(sets.back().on);
 }
 
+// Covers: controls-state-in-app-part-1 R9: a click no handler heard is known
+// too, so a click back runs the handler set since.
+void TestAClickBackFromOneNoHandlerHeardRunsTheHandler() {
+  Harness harness;
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+  std::vector<bool> heard;
+
+  InTurns(
+      harness,
+      {[] {},
+       [&flipper, &heard] {
+         flipper.OnFlipped([&heard](bool on) { heard.push_back(on); });
+       },
+       [] {}},
+      {Messages(RegionClicked(1, kTrack)), Messages(RegionClicked(1, kTrack))});
+
+  Expect(heard == std::vector<bool>{false});
+}
+
 // A switch in its window's content, and what its handler heard.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Flipper {
@@ -421,6 +440,7 @@ int main() {
   TestAHandlerMayDestroyItsSwitch();
   TestAHandlerMayCloseItsWindow();
   TestAClickStillFlipsASwitchInAFullTurn();
+  TestAClickBackFromOneNoHandlerHeardRunsTheHandler();
   TestASetThatChangesNothingSendsNothing();
   TestAClickAfterTheAppsSetActsOnTheStateItSet();
   TestAClickOnADisabledSwitchChangesNothing();

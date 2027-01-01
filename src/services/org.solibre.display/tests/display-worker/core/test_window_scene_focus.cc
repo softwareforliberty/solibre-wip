@@ -335,6 +335,22 @@ void TestTheMovesOfTwoCommitsBeforeAFrameBothApply() {
   Expect(rig.Ringed(kSecond));
 }
 
+// Covers: controls-state-in-app-part-1 R12: of two commits' moves within one
+// group before a frame, the last decides.
+void TestTheLastOfTwoCommitsMovesInOneGroupDecides() {
+  Rig rig;
+  rig.FocusTheFirstOption();
+  rig.Select(kSecond);
+  rig.Move(kSecond);
+  rig.Commit();
+  rig.Select(kFirst);
+  rig.Move(kFirst);
+  rig.Commit();
+  rig.Frame();
+  Expect(rig.Ringed(kFirst));
+  Expect(!rig.Ringed(kSecond));
+}
+
 // Covers: controls-state-in-app-part-1 R12: the worker gives a commit's moves
 // to their window's scene. Fields stand for the options, as the app is told
 // when one takes the focus.
@@ -378,6 +394,7 @@ int main() {
   TestTheAppsClearOfTheSameCommitWins();
   TestAMoveToAnOptionDisabledSinceMovesNothing();
   TestTheMovesOfTwoCommitsBeforeAFrameBothApply();
+  TestTheLastOfTwoCommitsMovesInOneGroupDecides();
   TestAWindowWithoutKeyboardFocusFollowsToo();
   TestAWaitingFocusRequestIsLeftAlone();
   TestARevealingMoveScrollsTheOptionIntoView();

@@ -163,6 +163,32 @@ void TestAViewThatCannotBeDraggedForAMomentEndsTheDrag() {
          }) == 250);
 }
 
+// Covers: controls-state-in-app-part-1 R14: with a minimum of 0, a drag to 0
+// hides the pane and goes on, and limits set then end it (the spec's A5).
+void TestADragToNothingGoesOnUntilTheLimitsAreSetThen() {
+  Harness harness;
+  auto &split = ContentOf<SplitView>(harness);
+  Expect(split.SetSidebarLimits(0, 320).has_value());
+  std::vector<int> heard;
+  split.OnSidebarWidth([&heard](int width) { heard.push_back(width); });
+
+  Expect(harness.Run({Messages(Press()), Messages(DragBy(-200)),
+                      Messages(DragBy(-50))}) == 1);
+
+  Expect(heard == std::vector<int>{0, 150});
+
+  Harness set;
+  auto &other = ContentOf<SplitView>(set);
+  Expect(other.SetSidebarLimits(0, 320).has_value());
+
+  InTurns(
+      set,
+      {[] {}, [&other] { Expect(other.SetSidebarLimits(0, 320).has_value()); }},
+      {Messages(Press(), DragBy(-200)), Messages(DragBy(-50), ReleaseBy(-50))});
+
+  Expect(other.SidebarWidth() == 0);
+}
+
 // Covers: controls-state-in-app-part-1 R15
 void TestACancelKeepsTheWidthAndEndsTheDrag() {
   Harness harness;
@@ -680,6 +706,7 @@ int main() {
   TestAReplacedWorkerEndsTheDragAndIsSentTheWidth();
   TestASplitViewAddedToABoxUnderAButtonIsRefused();
   TestAViewTakenOutOfItsWindowInADragAndPutBackHasNoDrag();
+  TestADragToNothingGoesOnUntilTheLimitsAreSetThen();
   TestACancelKeepsTheWidthAndEndsTheDrag();
   TestAViewThatCannotBeDraggedForAMomentEndsTheDrag();
   TestEachChangeOfADragRunsTheWatcherThenTheHandlerOnce();
