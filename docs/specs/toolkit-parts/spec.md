@@ -470,6 +470,10 @@ widgets](#stock-widgets) says.
   and SwiftUI and libadwaita have the cancel and destructive roles (source:
   research/dialog-results.md); the keys for SwiftUI's and libadwaita's
   roles, which they don't document, are Solibre's own.
+  Now: basic-widgets R37, R38: except the progress dialog: its cancel button,
+  and Escape when it has one, ask the app to cancel and leave it open; only a
+  closeable one has a close button and is closed by Super+W, or by Escape when
+  it has no cancel button.
 - **R39:** `PromptDialog` buttons each carry a value of the app's own type,
   but a cancel-role button, which carries none;
   the answer is `std::optional` of it, nothing chosen answering none, as
@@ -1193,3 +1197,4 @@ None.
 | 2026-12-29 | R47, R49, R50, R60, App interface | `Now: file-tracking` lines: typing steps are the toolkit's, Open Recent, batched menu lists | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | R44, R51 | `Now: file-tracking R40` lines: typing steps are the toolkit's, and a field or area kept out of every stack has a stack of its own | file-tracking entry 26 |
 | 2027-01-01 | R14, Smoke test | `Now: controls-state-in-app-part-1` lines: the divider's width is the app's, and `settings-hung` is gone | controls-state-in-app-part-1 R23 |
+| 2027-01-01 | R38 | A `Now: basic-widgets R37, R38` line: the progress dialog's cancel button, Escape and close button do otherwise | basic-widgets R46 |

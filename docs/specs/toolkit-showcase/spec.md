@@ -532,6 +532,11 @@ has upright sliders with a step and disabled, and sliders with tick marks.
 Now: canvas-slider R28 (Demo window, Icons & images): a `Pointer area` section
 after `Image`.
 
+Now: basic-widgets R41 (Demo window): Controls' `Progress bar` section gains
+bars with values, and a `Number field` section follows it; Layout gains `Group
+box` and `Collapsible section` sections, and Windows & dialogs `Input dialog`
+and `Progress dialog` sections, each last on its page.
+
 ### Reference cases
 
 | Case | Draws |
@@ -703,3 +708,4 @@ None.
 | 2026-12-31 | R12, Demo window | `Now: canvas-slider` lines: `ScrollView` scrolls both ways and keeps its center; the demo gains the `Slider` and `Pointer area` sections | canvas-slider R33, entry 7.7 |
 | 2027-01-01 | Demo window | A `Now: slider-follow-ups R20` line: the `Slider` section's upright sliders and tick marks | slider-follow-ups R26 |
 | 2027-01-01 | Definitions, R9, R22, R23, R39, App interface, Assumptions | `Now: controls-state-in-app-part-1` lines: the state of checkboxes, radio groups and dividers is the app's | controls-state-in-app-part-1 R23 |
+| 2027-01-01 | Demo window (Controls, Layout, Windows & dialogs) | A `Now: basic-widgets R41` line: the demo shows the basic widgets' sections | basic-widgets R46 |

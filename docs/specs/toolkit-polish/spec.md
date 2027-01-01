@@ -153,6 +153,8 @@ Dialog, Pop-up menu, Item and Checkable item.
   `ProgressBar`, and the fill and border a container is given. A disabled
   `TextField` or `TextArea`, which has a disabled fill, dims its text too
   (`text.body.disabled`).
+  Now: basic-widgets R4: a disabled progress bar's percentage label dims as a
+  `Label` does; its track and bar still draw unchanged.
 
 ### Shared disabled color and disabled looks
 
@@ -709,3 +711,4 @@ None.
 | 2026-12-25 | R10 | A disabled text field or text area dims its text | batch 1: the field has a disabled fill, so its text follows R6's shared color; controls.png shows it |
 | 2026-12-30 | R21, R22 | `Now: grid-cell-editor R7` lines: the outline's color follows the cell editor's focus too | grid-cell-editor R14, build batch 5, entry 5.1 |
 | 2026-12-31 | R21 | A `Now: grid-editor-follow-ups R18` line: the outline goes around the grown cell editor | grid-editor-follow-ups R23 |
+| 2027-01-01 | R10 | A `Now: basic-widgets R4` line: a progress bar's percentage label dims | basic-widgets R46 |

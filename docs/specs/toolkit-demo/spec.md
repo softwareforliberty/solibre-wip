@@ -343,6 +343,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   Now: controls-state-in-app-part-1 R11, R13: on a focused radio option, Up,
   Down, Left and Right go to the app as `key`, which selects by them, reaching
   neither the window's `OnKey` nor a list; Space is taken and sends nothing.
+  Now: basic-widgets R23: on a number field's focused field, Up and Down with
+  no modifier are taken too, and step its value.
 - **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
   or empty; another is a protocol error. The toolkit sets every widget's
   role and its label as that table says.
@@ -1010,6 +1012,11 @@ Now: toolkit-polish R18, R50: also `menu-item-checkbox` (a checkable menu
 item, with its checked state), and a control's label is its linked labels'
 texts, joined by one space, unless `SetLabel` gives one.
 
+Now: basic-widgets R18, R29, R34 (Accessibility roles): a collapsible
+section's header is named `Collapse <title>` or `Expand <title>`, a number
+field's buttons `Increase` and `Decrease`, and an input dialog's field the
+dialog's text.
+
 ### Tokens
 
 scene-workers' [Tokens](../scene-workers/spec.md#tokens) order, after
@@ -1127,7 +1134,7 @@ at the next commit (R52).
 | `TextField` | `SetText`, `Text`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional amended text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
 | `List` | (Now: toolkit-parts R6 to R8: `SetSelected`, `Selected`, `OnSelected`, `SetKeysEnabled`, `SetTypeAhead`) `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list shrinks whenever the turn has room for the removals of the rows it drops and its own change; when it has not, `SetRowCount` gives `Error::kTooManyChanges` and drops no row (R52) |
-| `ProgressBar` | indeterminate: a track, a box of fill `progress.track`, `direction` `row`, `align` `stretch` and no padding, holding a `progress.bar` box of `width` 0 and `grow` 3 and an empty box of `width` 0 and `grow` 7, so the bar is as high as the track and 30% of its width; the bar's `offset` animated (R44) from `0% 0` to `70% 0`, its right edge then meeting the track's, each way over `motion.progress`, `ease-in-out`, `repeat` 0 and `alternate` |
+| `ProgressBar` | (Now: basic-widgets R5 to R10: it has an optional value, which it fills the track to, ending the animation, and a percentage label the app turns on; without a value it is as here) indeterminate: a track, a box of fill `progress.track`, `direction` `row`, `align` `stretch` and no padding, holding a `progress.bar` box of `width` 0 and `grow` 3 and an empty box of `width` 0 and `grow` 7, so the bar is as high as the track and 30% of its width; the bar's `offset` animated (R44) from `0% 0` to `70% 0`, its right edge then meeting the track's, each way over `motion.progress`, `ease-in-out`, `repeat` 0 and `alternate` |
 | `Image` | `SetPixels` (Now: desktop R41, R51: with an `Alpha` mode, and `SetIcon(folder, name, size)`, R37, R42) |
 
 An application connects once: a second `Connect` returns an error and
@@ -1582,3 +1589,4 @@ None.
 | 2026-12-31 | Reference cases, Smoke test | `Now: canvas-slider R35` lines: the `icons-` boxes and two more rows | canvas-slider R33, rebuild-4 project-docs-reviewer 2 |
 | 2027-01-01 | Theme additions | A `Now: slider-follow-ups R14` line: the tick marks' theme roles | slider-follow-ups R26 |
 | 2027-01-01 | R26, Scene nodes, Limits | `Now: controls-state-in-app-part-1` lines: radio arrows and Space, the `switch` node without `seen`, and kept clicks and divider input | controls-state-in-app-part-1 R23 |
+| 2027-01-01 | R26, Toolkit API, Accessibility roles | `Now: basic-widgets` lines: a progress bar's value and percentage, Up and Down on a number field, and the names of the new widgets' parts | basic-widgets R46 |
