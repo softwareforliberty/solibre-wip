@@ -1,6 +1,6 @@
 // The demo's Windows & dialogs page (toolkit-showcase R29, R38, R44, Demo
 // window): the inspector, the options window, the dialogs, the file chooser,
-// the About window and the input dialogs (basic-widgets R41).
+// the About window and the input and progress dialogs (basic-widgets R41).
 #ifndef SOLIBRE_DEMO_PAGES_WINDOWS_PAGE_H_
 #define SOLIBRE_DEMO_PAGES_WINDOWS_PAGE_H_
 
@@ -74,8 +74,8 @@ class WindowOpener final : public filechooser::ChooserAnswers {
 };
 
 /// The Windows & dialogs page: Inspector, Options window, Prompt dialog,
-/// Message dialog, File chooser, About window and Input dialog, each a section.
-/// The window's closing closes the file window.
+/// Message dialog, File chooser, About window, Input dialog and Progress
+/// dialog, each a section. The window's closing closes the file window.
 [[nodiscard]] Result<BuiltPage> BuildWindowsPage(
     const PageSpec &spec, const std::shared_ptr<PageHost> &host,
     ChooserMaker &choosers);

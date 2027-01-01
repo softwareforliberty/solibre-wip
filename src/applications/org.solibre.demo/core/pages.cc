@@ -98,7 +98,9 @@ std::vector<PageSpec> StructurePages() {
                     {.title = "Message dialog", .keywords = {"MessageDialog"}},
                     {.title = "File chooser", .keywords = {"FileChooser"}},
                     {.title = "About window", .keywords = {"AboutWindow"}},
-                    {.title = "Input dialog", .keywords = {"InputDialog"}}}},
+                    {.title = "Input dialog", .keywords = {"InputDialog"}},
+                    {.title = "Progress dialog",
+                     .keywords = {"ProgressDialog"}}}},
   };
 }
 

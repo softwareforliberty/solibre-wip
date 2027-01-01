@@ -26,6 +26,7 @@
 #include "demo_result.h"
 #include "pages/input_dialog_section.h"
 #include "pages/page_host.h"
+#include "pages/progress_dialog_section.h"
 #include "pages/section.h"
 // jscpd:ignore-end
 
@@ -315,6 +316,10 @@ Result<BuiltPage> BuildWindowsPage(const PageSpec &spec,
            InSection(*page,
                      [&host](Column &section) {
                        return AddInputDialogs(host, section);
+                     }),
+           InSection(*page,
+                     [&host](Column &section) {
+                       return AddProgressDialogs(host, section);
                      })});
       !built) {
     return std::unexpected(built.error());

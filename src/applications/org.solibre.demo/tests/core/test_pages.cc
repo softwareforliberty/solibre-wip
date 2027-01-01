@@ -83,16 +83,6 @@ void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
   Expect(pages.at(5).sections.at(5).keywords.size() == 4);
 }
 
-// Covers: basic-widgets R41: the Windows & dialogs page ends with `Input
-// dialog`, keyed by `InputDialog`, after `About window`.
-void TestTheWindowsPageEndsWithInputDialog() {
-  const auto &sections = DemoPages().at(6).sections;
-
-  Expect(sections.size() == 7 && sections.at(5).title == "About window" &&
-         sections.at(6).title == "Input dialog");
-  Expect(sections.back().keywords == std::vector<std::string>{"InputDialog"});
-}
-
 // Covers: canvas-slider R28, R29: the Icons & images page's `Pointer area`
 // section follows Image, keyed by `PointerArea`.
 void TestTheIconsPageHasAPointerAreaAfterImage() {
@@ -134,6 +124,20 @@ void TestTheLayoutPageEndsWithGroupBoxAndCollapsibleSection() {
   Expect(sections.at(9).keywords == std::vector<std::string>{"GroupBox"});
   Expect(sections.back().keywords ==
          std::vector<std::string>{"CollapsibleSection"});
+}
+
+// Covers: basic-widgets R41: the Windows & dialogs page ends with `Input
+// dialog`, keyed by `InputDialog`, and `Progress dialog`, keyed by
+// `ProgressDialog`, after `About window`.
+void TestTheWindowsPageEndsWithInputDialogAndProgressDialog() {
+  const auto titles = SectionTitles(6);
+  const auto &sections = DemoPages().at(6).sections;
+
+  Expect(titles.size() == 8 && titles.at(5) == "About window" &&
+         titles.at(6) == "Input dialog" && titles.at(7) == "Progress dialog");
+  Expect(sections.at(6).keywords == std::vector<std::string>{"InputDialog"});
+  Expect(sections.back().keywords ==
+         std::vector<std::string>{"ProgressDialog"});
 }
 
 // Covers: toolkit-polish R40: the Window parts page's first section is two:
@@ -179,6 +183,6 @@ int main() {
   TestEachSectionIsAChildRowKeyedByTheClassesItShows();
   TestTheIconsPageHasAPointerAreaAfterImage();
   TestTheLayoutPageEndsWithGroupBoxAndCollapsibleSection();
-  TestTheWindowsPageEndsWithInputDialog();
+  TestTheWindowsPageEndsWithInputDialogAndProgressDialog();
   return check_status();
 }
