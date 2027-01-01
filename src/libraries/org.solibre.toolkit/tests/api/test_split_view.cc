@@ -32,7 +32,7 @@
 #include "solibre/toolkit/types.h"
 // jscpd:ignore-end
 
-// The numbers are widths, limits and serials, in units.
+// The numbers are widths and limits, in units.
 // jscpd:ignore-start (each file names the symbols it uses)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
@@ -68,11 +68,6 @@ app::SetDivider TheDivider(Harness &harness) {
   const auto dividers = SentOf<app::SetDivider>(harness.Platform());
   Expect(!dividers.empty());
   return dividers.empty() ? app::SetDivider{} : dividers.back();
-}
-
-// The worker's report of a drag of the divider to 240, at serial 4.
-app::Divided DraggedTo240() {
-  return {.window = 1, .node = kDivider, .serial = 4, .width = 240};
 }
 
 // The worker's event of the divider, node `node`, at `x` units across from
@@ -390,29 +385,19 @@ void TestLimitsOutOfRangeOrTheWrongWayRoundAreRefusedAndChangeNothing() {
   Expect(divider.min == 0 && divider.max == 4096 && divider.width == 200);
 }
 
-void TestTheWidthTheWorkerDragsToReachesTheHandlerAndTheView() {
-  Harness harness;
-  auto &split = ContentOf<SplitView>(harness);
-  std::vector<int> heard;
-  split.OnSidebarWidth([&heard](int width) { heard.push_back(width); });
-
-  Expect(harness.Run({Messages(DraggedTo240())}) == 1);
-
-  Expect(heard == std::vector<int>{240});
-  Expect(split.SidebarWidth() == 240);
-}
-
-void TestASetAfterADragCarriesTheSerialOfTheDragAsSeen() {
+// Covers: controls-state-in-app-part-1 R16: a width the handler sets during a
+// drag is the one drawn.
+void TestAWidthTheHandlerSetsDuringADragIsTheOneSent() {
   Harness harness;
   auto &split = ContentOf<SplitView>(harness);
   split.OnSidebarWidth([&split](int width) {
     Expect(split.SetSidebarWidth(width + 10).has_value());
   });
 
-  Expect(harness.Run({Messages(DraggedTo240())}) == 1);
+  Expect(harness.Run({Messages(Press()), Messages(DragBy(40))}) == 1);
 
-  const auto divider = TheDivider(harness);
-  Expect(divider.width == 250 && divider.seen == 4);
+  Expect(split.SidebarWidth() == 250);
+  Expect(TheDivider(harness).width == 250 && PaneWidth(harness) == 250);
 }
 
 void TestACollapsedPaneTakesNoWidthAndItsDividerCannotBeDragged() {
@@ -466,20 +451,6 @@ void TestTheWidthTheWorkerReportsReachesTheWidthWatcher() {
              .window = 1, .node = kView, .width = 700, .height = 500})}) == 1);
 
   Expect(heard == std::vector<int>{700});
-}
-
-void TestTheWatcherAndTheAppsHandlerEachHearADrag() {
-  Harness harness;
-  auto &split = ContentOf<SplitView>(harness);
-  std::vector<int> watched;
-  std::vector<int> handled;
-  SplitViewAccess::WatchSidebarWidth(
-      split, [&watched](int width) { watched.push_back(width); });
-  split.OnSidebarWidth([&handled](int width) { handled.push_back(width); });
-
-  Expect(harness.Run({Messages(DraggedTo240())}) == 1);
-
-  Expect(watched == std::vector<int>{240} && handled == std::vector<int>{240});
 }
 
 void TestADividerThatIsNotEnabledIsFixedAtTheWidth() {
@@ -718,13 +689,11 @@ int main() {
   TestASidebarWidthWithinTheLimitsIsSentAndOneOutsideIsRefused();
   TestLimitsAreSentAndMoveTheWidthIntoThem();
   TestLimitsOutOfRangeOrTheWrongWayRoundAreRefusedAndChangeNothing();
-  TestTheWidthTheWorkerDragsToReachesTheHandlerAndTheView();
-  TestASetAfterADragCarriesTheSerialOfTheDragAsSeen();
+  TestAWidthTheHandlerSetsDuringADragIsTheOneSent();
   TestACollapsedPaneTakesNoWidthAndItsDividerCannotBeDragged();
   TestExpandingThePaneRestoresItsLastWidth();
   TestTheViewAsksTheWorkerForItsSize();
   TestTheWidthTheWorkerReportsReachesTheWidthWatcher();
-  TestTheWatcherAndTheAppsHandlerEachHearADrag();
   TestADividerThatIsNotEnabledIsFixedAtTheWidth();
   TestAContentBarIsShownAboveTheContent();
   TestTheStripAboveTheContentIsHiddenUntilABarIsSet();

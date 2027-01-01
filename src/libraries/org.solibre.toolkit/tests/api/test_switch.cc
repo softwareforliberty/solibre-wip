@@ -1,9 +1,8 @@
 // Covers: system-settings R14, R28, R31, R32
 //
 // The switch through the public API: its default look (a row of the text and
-// the switch node), role and label, each setter, the flips that reach
-// `OnFlipped` only when they change what the switch shows, and `SetOn` sending
-// the latest serial heard as `seen`.
+// the switch node), role and label, each setter, and the clicks that turn it
+// over and reach `OnFlipped` only when they change what the app knows.
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -57,18 +56,6 @@ constexpr std::uint32_t kRow = 1;
 constexpr std::uint32_t kText = 2;
 constexpr std::uint32_t kTrack = 3;
 
-// The user's flip of the switch node `flipped` to on, as its `nth` flip.
-app::Flipped FlippedOn(std::uint32_t nth, std::uint32_t flipped = kTrack) {
-  return app::Flipped{.window = 1, .node = flipped, .serial = nth, .on = true};
-}
-
-// The same flip, to off.
-app::Flipped FlippedOff(std::uint32_t nth, std::uint32_t flipped = kTrack) {
-  app::Flipped flip = FlippedOn(nth, flipped);
-  flip.on = false;
-  return flip;
-}
-
 void TestASwitchIsARowOfItsTextAndTheSwitchNode() {
   Harness harness;
   const Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
@@ -113,66 +100,24 @@ void TestTheSettersSendTheValuesOfTheInterface() {
   Expect(LastFor<app::SetText>(harness.Platform(), kText).text == "Night");
 }
 
-void TestAFlipThatChangesTheSwitchCallsTheHandlerOnce() {
+// Covers: controls-state-in-app-part-1 R9: a click in each of several reads
+// runs the handler once for each, with the state `IsOn` then gives.
+void TestAClickInEachReadRunsTheHandlerWithTheNewState() {
   Harness harness;
   Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
   std::vector<bool> flips;
-  flipper.OnFlipped([&flips](bool on) { flips.push_back(on); });
+  flipper.OnFlipped([&flipper, &flips](bool on) {
+    flips.push_back(on);
+    Expect(flipper.IsOn() == on);
+  });
 
-  Expect(harness.Run({Messages(FlippedOn(1)), Messages(FlippedOn(2)),
-                      Messages(FlippedOff(3))}) == 1);
+  Expect(harness.Run({Messages(RegionClicked(1, kTrack)),
+                      Messages(RegionClicked(1, kTrack)),
+                      Messages(RegionClicked(1, kTrack))}) == 1);
 
-  Expect(flips == (std::vector<bool>{true, false}));
-  Expect(!flipper.IsOn());
-  // Nothing of the worker's flips is sent back.
-  Expect(SentOf<app::SetSwitch>(harness.Platform()).size() == 1);
-}
-
-void TestTheHandlerSeesTheNewStateInIsOn() {
-  Harness harness;
-  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
-  bool seen_on = false;
-  flipper.OnFlipped(
-      [&flipper, &seen_on](bool on) { seen_on = on && flipper.IsOn(); });
-
-  Expect(harness.Run({Messages(FlippedOn(1))}) == 1);
-
-  Expect(seen_on);
-}
-
-void TestSetOnAfterAFlipSendsTheLatestSerialAsSeen() {
-  Harness harness;
-  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
-  flipper.OnFlipped(
-      [&flipper](bool) { Expect(flipper.SetOn(false).has_value()); });
-
-  Expect(harness.Run({Messages(FlippedOn(4))}) == 1);
-
-  const auto sets = SentOf<app::SetSwitch>(harness.Platform());
-  Expect(sets.size() == 2);
-  Expect(!sets.at(1).on && sets.at(1).seen == 4);
-}
-
-void TestAFlipToTheStateTheAppSetCallsNoHandler() {
-  Harness harness;
-  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
-  Expect(flipper.SetOn(true).has_value());
-  int calls = 0;
-  flipper.OnFlipped([&calls](bool) { ++calls; });
-
-  Expect(harness.Run({Messages(FlippedOn(6))}) == 1);
-
-  Expect(calls == 0);
+  Expect(flips == (std::vector<bool>{true, false, true}));
   Expect(flipper.IsOn());
-}
-
-void TestASwitchNeedsNoHandlerToTakeAFlip() {
-  Harness harness;
-  const Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
-
-  Expect(harness.Run({Messages(FlippedOn(1))}) == 1);
-
-  Expect(flipper.IsOn());
+  Expect(SentOf<app::SetSwitch>(harness.Platform()).size() == 4);
 }
 
 void TestASwitchInAButtonIsRefusedAsAControl() {
@@ -183,39 +128,9 @@ void TestASwitchInAButtonIsRefusedAsAControl() {
             Error::kControlUnderButton));
 }
 
-// Covers: system-settings R32: of the flips of one switch that wait when the
-// toolkit reads, only the last is handled, and its serial is the one sent.
-void TestOnlyTheLastOfTheFlipsThatWaitIsHandled() {
-  Harness harness;
-  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
-  std::vector<bool> flips;
-  flipper.OnFlipped([&flipper, &flips](bool on) {
-    flips.push_back(on);
-    Expect(flipper.SetOn(on).has_value());
-  });
-
-  Expect(harness.Run({Messages(FlippedOn(1), FlippedOff(2), FlippedOn(3))}) ==
-         1);
-
-  Expect(flips == std::vector<bool>{true});
-  // The handler's set changes nothing, so it sends nothing
-  // (controls-state-in-app-part-1 R10).
-  Expect(SentOf<app::SetSwitch>(harness.Platform()).size() == 1);
-}
-
-void TestAStoppedAppThatEndsWhereItBeganHandlesNoFlip() {
-  Harness harness;
-  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
-  int calls = 0;
-  flipper.OnFlipped([&calls](bool) { ++calls; });
-
-  Expect(harness.Run({Messages(FlippedOn(1), FlippedOff(2))}) == 1);
-
-  Expect(calls == 0);
-  Expect(!flipper.IsOn());
-}
-
-void TestTheFlipsOfTwoSwitchesAreHandledApart() {
+// Covers: controls-state-in-app-part-1 R9: each switch's waiting clicks settle
+// apart from another's.
+void TestTheClicksOfTwoSwitchesAreHandledApart() {
   Harness harness;
   Box &box = ContentOf<Box>(harness);
   auto first = box.Add(std::make_unique<Switch>(std::string("One")));
@@ -230,8 +145,9 @@ void TestTheFlipsOfTwoSwitchesAreHandledApart() {
   });
 
   // The first switch's track is node 4, the second's node 7.
-  Expect(harness.Run({Messages(FlippedOn(1, 4), FlippedOn(1, 7),
-                               FlippedOff(2, 4), FlippedOn(3, 4))}) == 1);
+  Expect(harness.Run({Messages(RegionClicked(1, 4), RegionClicked(1, 7),
+                               RegionClicked(1, 4), RegionClicked(1, 4))}) ==
+         1);
 
   Expect(heard == (std::vector<bool>{false, true}));
 }
@@ -260,7 +176,7 @@ void TestTurningTheFocusRingBackOnSendsItOnTheSwitchNode() {
     Expect(flipper.SetFocusRing(true).has_value());
   });
 
-  Expect(harness.Run({Messages(FlippedOn(1))}) == 1);
+  Expect(harness.Run({Messages(RegionClicked(1, kTrack))}) == 1);
 
   Expect(flipper.HasFocusRing());
   const auto sets = SentOf<app::SetSwitch>(harness.Platform());
@@ -294,7 +210,7 @@ struct Flipper {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-// Covers: controls-state-in-app-part-1 R9
+// Covers: controls-state-in-app-part-1 R9, system-settings R32
 void TestThreeWaitingClicksRunTheHandlerOnce() {
   Flipper rig;
 
@@ -516,14 +432,8 @@ int main() {
   TestTurningTheFocusRingBackOnSendsItOnTheSwitchNode();
   TestASwitchIsARowOfItsTextAndTheSwitchNode();
   TestTheSettersSendTheValuesOfTheInterface();
-  TestAFlipThatChangesTheSwitchCallsTheHandlerOnce();
-  TestTheHandlerSeesTheNewStateInIsOn();
-  TestSetOnAfterAFlipSendsTheLatestSerialAsSeen();
-  TestAFlipToTheStateTheAppSetCallsNoHandler();
-  TestASwitchNeedsNoHandlerToTakeAFlip();
+  TestAClickInEachReadRunsTheHandlerWithTheNewState();
   TestASwitchInAButtonIsRefusedAsAControl();
-  TestOnlyTheLastOfTheFlipsThatWaitIsHandled();
-  TestAStoppedAppThatEndsWhereItBeganHandlesNoFlip();
-  TestTheFlipsOfTwoSwitchesAreHandledApart();
+  TestTheClicksOfTwoSwitchesAreHandledApart();
   return check_status();
 }

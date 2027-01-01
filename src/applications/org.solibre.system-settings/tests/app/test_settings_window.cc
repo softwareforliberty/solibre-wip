@@ -17,6 +17,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/region_click.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/types.h"
@@ -96,9 +97,9 @@ struct Shown {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
-// The `flipped` of the switch's track in window 1, its `serial`th, to `on`.
-app::Flipped Flip(std::uint32_t serial, bool on) {
-  return app::Flipped{.window = 1, .node = kTrack, .serial = serial, .on = on};
+// A click on the switch's track in window 1, which turns it over.
+app::Region Flip() {
+  return solibre::toolkit::testing::RegionClicked(1, kTrack);
 }
 
 // Covers: system-settings R18, Settings window: the window is titled
@@ -169,7 +170,7 @@ void TestEachFlipAsksForTheVariantItMeans() {
   Rig rig;
   const Shown shown(rig);
 
-  Expect(rig.Run({Messages(Flip(1, true)), Messages(Flip(2, false))}) == 1);
+  Expect(rig.Run({Messages(Flip()), Messages(Flip())}) == 1);
 
   const auto asked = SentOf<app::SetVariant>(rig.Platform());
   Expect(asked.size() == 2);
@@ -185,13 +186,13 @@ void TestAFlipWithoutTheRightSaysTheLineAndSetsTheSwitchBack() {
   Rig rig(app::ThemeVariant::kLight, false);
   const Shown shown(rig);
 
-  Expect(rig.Run({Messages(Flip(1, true))}) == 1);
+  Expect(rig.Run({Messages(Flip())}) == 1);
 
   Expect(rig.said == std::vector<std::string>{kNotPermitted});
   Expect(SentOf<app::SetVariant>(rig.Platform()).empty());
   const auto sets = SentOf<app::SetSwitch>(rig.Platform());
   Expect(sets.size() == 2);
-  Expect(!sets.at(1).on && sets.at(1).seen == 1);
+  Expect(!sets.at(1).on);
 }
 
 // Covers: system-settings R18, Messages: System Settings carries on after the
@@ -200,7 +201,7 @@ void TestItCarriesOnAfterTheLine() {
   Rig rig(app::ThemeVariant::kLight, false);
   const Shown shown(rig);
 
-  Expect(rig.Run({Messages(Flip(1, true)), Messages(Flip(2, true))}) == 1);
+  Expect(rig.Run({Messages(Flip()), Messages(Flip())}) == 1);
 
   Expect(rig.said.size() == 2);
 }
@@ -270,33 +271,33 @@ void TestTheSwitchIsOnWhenTheWindowIsReopenedAfterTurningDarkModeOn() {
   rig.App().OnEnvironment(
       [&shown](const Environment &) { Expect(shown.window.Show()); });
 
-  Expect(rig.Run({Messages(Flip(1, true)), Messages(app::Close{1}),
+  Expect(rig.Run({Messages(Flip()), Messages(app::Close{1}),
                   Messages(EnvironmentWithTheme())}) == 1);
 
   Expect(SentOf<app::CreateWindow>(rig.Platform()).size() == 2);
   Expect(SentOf<app::SetSwitch>(rig.Platform()).back().on);
 }
 
-// Covers: system-settings R18: on any other error of `SetVariant`, here a
-// turn whose changes are full, nothing is said and it carries on: a flip of a
-// later turn asks again. (The set-back shares the full turn, so it is not seen
-// on the wire.)
+// Covers: system-settings R18, controls-state-in-app-part-1 R10: on any other
+// error of `SetVariant`, here a turn whose changes are full, nothing is said,
+// the switch is set back to the screen's variant, and a click of a later turn
+// asks again.
 void TestAnotherErrorSaysNothingAndItCarriesOn() {
   Rig rig;
   const Shown shown(rig);
-  // The `environment` and the flip come in one turn; the first fills it.
+  // The `environment` and the click come in one turn; the first fills it.
   rig.App().OnEnvironment([&rig](const Environment &) {
     while (rig.App().OpenDocument("/home/user/a.txt").has_value()) {
     }
   });
 
-  Expect(rig.Run({Messages(EnvironmentWithTheme(), Flip(1, true)),
-                  Messages(Flip(2, false))}) == 1);
+  Expect(rig.Run({Messages(EnvironmentWithTheme(), Flip()),
+                  Messages(Flip())}) == 1);
 
   Expect(rig.said.empty());
   const auto asked = SentOf<app::SetVariant>(rig.Platform());
   Expect(asked.size() == 1);
-  Expect(asked.at(0).variant == app::ThemeVariant::kLight);
+  Expect(asked.at(0).variant == app::ThemeVariant::kDark);
 }
 
 // Covers: system-settings R18: when the desktop quits the app with the window

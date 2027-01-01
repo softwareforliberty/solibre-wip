@@ -2,8 +2,9 @@
 //
 // The checkbox and the radio group through the public API, against the fake
 // worker: their look and roles, each refusal before anything is sent, the
-// state `set-choice` carries and its `seen`, the flips that reach the app's
-// handlers, and a radio group's selection read from its options.
+// state `set-choice` carries, the clicks and arrow keys that change it and
+// reach the app's handlers, and a radio group's selection read from its
+// options.
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -134,61 +135,49 @@ void TestACheckboxTextOfOver4096BytesIsRefusedAndNothingChanges() {
   Expect(LastFor<app::SetText>(harness.Platform(), 2).text.size() == 4096);
 }
 
-void TestAFlipReachesTheHandlerWithTheNewStateAndIsNotSentBack() {
+// A checkbox in its window's content, and what its handler heard.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Ticked {
+  Ticked() : box(ContentOf<Checkbox>(harness, std::string("Tick me"))) {}
+
   Harness harness;
-  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  Checkbox &box;
   std::vector<CheckState> heard;
-  box.OnToggled([&heard, &box](CheckState state) {
-    heard.push_back(state);
-    Expect(box.State() == state);
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: controls-state-in-app-part-1 R6, R9: a click in each of two reads
+// runs the handler once for each, with the state `State` then gives.
+void TestAClickInEachReadReachesTheHandlerWithTheNewState() {
+  Ticked rig;
+  rig.box.OnToggled([&rig](CheckState state) {
+    rig.heard.push_back(state);
+    Expect(rig.box.State() == state);
   });
 
-  Expect(harness.Run(
-             {Messages(app::Chosen{.window = 1,
-                                   .node = kBox,
-                                   .serial = 1,
-                                   .state = app::ChoiceState::kOn}),
-              Messages(app::Chosen{.window = 1,
-                                   .node = kBox,
-                                   .serial = 2,
-                                   .state = app::ChoiceState::kOff})}) == 1);
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kBox)),
+                          Messages(RegionClicked(1, kBox))}) == 1);
 
-  Expect(heard == (std::vector<CheckState>{CheckState::kOn, CheckState::kOff}));
-  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 1);
+  Expect(rig.heard ==
+         (std::vector<CheckState>{CheckState::kOn, CheckState::kOff}));
+  Expect(SentOf<app::SetChoice>(rig.harness.Platform()).size() == 3);
 }
 
-void TestASetAfterAFlipSendsTheLatestSerialAsSeen() {
-  Harness harness;
-  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
-  box.OnToggled([&box](CheckState) {
-    Expect(box.SetState(CheckState::kMixed).has_value());
+// Covers: controls-state-in-app-part-1 R10: a handler that sets its own
+// checkbox decides what is drawn, and doesn't run again for it.
+void TestAHandlerThatSetsItsOwnCheckboxDoesNotRunAgain() {
+  Ticked rig;
+  rig.box.OnToggled([&rig](CheckState state) {
+    rig.heard.push_back(state);
+    Expect(rig.box.SetState(CheckState::kMixed).has_value());
   });
 
-  Expect(harness.Run({Messages(app::Chosen{.window = 1,
-                                           .node = kBox,
-                                           .serial = 7,
-                                           .state = app::ChoiceState::kOn})}) ==
-         1);
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kBox))}) == 1);
 
-  const auto sets = SentOf<app::SetChoice>(harness.Platform());
+  Expect(rig.heard == std::vector<CheckState>{CheckState::kOn});
+  const auto sets = SentOf<app::SetChoice>(rig.harness.Platform());
   Expect(sets.size() == 2);
-  Expect(sets.at(1).state == app::ChoiceState::kMixed && sets.at(1).seen == 7);
-}
-
-void TestAFlipToTheStateTheAppSetCallsNoHandler() {
-  Harness harness;
-  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
-  Expect(box.SetState(CheckState::kOn).has_value());
-  int calls = 0;
-  box.OnToggled([&calls](CheckState) { ++calls; });
-
-  Expect(harness.Run({Messages(app::Chosen{.window = 1,
-                                           .node = kBox,
-                                           .serial = 3,
-                                           .state = app::ChoiceState::kOn})}) ==
-         1);
-
-  Expect(calls == 0);
+  Expect(sets.back().state == app::ChoiceState::kMixed);
 }
 
 void TestARadioGroupOfTwoToSixteenOptionsOf1To255BytesIsMade() {
@@ -252,42 +241,12 @@ void TestAChosenOptionIsSelectedTheOthersGoOffAndTheHandlerHearsItsIndex() {
     Expect(group.Selected() == index);
   });
 
-  Expect(harness.Run({Messages(app::Chosen{.window = 1,
-                                           .node = kThird,
-                                           .serial = 4,
-                                           .state = app::ChoiceState::kOn}),
-                      Messages(app::Chosen{.window = 1,
-                                           .node = kSecond,
-                                           .serial = 5,
-                                           .state = app::ChoiceState::kOn})}) ==
-         1);
+  Expect(harness.Run({Messages(RegionClicked(1, kThird)),
+                      Messages(RegionClicked(1, kSecond))}) == 1);
 
   Expect(heard == (std::vector<std::size_t>{2, 1}));
   Expect(group.Selected() == 1);
-  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 3);
-}
-
-void TestAnAppSetAfterAChosenCarriesTheGroupsSerialOnEveryOption() {
-  Harness harness;
-  RadioGroup &group = PlaceGroup(harness, {"A", "B", "C"});
-  group.OnSelected(
-      [&group](std::size_t) { Expect(group.SetSelected(0).has_value()); });
-
-  Expect(harness.Run({Messages(app::Chosen{.window = 1,
-                                           .node = kSecond,
-                                           .serial = 9,
-                                           .state = app::ChoiceState::kOn})}) ==
-         1);
-
-  // The third option never changes, so it is not sent again
-  // (controls-state-in-app-part-1 R10).
-  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 5);
-  for (const std::uint32_t option : {kFirst, kSecond}) {
-    Expect(LastFor<app::SetChoice>(harness.Platform(), option).seen == 9);
-  }
-  Expect(LastFor<app::SetChoice>(harness.Platform(), kThird).seen == 0);
-  Expect(LastFor<app::SetChoice>(harness.Platform(), kFirst).state ==
-         app::ChoiceState::kOn);
+  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 7);
 }
 
 // Covers: toolkit-polish R1, R4: the group's own setting is on its node, and
@@ -414,6 +373,26 @@ struct Group {
   std::vector<std::size_t> heard;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: controls-state-in-app-part-1 R10: an option the handler selects is
+// the one drawn, and the handler doesn't run again for it.
+void TestAnAppSetSelectedInTheHandlerDecidesWhichOptionIsOn() {
+  Group rig;
+  rig.group.OnSelected([&rig](std::size_t index) {
+    rig.heard.push_back(index);
+    Expect(rig.group.SetSelected(0).has_value());
+  });
+
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kSecond))}) == 1);
+
+  Expect(rig.heard == std::vector<std::size_t>{1});
+  // The third and fourth options never change, so they are not sent again.
+  Expect(SentOf<app::SetChoice>(rig.harness.Platform()).size() == 6);
+  Expect(LastFor<app::SetChoice>(rig.harness.Platform(), kFirst).state ==
+         app::ChoiceState::kOn);
+  Expect(LastFor<app::SetChoice>(rig.harness.Platform(), kSecond).state ==
+         app::ChoiceState::kOff);
+}
 
 // Covers: controls-state-in-app-part-1 R9: the acceptance's clicks on B, C
 // and D of a group at A.
@@ -734,14 +713,13 @@ int main() {
   TestACheckboxIsAChoiceNodeOfItsTextWithTheCheckboxRole();
   TestTheSettersOfACheckboxSendTheValuesOfTheInterface();
   TestACheckboxTextOfOver4096BytesIsRefusedAndNothingChanges();
-  TestAFlipReachesTheHandlerWithTheNewStateAndIsNotSentBack();
-  TestASetAfterAFlipSendsTheLatestSerialAsSeen();
-  TestAFlipToTheStateTheAppSetCallsNoHandler();
+  TestAClickInEachReadReachesTheHandlerWithTheNewState();
+  TestAHandlerThatSetsItsOwnCheckboxDoesNotRunAgain();
   TestARadioGroupOfTwoToSixteenOptionsOf1To255BytesIsMade();
   TestARadioGroupIsAColumnOfOptionsWithTheFirstSelected();
   TestSetSelectedMovesTheSelectionAndRefusesAnOptionItLacks();
   TestAChosenOptionIsSelectedTheOthersGoOffAndTheHandlerHearsItsIndex();
-  TestAnAppSetAfterAChosenCarriesTheGroupsSerialOnEveryOption();
+  TestAnAppSetSelectedInTheHandlerDecidesWhichOptionIsOn();
   TestADisabledGroupIsDisabledOnItsNodeAndEachOptionThroughIt();
   return check_status();
 }

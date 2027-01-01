@@ -285,7 +285,8 @@ void TestPickingThePlainItemDoesNothing() {
   Expect(!ids.empty() && CheckMarkAfterPicks(ids, {1}));
 }
 
-// What a run of the demo gives, which a run with the same pages gives again:
+// What a run of the demo gives, which a run that shows the same pages gives
+// again:
 // the node of a sidebar row, of the sidebar's search field and of the split
 // view that holds the sidebar, whose width the worker reports.
 struct Ids {
@@ -313,8 +314,10 @@ std::uint32_t NodeLabeled(const FakePlatform &platform,
   return node;
 }
 
-Ids IdsOfTheDemo() {
+// The ids of a run that shows the page at `page` first.
+Ids IdsOfTheDemo(std::size_t page = kText) {
   Demo demo;
+  Expect(demo.window->ShowPage(page).has_value());
   Expect(demo.harness.Run() == 1);
   const FakePlatform &platform = demo.harness.Platform();
   Ids ids;
@@ -354,20 +357,6 @@ app::Region ClickOn(std::uint32_t node) {
                      .region = node,
                      .kind = app::RegionKind::kClicked,
                      .count = 1};
-}
-
-// The switch `flipped` of the demo's window turned off, as the run's `nth`
-// flip.
-app::Flipped SwitchedOff(std::uint32_t flipped, std::uint32_t nth = 1) {
-  return app::Flipped{
-      .window = kWindow, .node = flipped, .serial = nth, .on = false};
-}
-
-// The same, turned on.
-app::Flipped SwitchedOn(std::uint32_t flipped, std::uint32_t nth = 1) {
-  app::Flipped flip = SwitchedOff(flipped, nth);
-  flip.on = true;
-  return flip;
 }
 
 // That the Controls page is shown and was scrolled once, to its Switch
@@ -431,10 +420,14 @@ void TestTheSwitchDecidesWhatAClickOnAParentRowDoes() {
   Expect(on.harness.Run({Wide(ids), Messages(ClickOn(ids.controls))}) == 1);
   Expect(on.window->Shown() == kControls);
 
+  // A click on a control of a hidden page is ignored, so the switch's page is
+  // shown first.
+  const Ids parts = IdsOfTheDemo(kWindowParts);
   Demo off;
-  Expect(off.harness.Run({Wide(ids), Messages(SwitchedOff(ids.shows_page)),
-                          Messages(ClickOn(ids.controls))}) == 1);
-  Expect(off.window->Shown() == 0);
+  Expect(off.window->ShowPage(kWindowParts).has_value());
+  Expect(off.harness.Run({Wide(parts), Messages(ClickOn(parts.shows_page)),
+                          Messages(ClickOn(parts.controls))}) == 1);
+  Expect(off.window->Shown() == kWindowParts);
 }
 
 // Covers: toolkit-showcase R32: the Window parts page names the select
@@ -536,15 +529,8 @@ void TestAllFruitTicksTheFruitAndTheCaptionNamesThem() {
 
   Demo cleared;
   Expect(cleared.window->ShowPage(kControls).has_value());
-  Expect(cleared.harness.Run(
-             {Messages(app::Chosen{.window = kWindow,
-                                   .node = all,
-                                   .serial = 1,
-                                   .state = app::ChoiceState::kOn}),
-              Messages(app::Chosen{.window = kWindow,
-                                   .node = all,
-                                   .serial = 2,
-                                   .state = app::ChoiceState::kOff})}) == 1);
+  Expect(cleared.harness.Run({Messages(RegionClicked(kWindow, all)),
+                              Messages(RegionClicked(kWindow, all))}) == 1);
   for (const std::uint32_t node : fruit) {
     Expect(LastStateOf(cleared.harness.Platform(), node) ==
            app::ChoiceState::kOff);
@@ -564,11 +550,7 @@ void TestChoosingASizeChangesTheSizeCaption() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kControls).has_value());
-  Expect(demo.harness.Run(
-             {Messages(app::Chosen{.window = kWindow,
-                                   .node = large,
-                                   .serial = 1,
-                                   .state = app::ChoiceState::kOn})}) == 1);
+  Expect(demo.harness.Run({Messages(RegionClicked(kWindow, large))}) == 1);
 
   Expect(LastTextOf(demo.harness.Platform(), caption) == "Size: Large");
 }
@@ -1002,7 +984,7 @@ void TestTheFieldEnabledSwitchDisablesTheLinkedLabelsField() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kBehavior).has_value());
-  Expect(demo.harness.Run({Messages(SwitchedOff(enabled))}) == 1);
+  Expect(demo.harness.Run({Messages(ClickOn(enabled))}) == 1);
   Expect(!LastFor<app::SetField>(demo.harness.Platform(), field).item.enabled);
 }
 
@@ -1042,7 +1024,7 @@ void TestTheGroupEnabledSwitchEnablesTheShippingColumn() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kBehavior).has_value());
-  Expect(demo.harness.Run({Messages(SwitchedOn(enabled))}) == 1);
+  Expect(demo.harness.Run({Messages(ClickOn(enabled))}) == 1);
   Expect(LastFor<app::SetBox>(demo.harness.Platform(), column).item.enabled);
 }
 
@@ -1060,7 +1042,7 @@ void TestThePlaceholderIconSwitchClearsAndShowsTheImage() {
 
   Demo off;
   Expect(off.window->ShowPage(kIcons).has_value());
-  Expect(off.harness.Run({Messages(SwitchedOff(shown))}) == 1);
+  Expect(off.harness.Run({Messages(ClickOn(shown))}) == 1);
   const auto cleared = SentOf<app::SetSurfaceOut>(off.harness.Platform());
   const auto &off_rasters = off.harness.Platform().Sealed();
   Expect(cleared.size() == drawn + 1);
@@ -1079,8 +1061,8 @@ void TestThePlaceholderIconSwitchClearsAndShowsTheImage() {
 
   Demo on;
   Expect(on.window->ShowPage(kIcons).has_value());
-  Expect(on.harness.Run({Messages(SwitchedOff(shown)),
-                         Messages(SwitchedOn(shown, 2))}) == 1);
+  Expect(on.harness.Run({Messages(ClickOn(shown)), Messages(ClickOn(shown))}) ==
+         1);
   const auto again = SentOf<app::SetSurfaceOut>(on.harness.Platform());
   const auto &on_rasters = on.harness.Platform().Sealed();
   Expect(again.size() == drawn + 2);

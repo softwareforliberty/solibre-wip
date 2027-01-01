@@ -118,7 +118,9 @@ label are the glossary's.
   the state, and nothing else can change it meanwhile. Nothing is sent back
   for a set that changes nothing. A handler that sets its own control, as
   System Settings does when a variant is refused, decides what is drawn, and
-  doesn't run again for it.
+  doesn't run again for it. A switch's or a checkbox's handler can do so even
+  in a turn whose changes are full, since the input's own change already waits
+  to be sent.
 
   Acceptance: a switch is off, a click on it waits, and the app calls
   `SetOn(true)` before reading it: the switch ends off, and `OnFlipped` runs
@@ -344,3 +346,4 @@ None.
 | 2027-01-01 | R21 | The decision record is 0048, not 0047 | master's 0047 is now the record about Files |
 | 2027-01-01 | R14 | A split view added to a box already under a button is refused | The toolkit's divider now takes presses; `Button::SetContent` already refused it |
 | 2027-01-01 | R14 | A5: a minimum width of 0 is an exception | A pane of width 0 has no divider to drag, as today |
+| 2027-01-01 | R10 | A switch's or a checkbox's handler can set its control back in a full turn | System Settings' set back after a failed `SetVariant` used to be refused there, and now goes through |
