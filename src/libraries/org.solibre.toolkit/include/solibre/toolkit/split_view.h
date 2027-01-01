@@ -27,7 +27,9 @@ struct SplitViewAccess;
 /// divider between them that the user drags. The sidebar pane is 200 units
 /// wide unless set, kept within 160 and 320 units unless the app sets other
 /// limits. The sidebar pane can be collapsed, taking no width and showing no
-/// divider.
+/// divider. The scene worker draws the divider and sends the app its drags; the
+/// toolkit, which holds the width, sets it, so a busy or hung app's divider
+/// doesn't move until the app answers.
 class SOLIBRE_TOOLKIT_EXPORT SplitView final : public Widget {
  public:
   /// A split view with empty panes.
@@ -79,8 +81,9 @@ class SOLIBRE_TOOLKIT_EXPORT SplitView final : public Widget {
   /// outside. `Error::kOutOfRange` otherwise.
   [[nodiscard]] std::expected<void, Error> SetSidebarLimits(int least,
                                                             int most);
-  /// Sets what runs, on the thread of the event loop, with the width the user
-  /// drags the pane to.
+  /// Sets what runs, on the thread of the event loop, once for each change of
+  /// the width by a drag of the divider, given the width, which `SidebarWidth`
+  /// then gives.
   void OnSidebarWidth(std::function<void(int)> handler);
   /// Collapses the sidebar pane, or expands it at its last width.
   /// `Error::kNotPermitted` once a stack sidebar is attached, whose mode alone

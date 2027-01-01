@@ -75,9 +75,10 @@ A window holds at most 256 transitions and animations.
 
 ## Add a switch
 
-A `Switch` is a text and an on/off switch. The scene worker flips the switch
-at once, so it answers a click even while your app is busy, and tells the app
-with `OnFlipped`:
+A `Switch` is a text and an on/off switch. The toolkit holds its state in your
+app: it turns the switch over when it handles a click on it, and tells you
+with `OnFlipped`. While your app is busy the switch waits, as a slider does;
+the click is kept and applied.
 
 ```cpp
 auto &dark = column.Add(std::make_unique<Switch>("Dark mode"))->get();
@@ -85,10 +86,12 @@ dark.OnFlipped([](bool on) { Apply(on); });
 ```
 
 `IsOn()` already gives the new state when the handler runs. Set the state
-yourself with `SetOn`; the toolkit sends the latest flip it has heard of with
-it, so the worker keeps a flip your app has not heard of yet. If your app was
-stopped while the user flipped a switch several times, the handler runs once,
-for the last state.
+yourself with `SetOn`; a click your app handles later acts on the state you
+set, and a `SetOn` in the handler decides what is drawn, without running the
+handler again. If your app was stopped while the user clicked a switch several
+times, the handler runs once, for the state the clicks end in, and not at all
+when that is the state it had. `Checkbox` and `RadioGroup` work the same
+way.
 
 ## Add a slider
 

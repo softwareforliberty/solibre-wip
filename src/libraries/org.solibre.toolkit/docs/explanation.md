@@ -9,8 +9,8 @@ window holds, as a tree of boxes, text, buttons, fields, lists and scrolling
 areas with properties, and the worker lays it out (as CSS flexbox does for the
 listed properties), draws it with the theme's roles and gives the finished
 frames to the display core. Because the worker does the drawing, a window
-keeps hover, pressed states, text editing in a field, scrolling and animation
-working while the app is busy.
+keeps hover, pressed states, scrolling and animation working while the app is
+busy.
 
 ## Commits
 
@@ -34,9 +34,11 @@ After each event the worker handles that sends the app a message, the worker
 sends a `ping`; the toolkit answers it between the callbacks of the messages
 before it. A ping unanswered for 5 seconds makes the worker tell the display
 core, which marks the window "not responding" in its title bar. The window's
-content stays live: hover, field editing and scrolling still work, because
-the worker does them. When the app answers, the mark goes. An idle app is
-never pinged, so an app that hangs while idle is noticed at its next event.
+content stays live: hover and scrolling still work, because the worker does
+them. What the app holds, such as typed text, a switch, a checkbox, a radio
+group, a slider or a split view's divider, stays as it is until the app
+answers. When it does, the mark goes. An idle app is never pinged, so an app
+that hangs while idle is noticed at its next event.
 
 ## Why retained objects with stable identity
 
@@ -47,15 +49,18 @@ worker's scene nodes. A declarative layer, where the app describes the whole
 tree again and the toolkit works out the changes, is to come in a later task,
 on top of the same objects.
 
-## A `Switch` flips in the worker
+## The app holds a control's state
 
-Like a text area's edits, a switch's flips happen in the scene worker, so a
-click answers at once whatever the app is doing. The worker numbers each
-flip and tells the app; the toolkit hands the app only the last flip of a
-switch that is waiting when it reads, so an app that was stopped switches once,
-to the state the user left it in. `SetOn` carries the number of the latest
-flip the app has heard of, so the worker never undoes a flip the app has not
-handled yet.
+Like typed text and a slider's value, the state of a switch, a checkbox or a
+radio group, and the width a split view's divider sets, are the app's: the
+worker forwards clicks, keys and drags, and draws what the app last sent
+(ADR 0048). So only one process holds the state, a set from the app and the
+user's input take effect in the order the app handles them, and what is on
+screen is never a state the app may still refuse. The cost is that a hung
+app's controls stay as they are until it answers. Its input waits, and the
+toolkit then applies it in order but runs a switch's, a checkbox's or a radio
+group's handler once, so an app that was stopped switches once, to the state
+the user's clicks end in.
 
 ## A grid shows texts, and the app owns the sheet
 
@@ -130,7 +135,7 @@ already has.
 ## The sidebar is made of parts
 
 The stack sidebar is not one big widget. A `SplitView` holds a sidebar pane
-and a content pane with a divider the worker drags; a `PageStack` holds pages
+and a content pane with a divider the user drags; a `PageStack` holds pages
 of which one is shown; a `SidebarList` shows rows and one selection; and the
 `StackSidebar` joins a list, a search field, a footer and a strip of icons to
 a page stack and a split view. Each part is usable alone: Files' sidebar is a
@@ -145,9 +150,9 @@ is in lives in pure state, with no widgets in it: `sidebar_rows` and
 `sidebar_modes`. The views are rebuilt from that state, which is why a search
 that matches a child, a parent or a header can be tested without a worker.
 
-Checkboxes and radio groups, like switches, flip in the worker at once and
-tell the app. Tooltips are drawn by the worker inside the window after the
-tree, so they appear while the app is busy.
+The worker draws checkboxes, radio groups and the divider, whose state the
+app holds, as it draws switches. Tooltips are drawn by the worker inside the
+window after the tree, so they appear while the app is busy.
 
 ## Menus
 

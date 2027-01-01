@@ -78,14 +78,14 @@ interface `window` gains `buttons` and `owner` and the kinds `panel` and
 `open-about` comes from the desktop's.
 Version 9 of `app` and version 8 of `worker` add the showcase's widgets
 (toolkit-showcase). The node kinds `choice` (11, a checkbox's or a radio
-option's box, flipped by the worker at once) and `divider` (12, a split view's
-divider, dragged by the worker). `menu-item` gains `checked` (a 16-unit check
+option's box) and `divider` (12, a split view's divider), whose state and width
+the app holds (version 14). `menu-item` gains `checked` (a 16-unit check
 column), `set-box` gains `focus-stop` (a control inside the box that is its one
 Tab stop) and `report-size`, `key` from the worker gains `focus`, `open-pop-up`
 gains `beside` (a node whose trailing edge the menu sits beside), and
 `focus-field` takes any control that takes focus. New from the app:
 `set-choice`, `set-divider`, `set-tooltip` (any node, empty removes it) and
-`scroll-to`; from the worker `chosen`, `divided` and `box-sized`. On `worker`,
+`scroll-to`; from the worker `box-sized`. On `worker`,
 `cursor-shape` gains `across`, the pointer over a divider. A tooltip is drawn by
 the worker inside the window after its tree and focus rings, once the pointer
 has rested 500 ms on its node.
@@ -167,7 +167,9 @@ moving and when its owner or the app goes.
 `set-surface` an `alpha` mode. `region` gains a `count`: 0 for `pressed` and
 `released`, and for `clicked` the number of clicks in a row on the same node,
 each press within 500 ms of the last (1 to 255, from the input events' own
-times, which the `worker` interface's `pointer` now carries as `time`). The schema is
+times, which the `worker` interface's `pointer` now carries as `time`). A
+switch, a checkbox or a radio option is the exception (version 14): its
+`clicked` counts 1. The schema is
 `src/services/org.solibre.display/protocol/app.kdl`.
 
 Version 4 adds the multi-line text area and opening a document. From the
@@ -178,10 +180,8 @@ normal window, and `environment` gains `opening`. Byte offsets and `memfd`
 sizes in these messages are 64-bit, so only memory limits a text.
 
 Version 5 adds the `switch` node and the theme right. A `switch` node (set
-with `set-switch`, which carries `on`, `enabled` and the serial `seen` of the
-latest flip the app has handled) is a 40 by 24 unit track with a knob; the
-worker flips it at once on a click, or on Space when it has the focus, and tells
-the app with `flipped`, which names the flip's serial. Only a connection that
+with `set-switch`, which carries `on`) is a 40 by 24 unit track with a knob,
+drawn on or off as the app last set it (version 14). Only a connection that
 holds the theme right may send `set-variant`, and only its worker sends `variant`
 to the app; `environment` gains `theme`, true on such a connection.
 
@@ -217,6 +217,26 @@ they are the size the message names. The sizes, minimums, maximums, `x` and
 `y` of a node go to 32,768 units, and `grow` to 65,535. On the `worker`
 interface, `pointer` and `scroll` gain `modifiers`, the bits `key` uses.
 
+Version 14 of `app` (controls-state-in-app-part-1) moves the state of switches,
+checkboxes and radio groups, and the width a split view's divider sets, into
+the app; `worker` stays at version 13. The worker changes none of them: it
+draws those of the app's latest committed `set-switch`, `set-choice` and
+`set-divider`, which always apply, and keeps only the hover and pressed looks,
+the resize cursor, the switch's move to a state the app sent and the focus.
+`flipped`, `chosen` and `divided` are gone, their ids unused, as is `seen` of
+the three `set-` messages. A left press and release on a switch, a checkbox or
+a radio option (its text included), Space on a focused switch or checkbox, and
+a click on a label linked to one sends a `region` `clicked` naming it, with the
+modifier keys held and a count of 1 however fast the clicks come; it sends no
+`pressed` or `released`, and leaves a button's click count as it was. With a
+radio option focused, Up, Down, Left and Right go to the app as `key`, reaching
+neither the window's keys nor a list's unless the group ignores them, and Space
+shows the option pressed and sends nothing. A press, drag, release or `cancel`
+on an enabled divider travels as `box-pointer`, which then also names a
+`divider` node. `focus-field` gains `within`, with which the focus moves to the
+node only if it is then inside that node, and `reveal`, whether the move
+scrolls it into view: how the focus of a radio group follows its selection.
+
 ## The theme right and the stored variant
 
 An app's manifest may say `rights="theme"`, a claim that the core honours only
@@ -251,15 +271,17 @@ window was made.
 | A text area's text | none but memory |
 | `open`s kept for a busy or hung app | 8 |
 | A node's `x`, `y`, width, height, minimum and maximum | 0 to 32,768 units |
-| `key`, `text-pointer`, `text-focus`, `grid-pointer` and `box-pointer` kept for a busy or hung app | 1,024 |
+| `key`, `text-pointer`, `text-focus`, `grid-pointer`, `box-pointer` and a switch's, checkbox's or radio option's `region` kept for a busy or hung app | 1,024 |
 | `box-pointer` drags of boxes that keep `every` drag, kept for a busy or hung app | 1,024, counted apart |
 
 A busy or hung app's input is kept in the order it came, up to that many
 messages, and what comes later is dropped. A drag replaces the drag kept last
 of its node, when it is the last message kept, so a long drag is one message.
 The newest `text-viewport` of each node is kept besides, replacing the one
-kept before. A `box-pointer`'s drag on a box that keeps the `newest` is such a
-drag. On a box that keeps `every` drag, as a pointer area's does, a drag past
+kept before. A `box-pointer`'s drag on a box that keeps the `newest`, or on a
+divider, is such a drag. No click is merged with another; clicks kept for a
+window that has closed are dropped, and a dropped one leaves the screen right,
+as it shows the app's state. On a box that keeps `every` drag, as a pointer area's does, a drag past
 the 1,024 of those replaces the newest kept of its press, or is dropped when
 none of its press is kept. The release or `cancel` of a press that was sent or
 kept is always kept, even past the 1,024; when a press was dropped, so are its

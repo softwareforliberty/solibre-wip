@@ -26,9 +26,10 @@ enum class CheckState : std::uint8_t {
   kMixed,
 };
 
-/// A 16 by 16 box and a text beside it. The scene worker flips it at once when
-/// the box or the text is clicked or Space is pressed on it: off to on, on to
-/// off, mixed to on. It tells the app, which may set the state again.
+/// A 16 by 16 box and a text beside it. The scene worker draws it and sends the
+/// app a click on the box or the text, or Space pressed on it; the toolkit,
+/// which holds the state, then flips it: off to on, on to off, mixed to on. So
+/// a busy or hung app's checkbox doesn't change until the app answers.
 class SOLIBRE_TOOLKIT_EXPORT Checkbox final : public Widget {
  public:
   /// An off checkbox beside `text`, which holds at most 4,096 bytes.
@@ -44,14 +45,16 @@ class SOLIBRE_TOOLKIT_EXPORT Checkbox final : public Widget {
   /// read. `Error::kOutOfRange` for a text of over 4,096 bytes or one that is
   /// not display text, changing nothing.
   [[nodiscard]] std::expected<void, Error> SetText(std::string text);
-  /// Sets the state, which is sent at the next commit with the latest flip the
-  /// app has heard of, so a flip it has not heard of yet is not undone.
+  /// Sets the state, which is sent at the next commit. A click the app handles
+  /// later acts on this state.
   [[nodiscard]] std::expected<void, Error> SetState(CheckState state);
-  /// The state: the user's latest flip the app has heard of, or what the app
-  /// last set.
+  /// The state: what the app last set, flipped by each click it has handled
+  /// since.
   [[nodiscard]] CheckState State() const;
-  /// Sets what runs, on the thread of the event loop, when the user flips the
-  /// checkbox, given the new state, which `State` then gives.
+  /// Sets what runs, on the thread of the event loop, when the user's clicks
+  /// leave the checkbox in a state other than the one last set or last heard
+  /// here, given the new state, which `State` then gives. It runs once for all
+  /// the clicks that wait when the loop reads, after the last.
   void OnToggled(std::function<void(CheckState state)> handler);
 
  private:

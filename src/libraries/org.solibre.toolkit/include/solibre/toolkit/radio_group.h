@@ -23,8 +23,10 @@ class RadioOption;
 }  // namespace detail
 
 /// 2 to 16 options, one per line, exactly one selected: the first unless set.
-/// The scene worker selects an option at once when it or its text is clicked,
-/// or by the arrow keys while the group has focus, and tells the app.
+/// The scene worker draws the group and sends the app a click on an option or
+/// its text, and the arrow keys while the group has focus; the toolkit, which
+/// holds the selection, then moves it, the focus ring following. So a busy or
+/// hung app's group doesn't change until the app answers.
 class SOLIBRE_TOOLKIT_EXPORT RadioGroup final : public Widget {
  public:
   /// A group of options of `texts`, each 1 to 255 bytes of display text.
@@ -43,17 +45,20 @@ class SOLIBRE_TOOLKIT_EXPORT RadioGroup final : public Widget {
   /// group does not have, changing nothing.
   [[nodiscard]] std::expected<void, Error> SetSelected(std::size_t index);
   /// The index of the selected option, read from the options' states: the
-  /// user's latest choice the app has heard of, or what the app last set.
+  /// user's latest choice the app has handled, or what the app last set.
   [[nodiscard]] std::size_t Selected() const;
-  /// Sets what runs, on the thread of the event loop, with the index of the
-  /// option the user selects, which `Selected` then gives.
+  /// Sets what runs, on the thread of the event loop, when the user's clicks
+  /// and arrow keys leave an option selected other than the one last set or
+  /// last heard here, given its index, which `Selected` then gives. It runs
+  /// once for all the clicks and keys that wait when the loop reads, after the
+  /// last.
   void OnSelected(std::function<void(std::size_t index)> handler);
 
  private:
   RadioGroup();
 
   // Adds an option of `text` after the others, which tells the group's handler
-  // when the worker selects it.
+  // when the user selects it.
   [[nodiscard]] std::expected<void, Error> AddOption(const std::string &text);
 
   std::vector<std::unique_ptr<detail::RadioOption>> options_;
