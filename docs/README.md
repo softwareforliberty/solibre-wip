@@ -150,6 +150,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0045 The cell editor grows to its text](adr/0045-the-cell-editor-grows-to-its-text.md)
 - [0046 A large image is pieces in a two-way view](adr/0046-a-large-image-is-pieces-in-a-two-way-view.md)
 - [0047 Files reaches the whole filesystem; the Trash stays one folder, filled by moves](adr/0047-files-reaches-the-whole-filesystem-the-trash-stays-one-folder.md)
+- [0048 The state of switches, choices and dividers lives in the app](adr/0048-controls-state-lives-in-the-app.md)
 
 ## Specs
 

@@ -1,5 +1,7 @@
 # 32. New widgets compose from generic node properties
 
+Status: amended by 0048
+
 Each interactive widget so far brought the scene worker a node kind of its
 own, bundling behaviors the toolkit can't reuse (the drift the
 composable-worker-behaviours idea describes). From toolkit-showcase on, a

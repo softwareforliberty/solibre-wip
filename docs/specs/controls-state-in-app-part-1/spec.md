@@ -81,6 +81,9 @@ label are the glossary's.
     conditions (system-settings R12);
   - a click on a label linked to a switch or a checkbox (toolkit-polish R17).
 
+  Its count is 1 however fast the clicks come, and it leaves the count of a
+  button's clicks as it was: an exception to desktop R73.
+
   The toolkit then changes the state: a switch turns over; a checkbox goes
   from off or mixed to on, and from on to off; an option is selected, which
   changes nothing when it already was.
@@ -101,7 +104,8 @@ label are the glossary's.
   after its last waiting input is handled, and only when the state then
   differs from the known state. An input R7 ignores counts as handled, so the
   handler still runs when the control was disabled or hidden meanwhile; it
-  doesn't when the control is gone. Nothing between is drawn. This holds for
+  doesn't when the control is gone, which here means destroyed: one the app
+  took out of its window but still holds runs it. Nothing between is drawn. This holds for
   checkboxes and radio groups too, whose handler runs for every flip today.
 
   Acceptance: with the app stopped, two clicks on a switch leave it as it was
@@ -141,9 +145,10 @@ label are the glossary's.
 
   The app's own `Focus` of a field or search field, or `Window::ClearFocus`, in
   the same turn, before or after the change, decides where the focus ends
-  instead. The move scrolls the option into view when an arrow key made the
-  turn's last change of the selection, as today, and not for a click or
-  `SetSelected`.
+  instead, unless the field is disabled or out of the window by the turn's end,
+  when the call does nothing, as today. The move scrolls the option into view
+  when an arrow key made the turn's last change of the selection, as today, and
+  not for a click or `SetSelected`.
 
   Acceptance: an `OnSelected` that calls `Focus` on a field for option C
   leaves the field focused, after a click on C and after an arrow key to it.
@@ -213,7 +218,7 @@ label are the glossary's.
 - **R22:** These pages say who changes the controls now: the toolkit's
   `docs/reference.md`, `how-to.md` and `explanation.md` and its public headers'
   comments; the display's `docs/reference.md`, which also describes the new
-  version and what is kept; System Settings' `docs/explanation.md`, and its
+  version, what is kept, and R6's exception to a `clicked`'s count; System Settings' `docs/explanation.md`, and its
   `docs/how-to.md` under "Leave it running when it is stopped" (the switch
   doesn't move until the app runs again); the demo's `docs/reference.md`,
   whose Space row loses "selects a radio option" and whose keys gain the
@@ -235,8 +240,8 @@ label are the glossary's.
   - **scene-workers:** R6, Interfaces and messages, and Scene nodes' `divider`
     (R1, R14). **toolkit-parts:** R14, and its Smoke test, as desktop's, where
     they name `settings-hung`.
-  - **files-app:** R39 and Toolkit messages' `focus-field` row (R12), if the
-    design changes what that message says.
+  - **files-app:** R39 and Toolkit messages' `focus-field` row (R12).
+  - **desktop:** R73 and its `region` message row (R6).
   - **steadier-speed-checks:** the Timed program definition (Q1, Q2).
   - Any other the design finds.
 
@@ -322,3 +327,8 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2027-01-01 | R9 | Says that "gone" means destroyed, so a control taken out of its window but still held runs its handler | The design found the case open: `Container::Remove` gives the app the control back, its state changed |
+| 2027-01-01 | R6, R22, R23 | A flip control's `clicked` has count 1 and leaves a button's count alone; the display's reference says so, and desktop R73 and its `region` row gain `Now:` lines | desktop R73 counts clicks in a row on any node (design-1 project-docs-reviewer 1) |
+| 2027-01-01 | R12 | A `Focus` of a field disabled or out of the window by the turn's end doesn't stop the group's move | That call sends nothing today, so no ring would be drawn (design-1 architecture-reviewer 5) |
+| 2027-01-01 | R23 | files-app's R39 and `focus-field` row are named without a condition | The design changes what the message says (design-1 project-docs-reviewer 2) |
+| 2027-01-01 | R21 | The decision record is 0048, not 0047 | master's 0047 is now the record about Files |
