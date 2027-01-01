@@ -155,6 +155,12 @@ RadioGroup::RadioGroup()
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kBox,
                                                   detail::RadioGroupLook())) {
   NameClass("RadioGroup");
+  Node().ReadState([this] { return Selected(); });
+  Node().OnFlipped([this](bool /*on*/) {
+    if (on_selected_) {
+      on_selected_(Selected());
+    }
+  });
 }
 
 RadioGroup::~RadioGroup() { LeaveParent(); }
@@ -184,7 +190,11 @@ std::expected<void, Error> RadioGroup::AddOption(const std::string &text) {
   Node().AddFocusNode(option->Node().State());
   const std::size_t index = options_.size();
   option->Node().OnFlipped([this, index](bool on) {
-    if (on && on_selected_) {
+    if (!on) {
+      return;
+    }
+    Node().NoteKnown(index);
+    if (on_selected_) {
       on_selected_(index);
     }
   });
@@ -196,6 +206,13 @@ std::expected<void, Error> RadioGroup::SetSelected(std::size_t index) {
   if (index >= options_.size()) {
     return std::unexpected(Error::kOutOfRange);
   }
+  // A move changes two options. Both must fit, as a set refused between them
+  // would leave the group half changed (controls-state-in-app-part-1 R10).
+  if (index != Selected()) {
+    if (const auto room = detail::edit::CheckRoom(Node().State(), 2); !room) {
+      return room;
+    }
+  }
   for (std::size_t each = 0; each < options_.size(); ++each) {
     if (const auto set = detail::edit::SetChoiceMark(
             options_.at(each)->Node().State(),
@@ -204,6 +221,7 @@ std::expected<void, Error> RadioGroup::SetSelected(std::size_t index) {
       return set;
     }
   }
+  Node().NoteKnown(index);
   return {};
 }
 

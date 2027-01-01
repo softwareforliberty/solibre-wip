@@ -20,6 +20,7 @@
 #include "harness.h"
 #include "in_turns.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/application.h"
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/checkbox.h"
@@ -34,6 +35,7 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Application;
 using solibre::toolkit::Box;
 using solibre::toolkit::Button;
 using solibre::toolkit::Checkbox;
@@ -379,10 +381,115 @@ void TestASetOfTheStateACheckboxHasSendsNothing() {
   Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 1);
 }
 
+// The last option a group of four has, whose node is 8.
+constexpr std::uint32_t kFourth = 8;
+
+// A group of four options, the first selected, and what its handler heard.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Group {
+  Group() : group(PlaceGroup(harness, {"A", "B", "C", "D"})) {
+    group.OnSelected([this](std::size_t index) { heard.push_back(index); });
+  }
+
+  Harness harness;
+  RadioGroup &group;
+  std::vector<std::size_t> heard;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: controls-state-in-app-part-1 R9: the acceptance's clicks on B, C
+// and D of a group at A.
+void TestWaitingClicksOnOptionsRunTheHandlerOnceWithTheLast() {
+  Group rig;
+
+  Expect(rig.harness.Run(
+             {Messages(RegionClicked(1, kSecond), RegionClicked(1, kThird),
+                       RegionClicked(1, kFourth))}) == 1);
+
+  Expect(rig.heard == std::vector<std::size_t>{3});
+  Expect(rig.group.Selected() == 3);
+  for (const std::uint32_t option : {kFirst, kSecond, kThird}) {
+    Expect(LastFor<app::SetChoice>(rig.harness.Platform(), option).state ==
+           app::ChoiceState::kOff);
+  }
+  Expect(LastFor<app::SetChoice>(rig.harness.Platform(), kFourth).state ==
+         app::ChoiceState::kOn);
+}
+
+// Covers: controls-state-in-app-part-1 R6
+void TestAClickOnTheSelectedOptionChangesNothing() {
+  Group rig;
+
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kFirst))}) == 1);
+
+  Expect(rig.group.Selected() == 0);
+  Expect(rig.heard.empty());
+  Expect(SentOf<app::SetChoice>(rig.harness.Platform()).size() == 4);
+}
+
+// Covers: controls-state-in-app-part-1 R7
+void TestAClickOnAnOptionOfADisabledGroupChangesNothing() {
+  Group rig;
+  Expect(rig.group.SetEnabled(false).has_value());
+
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kSecond))}) == 1);
+
+  Expect(rig.group.Selected() == 0);
+  Expect(rig.heard.empty());
+}
+
+// Covers: controls-state-in-app-part-1 R10: the option the app selects is the
+// one it knows, so a click back from it runs the handler.
+void TestAClickAfterTheAppsSetSelectedRunsTheHandler() {
+  Group rig;
+  Expect(rig.group.SetSelected(1).has_value());
+
+  Expect(rig.harness.Run({Messages(RegionClicked(1, kFirst))}) == 1);
+
+  Expect(rig.heard == std::vector<std::size_t>{0});
+}
+
+// Covers: controls-state-in-app-part-1 R10: a set that is refused changes no
+// option, and the known state stays, so a later input runs no handler. The
+// turn has room for one of the two changes the set would make.
+void TestASetSelectedRefusedForRoomChangesNothing() {
+  Group rig;
+  Expect(rig.group.SetSelected(2).has_value());
+  Application &app = rig.harness.App();
+  const auto open = [&app] {
+    return app.OpenDocument("/home/user/a.txt").has_value();
+  };
+  std::size_t room = 0;
+
+  InTurns(rig.harness,
+          {[] {},
+           [&open, &room] {
+             while (open()) {
+               ++room;
+             }
+           },
+           [&open, &room, &rig] {
+             for (std::size_t at = 1; at < room; ++at) {
+               Expect(open());
+             }
+             Expect(Is(rig.group.SetSelected(0), Error::kTooManyChanges));
+             Expect(rig.group.Selected() == 2);
+           }},
+          {Messages(), Messages(), Messages(RegionClicked(1, kThird))});
+
+  Expect(rig.group.Selected() == 2);
+  Expect(rig.heard.empty());
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 }  // namespace
 
 int main() {
+  TestASetSelectedRefusedForRoomChangesNothing();
+  TestAClickOnTheSelectedOptionChangesNothing();
+  TestAClickOnAnOptionOfADisabledGroupChangesNothing();
+  TestAClickAfterTheAppsSetSelectedRunsTheHandler();
+  TestWaitingClicksOnOptionsRunTheHandlerOnceWithTheLast();
   TestASetOfTheStateACheckboxHasSendsNothing();
   TestAClickAfterTheAppTicksACheckboxRunsItsHandler();
   TestACheckboxsStateIsRightBetweenItsClicksAndItsHandlerRunsOnce();

@@ -17,6 +17,7 @@
 #include "grid_input.h"
 #include "node_state.h"
 #include "protocol/app.h"
+#include "radio_select.h"
 #include "rows.h"
 #include "scene/grid_geometry.h"
 #include "scene/grid_keys.h"
@@ -99,11 +100,15 @@ bool IsFlipControl(const NodeState &node) {
 }
 
 // A click on a switch or a choice, which the toolkit decides itself
-// (controls-state-in-app-part-1 R6): a switch turns over, and a checkbox goes
-// from off or mixed to on, and from on to off.
+// (controls-state-in-app-part-1 R6): a switch turns over, a radio option is
+// selected, and a checkbox goes from off or mixed to on, and from on to off.
 void ClickControl(NodeState &node) {
   if (node.NodeKind() == display::scene::Kind::kSwitch) {
     node.Flip(!node.Props().on);
+    return;
+  }
+  if (node.RadioParent() != nullptr) {
+    SelectOption(node);
     return;
   }
   node.Choose(node.Props().choice_state == ChoiceState::kOn ? ChoiceState::kOff
@@ -183,38 +188,6 @@ void Dispatch::On(const display::protocol::app::Flipped &flipped) {
     node->Events()->Flipped(flipped.on);
   }
 }
-
-namespace {
-
-// The radio options of `option`'s group other than it, by the one rule the
-// worker holds to (toolkit-showcase R23); none for a checkbox.
-std::vector<NodeState *> OthersInGroup(const NodeState &option) {
-  namespace scene = display::scene;
-  const NodeState *parent = option.Parent();
-  std::vector<NodeState *> others;
-  if (parent == nullptr || option.Props().choice_shape !=
-                               display::protocol::app::ChoiceShape::kRadio) {
-    return others;
-  }
-  const std::vector<NodeState *> &children = parent->Children();
-  std::vector<scene::Sibling> siblings;
-  siblings.reserve(children.size());
-  for (const NodeState *child : children) {
-    siblings.push_back({.kind = child->NodeKind(),
-                        .shape = static_cast<scene::ChoiceShape>(
-                            child->Props().choice_shape)});
-  }
-  const auto at = std::ranges::find(children, &option);
-  for (const std::size_t position : scene::RadioGroup(
-           siblings, static_cast<std::size_t>(at - children.begin()))) {
-    if (children.at(position) != &option) {
-      others.push_back(children.at(position));
-    }
-  }
-  return others;
-}
-
-}  // namespace
 
 void Dispatch::On(const display::protocol::app::Divided &divided) {
   NodeState *node = FindNode(divided.window, divided.node);
