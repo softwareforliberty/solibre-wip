@@ -263,6 +263,11 @@ class NodeState {
     }
     return false;
   }
+  /// Whether a click on the node changes its state: a switch or a choice.
+  [[nodiscard]] bool IsFlipControl() const {
+    return kind_ == display::scene::Kind::kSwitch ||
+           kind_ == display::scene::Kind::kChoice;
+  }
   /// The box of the radio group this node is an option of, or null for any
   /// other node.
   [[nodiscard]] NodeState *RadioParent() const {

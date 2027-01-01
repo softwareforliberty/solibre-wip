@@ -12,7 +12,6 @@
 #include "node_state.h"
 #include "protocol/app.h"
 #include "radio_step.h"
-#include "scene/rules.h"
 
 namespace solibre::toolkit::detail {
 
@@ -20,15 +19,10 @@ namespace app = display::protocol::app;
 
 namespace {
 
-using display::scene::Kind;
-
 // The node whose events are the control a click on `node` is an input of, or
 // null.
 const NodeState *ClickedControl(const NodeState *node) {
-  if (node == nullptr || node->NodeKind() == Kind::kSwitch) {
-    return node;
-  }
-  if (node->NodeKind() != Kind::kChoice) {
+  if (node == nullptr || !node->IsFlipControl()) {
     return nullptr;
   }
   const NodeState *group = node->RadioParent();

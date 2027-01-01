@@ -93,12 +93,6 @@ namespace {
 
 using display::protocol::app::ChoiceState;
 
-// Whether a click on `node` changes its state: a switch, or a choice.
-bool IsFlipControl(const NodeState &node) {
-  return node.NodeKind() == display::scene::Kind::kSwitch ||
-         node.NodeKind() == display::scene::Kind::kChoice;
-}
-
 // A click on a switch or a choice, which the toolkit decides itself
 // (controls-state-in-app-part-1 R6): a switch turns over, a radio option is
 // selected, and a checkbox goes from off or mixed to on, and from on to off.
@@ -123,7 +117,7 @@ void Dispatch::On(const display::protocol::app::Region &region) {
     return;
   }
   if (region.kind == display::protocol::app::RegionKind::kClicked &&
-      IsFlipControl(*node)) {
+      node->IsFlipControl()) {
     if (node->HearsInput()) {
       ClickControl(*node);
     }
