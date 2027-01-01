@@ -170,10 +170,11 @@ void TestTheCheckedDialogTakesOnlyDigits() {
   }
 }
 
-// The title of the window the demo made last.
-std::string LastTitle(const FakePlatform &platform) {
+// The window the demo made last.
+auto LastWindow(const FakePlatform &platform) {
   const auto made = SentOf<app::CreateWindow>(platform);
-  return made.empty() ? std::string() : made.back().title;
+  using Window = decltype(made)::value_type;
+  return made.empty() ? Window{} : made.back();
 }
 
 // Covers: basic-widgets R41: the Progress dialog section's captions say none
@@ -186,7 +187,9 @@ void TestShowCloseableProgressDialogStartsTheCopying() {
   Clicked clicked("Show Closeable Progress Dialog");
 
   const FakePlatform &seen = clicked.Platform();
-  Expect(LastTitle(seen) == "Copying");
+  Expect(LastWindow(seen).title == "Copying");
+  // Its close button, as a closeable dialog has.
+  Expect(LastWindow(seen).buttons == 1);
   Expect(TextNode(seen, "0%", kDialog) != 0);
 }
 
@@ -370,7 +373,9 @@ void TestTheLockedDialogCountsTheUpdating() {
   Demo halfway;
   const FakePlatform &seen = script.Run(halfway);
 
-  Expect(LastTitle(seen) == "Updating");
+  Expect(LastWindow(seen).title == "Updating");
+  // Nor a close button, being locked.
+  Expect(LastWindow(seen).buttons == 0);
   Expect(DialogButton(title, "Cancel") == 0);
   Expect(LastTextOf(seen, caption) == "Updating: 50%");
   Expect(TextNode(seen, "50.0%", kDialog) != 0);
@@ -382,6 +387,32 @@ void TestTheLockedDialogCountsTheUpdating() {
   const FakePlatform &ended = longer.Run(whole);
   Expect(LastTextOf(ended, caption) == "Updating: finished");
   Expect(SentOf<app::DestroyWindow>(ended).size() == 1);
+}
+
+// Covers: basic-widgets R41: each progress button raises its dialog while it
+// is open, rather than showing a second one.
+void TestAProgressButtonRaisesItsOpenDialog() {
+  for (const char *title :
+       {"Show Closeable Progress Dialog", "Show Locked Progress Dialog"}) {
+    Clicked clicked(title, 2);
+
+    const FakePlatform &seen = clicked.Platform();
+    Expect(SentOf<app::CreateWindow>(seen).size() == 2, title);
+    Expect(SentOf<app::RaiseWindow>(seen).size() == 1, title);
+  }
+}
+
+// Covers: basic-widgets R41: it raises it after `Cancel` too, while the dialog
+// that says so is still open.
+void TestAfterACancelTheButtonRaisesTheOpenDialog() {
+  Canceled canceled;
+  canceled.script.Click(canceled.show);
+
+  Demo demo;
+  const FakePlatform &seen = canceled.script.Run(demo);
+
+  Expect(SentOf<app::CreateWindow>(seen).size() == 2);
+  Expect(SentOf<app::RaiseWindow>(seen).size() == 1);
 }
 
 // Covers: basic-widgets R41: closing the demo's window ends both works, and
@@ -403,6 +434,8 @@ void TestClosingTheDemosWindowEndsBothWorks() {
 
   Expect(LastTextOf(seen, copying) == "Copying: 10%");
   Expect(LastTextOf(seen, updating) == "Updating: 20%");
+  // No work waits for another step: the loop's last wait has no deadline.
+  Expect(!seen.deadlines.back().has_value());
 }
 
 }  // namespace
@@ -418,6 +451,8 @@ int main() {
   TestShowInputDialogAsksForAName();
   TestTheCaptionSaysTheNameAnswered();
   TestTheButtonRaisesItsOpenDialog();
+  TestAProgressButtonRaisesItsOpenDialog();
+  TestAfterACancelTheButtonRaisesTheOpenDialog();
   TestTheCheckedDialogAnswersWithDigits();
   TestTheCheckedDialogTakesOnlyDigits();
   return check_status();
