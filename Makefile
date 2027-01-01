@@ -1355,6 +1355,29 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(DEMO_SRC_DIR),demo_window.cc run_demo.cc)
     TEST_SUBJECT_demo-render/test_grid_edits := \
         $(DEMO_SRC_DIR)/pages/grid_edits.cc
+    # The demo's and the toolkit's tests of the basic widgets that name no one
+    # source (basic-widgets R45).
+    TEST_SUBJECT_demo-render/test_control_sections := $(call joined_sources, \
+        $(DEMO_SRC_DIR)/pages,progress_section.cc number_field_section.cc)
+    TEST_SUBJECT_demo-render/test_layout_sections := $(call joined_sources, \
+        $(DEMO_SRC_DIR)/pages,group_box_section.cc collapsible_section.cc)
+    TEST_SUBJECT_demo-render/test_dialog_sections := $(call joined_sources, \
+        $(DEMO_SRC_DIR)/pages,input_dialog_section.cc \
+        progress_dialog_section.cc)
+    TEST_SUBJECT_toolkit-worker/test_collapsible_section_worker := \
+        $(TOOLKIT_SRC_DIR)/api/collapsible_section.cc
+    TEST_SUBJECT_toolkit-worker/test_field_key_taker := $(call joined_sources, \
+        $(TOOLKIT_SRC_DIR)/api,text_field.cc window.cc)
+    TEST_SUBJECT_toolkit-worker/test_group_box_look := \
+        $(TOOLKIT_SRC_DIR)/api/group_box.cc
+    TEST_SUBJECT_toolkit-worker/test_input_dialog_worker := \
+        $(TOOLKIT_SRC_DIR)/api/input_dialog.cc
+    TEST_SUBJECT_toolkit-worker/test_number_field_worker := \
+        $(TOOLKIT_SRC_DIR)/api/number_field.cc
+    TEST_SUBJECT_toolkit-worker/test_progress_bar_look := \
+        $(TOOLKIT_SRC_DIR)/api/progress_bar.cc
+    TEST_SUBJECT_toolkit-worker/test_progress_dialog_worker := \
+        $(TOOLKIT_SRC_DIR)/api/progress_dialog.cc
     TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \
         $(DESKTOP_SRC_DIR),about_view.cc bar_view.cc desktop_views.cc \
         dock_view.cc menu_view.cc view_support.cc)
