@@ -127,7 +127,8 @@ one new header is the chooser's `reach.h`.
     else `Parent(Path())`. `ShowEnclosing() -> bool`: shows it as a change
     of folder adding to the history, with the entry it came from selected
     when shown. `Sidebar()` passes the reach.
-  - `go_to.h`: `GoToReason {kNotPath, kOutsideHome, kNoFolder, kTrash}`.
+  - `go_to.h`: `GoToReason {kOutsideHome, kNoFolder, kTrash, kNotPath}`, `kNotPath`
+    last so the existing values stay (ADR 0016).
     `ShownText`: `~` or `~/p` at or below the home folder, else the path
     itself. `GoTo(text, folders, places, reach)`: `~`, `~/p` or an
     absolute path, trailing `/`s dropped but in `/`; not `IsRootOrPlain`

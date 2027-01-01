@@ -42,7 +42,7 @@ resizable.
 | Super+Shift+N, Super+D | New Folder, Duplicate; nothing in a read-only folder |
 | Super+Z | Undo |
 | Super+Left, Super+Right | Back, Forward |
-| Super+Up | Enclosing Folder; nothing at `/` |
+| Super+Up | Enclosing Folder; nothing at `/` or in the Trash |
 | Escape | closes a rename or Go to Folder field, or clears the filter |
 
 ## The menus
@@ -52,7 +52,7 @@ resizable.
 | `File` | `New Window` (Super+N), `New Folder` (Super+Shift+N), `Open` (Super+O), `Close Window`; `Properties` (Super+I), `Rename`, `Duplicate` (Super+D); `Move to Trash`, `Put Back`, `Empty Trash…`; `Add to Sidebar`, `Remove from Sidebar` |
 | `Edit` | `Undo …` (Super+Z) |
 | `View` | `Show Hidden Files` or `Hide Hidden Files`, `Filter` (Super+F) |
-| `Go` | `Back`, `Forward`, `Enclosing Folder` (Super+Up), `Go to Folder…` (Super+Shift+G) |
+| `Go` | `Back`, `Forward`, `Enclosing Folder`, `Go to Folder…` (Super+Shift+G) |
 
 An item that can't act is disabled. Files has no Settings, so `Settings…` in its app
 menu is disabled.

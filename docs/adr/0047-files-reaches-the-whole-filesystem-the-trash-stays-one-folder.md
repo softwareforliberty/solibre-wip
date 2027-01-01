@@ -1,6 +1,6 @@
 # 47. Files reaches the whole filesystem; the Trash stays one folder, filled by moves
 
-Amends 0017.
+Amends 0017 and 0016.
 
 Files is the system's file manager, so its windows show any folder the
 `app` identity can read, from `/` down, where they stopped at the home
@@ -12,6 +12,13 @@ and failing with the move's error elsewhere, such as `EXDEV` from another
 filesystem, keeps one Trash to look in, one Empty Trash, and no copy that
 could fail halfway or fill the home folder (R15, R16). A record's origin may
 now be any absolute path outside the Trash folder.
+
+This changes the public ABI of two libraries (0016): `FolderSource` of
+file-operations gains a pure virtual `Writable`, file-chooser's `Reach`
+goes from an enum to a struct, `SidebarButtons` takes a `Reach` in place of
+a bool, and `GoToReason` gains `kNotPath`, put last so the other values
+stay. That is allowed now because every implementer and caller is in the
+tree and no ABI has been released, as 0043 decided for its change.
 
 The Save and Open windows keep home reach, until the file portal decides
 what apps reach (0030).

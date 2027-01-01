@@ -257,6 +257,9 @@ ADR 0030 says, their reach fixed at home reach without the Trash (R2).
 - ADR 0017 (one Trash, moves only), ADR 0030 (the chooser is a library
   the file portal will serve) and ADR 0039 (state in the app) hold; the
   worker protocol is unchanged.
+- ADR 0016 (public libraries promise a stable ABI) is amended by ADR 0047
+  for `FolderSource::Writable`, `Reach`, `SidebarButtons` and `GoToReason`
+  (`kNotPath` last); no ABI has been released.
 - Files runs as `app`; Files and both libraries change only through their
   entry points.
 - American spelling.

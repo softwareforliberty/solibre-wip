@@ -540,16 +540,18 @@ step_files_trash() {
 #   DESKTOP_ROW_SECONDS
 # Arguments:
 #   An absolute path of letters and slashes, and the title it gives.
+# Returns:
+#   0 when the window got the title and settled, 1 otherwise.
 #######################################
 smoke::go_to_folder() {
-  local path="$1" title="$2" deadline i char
+  local path="$1" title="$2" deadline index key
   smoke::super_shift g || return 1
   sleep "${MOVE_SETTLE}"
   smoke::super a || return 1
-  for ((i = 0; i < ${#path}; i++)); do
-    char="${path:i:1}"
-    [[ "${char}" != "/" ]] || char=slash
-    qmp::key "${char}" || return 1
+  for ((index = 0; index < ${#path}; index++)); do
+    key="${path:index:1}"
+    [[ "${key}" != "/" ]] || key=slash
+    qmp::key "${key}" || return 1
   done
   qmp::key ret || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
@@ -562,7 +564,7 @@ smoke::go_to_folder() {
   smoke::settle "${title}" input >/dev/null
 }
 
-# R22, R1, R2, R9: Go to Folder shows `/system/current` and `/virtual/devices`,
+# R22, R1, R14: Go to Folder shows `/system/current` and `/virtual/devices`,
 # each titled with its name within 5 seconds and settled, with no screen
 # matched; Super+Left twice goes back to Home.
 step_files_go_to() {

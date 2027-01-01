@@ -80,7 +80,7 @@ folder, with its kind, size, place and dates. Closing it, or Escape, shuts it.
 
 Click `‹` for Back and `›` for Forward, or press Super+Left and Super+Right.
 Super+Up, or `Enclosing Folder` in the `Go` menu, shows the folder that holds the
-shown one and selects the folder you came from; it does nothing at `/`. Each
+shown one and selects the folder you came from; it does nothing at `/` or in the Trash. Each
 window has its own history, and a folder you open after going back drops the folders
 that were ahead of it.
 

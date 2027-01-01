@@ -174,7 +174,8 @@ with `-fvisibility=hidden`.
     `GoToReason {kOutsideHome, kNoFolder, kTrash, kNotPath}` (the struct
     `GoToRefusal {reason, path}` holds it): `kNotPath` is text that isn't a
     path, and whole extent never gives `kOutsideHome`. `NavigationKey` gains
-    `kEnclosing`, and `Navigation` `Enclosing()` and `ShowEnclosing()`.
+    `kEnclosing`, `Navigation` gains `Enclosing()`, and `Browser` gains
+    `Enclosing()` and `ShowEnclosing()`.
   - `navigation_keys.h`: `HeldKeys`; `NavigationKey {kNone, kBack,
     kForward, kGoTo}`, `NavigationKeyOf(keysym, held)`.
 - **Entry points:** the six headers above.

@@ -22,9 +22,9 @@ enum class Extent : std::uint8_t { kHome, kWhole };
 // A plain value.
 struct Reach {
   /// How high the window goes.
-  Extent extent;
+  Extent extent = Extent::kHome;
   /// Whether the window shows the Trash.
-  bool with_trash;
+  bool with_trash = false;
 
   /// Whether both reach the same.
   bool operator==(const Reach &other) const = default;

@@ -8,7 +8,6 @@
 #include <expected>
 #include <string>
 
-#include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/reach.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
@@ -17,10 +16,10 @@ namespace solibre::filechooser {
 
 /// Why Go to Folder refuses a text.
 enum class GoToReason : std::uint8_t {
-  kNotPath,
   kOutsideHome,
   kNoFolder,
-  kTrash
+  kTrash,
+  kNotPath
 };
 
 /// A refusal: its reason, and for `kNoFolder` the path that was typed, which
