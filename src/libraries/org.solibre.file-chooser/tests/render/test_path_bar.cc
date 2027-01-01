@@ -34,8 +34,8 @@ using solibre::filechooser::Browser;
 using solibre::filechooser::PathBar;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakeRowSelection;
-using solibre::filechooser::testing::kFiles;
 using solibre::filechooser::testing::kHome;
+using solibre::filechooser::testing::kHomeWithTrash;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::ButtonHolding;
 using solibre::testing::Expect;
@@ -61,7 +61,7 @@ struct Rig : JoinedRig {
                                .bundle = kBundle,
                                .screen_width = 1280,
                                .screen_height = 720}),
-        browser(PlacesOf(kHome), folders, selection, kFiles),
+        browser(PlacesOf(kHome), folders, selection, kHomeWithTrash),
         bar(joined.application, browser, [this] { ++navigated; }) {
     std::string path = kHome;
     folders.Set(path, {});

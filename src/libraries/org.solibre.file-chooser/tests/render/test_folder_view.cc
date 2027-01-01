@@ -49,7 +49,6 @@ using solibre::display::SizeD;
 namespace app = solibre::display::protocol::app;
 using solibre::display::Tree;
 using solibre::filechooser::Browser;
-using solibre::filechooser::Extent;
 using solibre::filechooser::FolderView;
 using solibre::filechooser::ListSelection;
 using solibre::filechooser::Reach;
@@ -57,9 +56,10 @@ using solibre::filechooser::testing::AddKindIcon;
 using solibre::filechooser::testing::Document;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::Folder;
-using solibre::filechooser::testing::kChooser;
-using solibre::filechooser::testing::kFiles;
 using solibre::filechooser::testing::kHome;
+using solibre::filechooser::testing::kHomeOnly;
+using solibre::filechooser::testing::kHomeWithTrash;
+using solibre::filechooser::testing::kWholeWithTrash;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::ButtonHolding;
 using solibre::testing::ButtonOf;
@@ -90,7 +90,7 @@ const std::string kBundle = "/system/current/applications/other.app";
 // kind icons in the default theme alone.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  explicit Rig(FolderView::Features features = {}, Reach reach = kChooser)
+  explicit Rig(FolderView::Features features = {}, Reach reach = kHomeOnly)
       : JoinedRig(StageOptions{.scale = 1,
                                .desktop = false,
                                .bundle = kBundle,
@@ -284,7 +284,7 @@ void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
 // comes first, and has the selected fill while `/` is shown, and no other
 // place has.
 void TestComputerIsSelectedWhileTheRootIsShown() {
-  Rig rig({}, {.extent = Extent::kWhole, .with_trash = true});
+  Rig rig({}, kWholeWithTrash);
   rig.Loop().Then([&rig] {
     rig.folders.Set(std::string(1, '/'), {Folder("system")});
     Expect(rig.browser.ShowFolder(std::string(1, '/')));
@@ -409,7 +409,7 @@ void TestRowsShowTheModifiedColumnAndFolderCounts() {
 // Covers: files-app R8, R30: an empty Trash and a filter nothing matches show
 // their words in the list's place.
 void TestTheMessagesTakeTheListsPlace() {
-  Rig rig({}, kFiles);
+  Rig rig({}, kHomeWithTrash);
   rig.Loop().Then([&rig] {
     rig.folders.Set(solibre::fileoperations::TrashItems(
                         solibre::fileoperations::PlacesOf(kHome)),
@@ -451,7 +451,7 @@ bool InScrollView(const Tree &scene, NodeId node) {
 // pinned folders, then the Trash when asked, in a scroll view; a click on a
 // pinned folder or the Trash shows it, and its button takes the fill.
 void TestTheSidebarHoldsPinsAndTheTrashInAScrollView() {
-  Rig rig({}, kFiles);
+  Rig rig({}, kHomeWithTrash);
   rig.Loop().Then([&rig] {
     const std::string trash = solibre::fileoperations::TrashItems(
         solibre::fileoperations::PlacesOf(kHome));

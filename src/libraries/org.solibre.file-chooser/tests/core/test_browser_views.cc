@@ -31,14 +31,14 @@ namespace {
 using solibre::filechooser::Browser;
 using solibre::filechooser::Column;
 using solibre::filechooser::Crumb;
-using solibre::filechooser::Extent;
 using solibre::fileoperations::Entry;
 // jscpd:ignore-start (the usings of a test program)
 using solibre::filechooser::SidebarButton;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakeRowSelection;
-using solibre::filechooser::testing::kChooser;
-using solibre::filechooser::testing::kFiles;
+using solibre::filechooser::testing::kHomeOnly;
+using solibre::filechooser::testing::kHomeWithTrash;
+using solibre::filechooser::testing::kWholeWithTrash;
 using solibre::filechooser::testing::Numbered;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
@@ -88,7 +88,7 @@ constexpr std::size_t kBTxt = 6;
 constexpr std::size_t kBanana = 7;
 
 Browser Open(Tree &tree) {
-  return {PlacesOf(kHome), tree, tree.selection, kFiles};
+  return {PlacesOf(kHome), tree, tree.selection, kHomeWithTrash};
 }
 
 Names NamesOf(const Browser &browser) {
@@ -410,8 +410,7 @@ void TestAFolderOutsideHomeHasCrumbsFromComputer() {
   tree.Set(root, {});
   tree.Set("/system", {});
   tree.Set("/system/current", {});
-  Browser browser(PlacesOf(kHome), tree, tree.selection,
-                  {.extent = Extent::kWhole, .with_trash = true});
+  Browser browser(PlacesOf(kHome), tree, tree.selection, kWholeWithTrash);
 
   browser.ShowFolder("/system/current");
   const std::vector<Crumb> crumbs = browser.Crumbs();
@@ -574,7 +573,7 @@ void TestTheSidebarHasThePlacesThePinsAndTheTrashWithTheTrashReach() {
 // Trash reach.
 void TestTheSidebarHasNoTrashWithoutTheTrashReach() {
   Tree tree;
-  Browser browser(PlacesOf(kHome), tree, tree.selection, kChooser);
+  Browser browser(PlacesOf(kHome), tree, tree.selection, kHomeOnly);
   browser.SetPins({kHome + "/docs"});
 
   const std::vector<SidebarButton> buttons = browser.Sidebar();
@@ -587,8 +586,7 @@ void TestTheSidebarHasNoTrashWithoutTheTrashReach() {
 // Computer, and shows a pin outside the home folder.
 void TestTheWholeWindowsSidebarHasComputerAndEveryPin() {
   Tree tree;
-  Browser browser(PlacesOf(kHome), tree, tree.selection,
-                  {.extent = Extent::kWhole, .with_trash = true});
+  Browser browser(PlacesOf(kHome), tree, tree.selection, kWholeWithTrash);
   browser.SetPins({"/system"});
 
   const std::vector<SidebarButton> buttons = browser.Sidebar();
@@ -604,7 +602,7 @@ void TestTheTrashFoldersEntryIsLeftOutOfItsParentWithoutTheTrash() {
   Tree tree;
   tree.Set(kHome + "/library", {Folder("config"), Folder("trash")});
   Browser with = Open(tree);
-  Browser without(PlacesOf(kHome), tree, tree.selection, kChooser);
+  Browser without(PlacesOf(kHome), tree, tree.selection, kHomeOnly);
 
   with.ShowFolder(kHome + "/library");
   without.ShowFolder(kHome + "/library");
@@ -617,7 +615,7 @@ void TestTheTrashFoldersEntryIsLeftOutOfItsParentWithoutTheTrash() {
 // below the Trash folder.
 void TestAWindowWithoutTheTrashRefusesEveryPathAtOrBelowTheTrash() {
   Tree tree;
-  Browser browser(PlacesOf(kHome), tree, tree.selection, kChooser);
+  Browser browser(PlacesOf(kHome), tree, tree.selection, kHomeOnly);
 
   for (const std::string &path :
        {kTrash, kTrash + "/items", kTrash + "/items/f", kTrash + "/records"}) {

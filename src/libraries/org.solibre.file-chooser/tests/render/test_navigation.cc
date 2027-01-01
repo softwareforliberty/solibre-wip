@@ -44,8 +44,8 @@ using solibre::filechooser::Reach;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakeRowSelection;
 using solibre::filechooser::testing::Folder;
-using solibre::filechooser::testing::kChooser;
 using solibre::filechooser::testing::kHome;
+using solibre::filechooser::testing::kHomeOnly;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::Expect;
 using solibre::testing::TextsOf;
@@ -65,7 +65,7 @@ const std::string kBundle = "/system/current/applications/other.app";
 // a fake home folder of two folders, which records what the navigation tells.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  explicit Rig(Reach reach = kChooser)
+  explicit Rig(Reach reach = kHomeOnly)
       : JoinedRig(AppStage(kBundle)),
         browser(PlacesOf(kHome), folders, selection, reach),
         bar(joined.application, browser, [] {}),

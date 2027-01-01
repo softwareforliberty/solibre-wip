@@ -33,11 +33,14 @@ namespace solibre::filechooser::testing {
 /// The home folder the tests give the apps.
 inline const std::string kHome = "/users/user";
 
-/// What Files' windows reached before they went above the home folder: the
-/// home folder and below, with the Trash.
-inline constexpr Reach kFiles{.extent = Extent::kHome, .with_trash = true};
-/// What the Save and Open windows reach: the home folder and below, no Trash.
-inline constexpr Reach kChooser{.extent = Extent::kHome, .with_trash = false};
+/// A reach of the home folder and below, with the Trash.
+inline constexpr Reach kHomeWithTrash{.extent = Extent::kHome,
+                                      .with_trash = true};
+/// A reach of the home folder and below, without the Trash.
+inline constexpr Reach kHomeOnly{.extent = Extent::kHome, .with_trash = false};
+/// A reach of the whole filesystem, with the Trash.
+inline constexpr Reach kWholeWithTrash{.extent = Extent::kWhole,
+                                       .with_trash = true};
 
 /// A folder tree in memory: what reading a path gives, or ENOENT for a path it
 /// does not hold. It keeps each path it was asked for.

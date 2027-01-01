@@ -18,14 +18,14 @@
 
 namespace {
 
-using solibre::filechooser::Extent;
 using solibre::filechooser::GoTo;
 using solibre::filechooser::GoToReason;
 using solibre::filechooser::GoToRefusal;
 using solibre::filechooser::Reach;
 using solibre::filechooser::ShownText;
-using solibre::filechooser::testing::kChooser;
-using solibre::filechooser::testing::kFiles;
+using solibre::filechooser::testing::kHomeOnly;
+using solibre::filechooser::testing::kHomeWithTrash;
+using solibre::filechooser::testing::kWholeWithTrash;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::Expect;
@@ -43,12 +43,9 @@ void Fill(solibre::fileoperations::fakes::FileSystem &files) {
   files.resolved["/users/user/to-projects"] = "/users/user/documents/projects";
 }
 
-// What Files' windows reach now: everything, the Trash included.
-constexpr Reach kWhole{.extent = Extent::kWhole, .with_trash = true};
-
 std::expected<std::string, GoToRefusal> Went(
     solibre::fileoperations::fakes::FileSystem &files, const std::string &text,
-    Reach reach = kFiles) {
+    Reach reach = kHomeWithTrash) {
   solibre::fileoperations::fakes::FolderSource folders(files);
   return GoTo(text, folders, kPlaces, reach);
 }
@@ -129,7 +126,7 @@ void TestEmptyOrRelativeTextIsNoPath() {
   for (const std::string &text :
        {"", "documents", "~documents", "./a", "//", " ~"}) {
     Expect(Went(files, text) == std::unexpected(NotPath()));
-    Expect(Went(files, text, kWhole) == std::unexpected(NotPath()));
+    Expect(Went(files, text, kWholeWithTrash) == std::unexpected(NotPath()));
   }
 }
 
@@ -145,18 +142,19 @@ void TestTheWholeExtentGoesToTheRootAndToPathsOutsideHome() {
   files.AddFolders("/system/current");
   const std::string root(1, '/');
 
-  Expect(Went(files, root, kWhole) == root);
-  Expect(Went(files, "/system/", kWhole) == std::string("/system"));
-  Expect(Went(files, "//", kWhole) == std::unexpected(NotPath()));
-  Expect(Went(files, "~", kWhole) == std::string("/users/user"));
-  Expect(Went(files, "~/documents", kWhole) ==
+  Expect(Went(files, root, kWholeWithTrash) == root);
+  Expect(Went(files, "/system/", kWholeWithTrash) == std::string("/system"));
+  Expect(Went(files, "//", kWholeWithTrash) == std::unexpected(NotPath()));
+  Expect(Went(files, "~", kWholeWithTrash) == std::string("/users/user"));
+  Expect(Went(files, "~/documents", kWholeWithTrash) ==
          std::string("/users/user/documents"));
-  Expect(Went(files, "/etc", kWhole) == std::string("/etc"));
-  Expect(Went(files, "/a/../b", kWhole) == std::unexpected(NotPath()));
-  Expect(Went(files, "~/to-etc", kWhole) == std::string("/etc"));
-  Expect(Went(files, "~/notes.txt", kWhole) ==
+  Expect(Went(files, "/etc", kWholeWithTrash) == std::string("/etc"));
+  Expect(Went(files, "/a/../b", kWholeWithTrash) == std::unexpected(NotPath()));
+  Expect(Went(files, "~/to-etc", kWholeWithTrash) == std::string("/etc"));
+  Expect(Went(files, "~/notes.txt", kWholeWithTrash) ==
          std::unexpected(NoFolder("/users/user/notes.txt")));
-  Expect(Went(files, "/gone", kWhole) == std::unexpected(NoFolder("/gone")));
+  Expect(Went(files, "/gone", kWholeWithTrash) ==
+         std::unexpected(NoFolder("/gone")));
 }
 
 void TestALinkOutsideHomeThatLeadsIntoHomeIsGivenBelowTheHomeFolder() {
@@ -166,7 +164,7 @@ void TestALinkOutsideHomeThatLeadsIntoHomeIsGivenBelowTheHomeFolder() {
   files.Add("/shortcut", Kind::kLink);
   files.resolved["/shortcut"] = "/users/user/documents/projects";
 
-  Expect(Went(files, "/shortcut", kWhole) ==
+  Expect(Went(files, "/shortcut", kWholeWithTrash) ==
          std::string("/users/user/documents/projects"));
 }
 
@@ -277,11 +275,11 @@ void TestAPathAtOrBelowTheTrashIsRefusedWithoutTheTrashReach() {
 
   for (const char *text : {"~/library/trash", "~/library/trash/items",
                            "~/library/trash/items/f", "~/to-trash"}) {
-    const auto without = GoTo(text, folders, kPlaces, kChooser);
+    const auto without = GoTo(text, folders, kPlaces, kHomeOnly);
     Expect(!without.has_value() && without.error() == trash);
-    Expect(GoTo(text, folders, kPlaces, kFiles).has_value());
+    Expect(GoTo(text, folders, kPlaces, kHomeWithTrash).has_value());
   }
-  Expect(GoTo("~/library", folders, kPlaces, kChooser).has_value());
+  Expect(GoTo("~/library", folders, kPlaces, kHomeOnly).has_value());
 }
 
 }  // namespace
