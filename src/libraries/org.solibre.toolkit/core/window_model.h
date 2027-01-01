@@ -259,10 +259,12 @@ class WindowModel {
  private:
   friend class NodeState;
 
-  // A group's focus move: the option moved to, and whether that scrolls.
+  // A group's focus move: the option moved to, whether that scrolls, and what
+  // it added to the turn's changes.
   struct FocusMove {
     std::uint32_t option = 0;
     bool reveal = false;
+    CountedChanges counted{};
   };
 
   /// What `CheckWindow` checks of a window of a desktop kind.

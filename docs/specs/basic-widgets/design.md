@@ -123,8 +123,9 @@ comment ([Dialog frame](#dialog-frame)).
   scene limits to 4,096 (toolkit-demo R56). A node that leaves its window
   takes back exactly what it added to it and was not sent, so that content
   rebuilt many times in a turn, as a collapsible section's header is, counts
-  once. A turn that sends nothing starts the count again, for nothing it
-  counted is then owed.
+  once. A group's focus move keeps its own count, taken back when its group
+  or option leaves. A turn that sends nothing starts the count again, for
+  nothing it counted is then owed.
 - **Depends on:** the node model.
 - **Interface:** `PendingChanges::Add(more, node)` and `Drop(node)`, where
   `node` is the `CountedChanges` a node keeps. `Reset` starts a new
@@ -478,3 +479,4 @@ window.
 | 2027-01-01 | Input dialog | `check` is a `std::function`, not an optional one | An engaged optional holding an empty function was called, which ends a build without exceptions. This differs from ADR 0023's optional, as the toolkit already takes an empty function for none (`List::SetTypeAhead`, `PointerArea::OnPointer`) |
 | 2027-01-01 | Turn's changes | A node that leaves unsent takes back what it added to the turn's count, and nothing once that transaction has gone | Rebuilt content filled the turn; taking back after a transaction had gone wrapped the count and froze every window's edits |
 | 2027-01-01 | Turn's changes | A node the worker was told of takes back too, and a turn that sends nothing starts the count again | Changes never sent stayed counted: for ever after a window made and closed with nothing else sent |
+| 2027-01-01 | Turn's changes | A focus move takes back its count when its group or option leaves | The rebase onto controls-state-in-app-part-1, whose focus moves the count did not cover |

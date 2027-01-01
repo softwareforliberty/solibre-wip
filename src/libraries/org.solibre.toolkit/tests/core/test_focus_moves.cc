@@ -153,6 +153,24 @@ void TestAMoveCountsOnceForItsGroupInTheTurnsMessages() {
   Expect(window.pending.Count() == before + 1);
 }
 
+void TestAMoveToAnOptionThatLeftIsNotCounted() {
+  GroupWindow window;
+  const std::size_t before = window.pending.Count();
+  window.model.MoveFocusWithin(*window.group, *window.second, true);
+  window.group->Release(*window.second);
+  // The option's removal is the one message left.
+  Expect(window.pending.Count() == before + 1);
+}
+
+void TestAMoveOfAGroupThatLeftIsNotCounted() {
+  GroupWindow window;
+  const std::size_t before = window.pending.Count();
+  window.model.MoveFocusWithin(*window.group, *window.second, true);
+  window.model.Root().Release(*window.group);
+  // The group's removal is the one message left.
+  Expect(window.pending.Count() == before + 1);
+}
+
 void TestATurnOutOfRoomStillSendsTheMove() {
   GroupWindow window;
   window.pending.Add(scene::kMaxChanges);
@@ -169,6 +187,8 @@ int main() {
   TestATurnOutOfRoomStillSendsTheMove();
   TestAMoveCountsOnceForItsGroupInTheTurnsMessages();
   TestAMoveToAnOptionThatLeftIsNotSent();
+  TestAMoveToAnOptionThatLeftIsNotCounted();
+  TestAMoveOfAGroupThatLeftIsNotCounted();
   TestAFocusRequestThatCannotBeSentLeavesTheMoveIn();
   TestAGroupThatLeftTheWindowSendsNoMove();
   TestAMoveIsSentAfterTheTurnsOtherMessages();

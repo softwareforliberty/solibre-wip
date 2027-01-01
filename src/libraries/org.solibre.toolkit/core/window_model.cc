@@ -697,9 +697,13 @@ void WindowModel::Leave(NodeState &subtree) {
     nodes_.erase(node->id_);
     dirty_.erase(node->id_);
     // A move of a group, or to an option, whose id a new node may take.
-    focus_moves_.erase(node->id_);
-    std::erase_if(focus_moves_, [node](const auto &move) {
-      return move.second.option == node->id_;
+    std::erase_if(focus_moves_, [this, node](auto &move) {
+      if (move.first != node->id_ && move.second.option != node->id_) {
+        return false;
+      }
+      // A move that is never sent no longer counts.
+      pending_->Drop(move.second.counted);
+      return true;
     });
     scrolls_.erase(node->id_);
     scroll_tos_.erase(node->id_);
@@ -1208,10 +1212,11 @@ void WindowModel::RequestClearFocus() {
 void WindowModel::MoveFocusWithin(const NodeState &group,
                                   const NodeState &option, bool reveal) {
   // Never refused, so no room is checked: the change it follows is made.
-  const auto [at, added] = focus_moves_.insert_or_assign(
-      group.id_, FocusMove{.option = option.id_, .reveal = reveal});
+  const auto [at, added] = focus_moves_.try_emplace(group.id_);
+  at->second.option = option.id_;
+  at->second.reveal = reveal;
   if (added) {
-    pending_->Add(1);
+    pending_->Add(1, at->second.counted);
   }
 }
 
