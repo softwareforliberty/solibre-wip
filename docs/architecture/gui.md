@@ -18,8 +18,9 @@ for the user, and changes this document first.
   a list still scrolls, and a dead app's window stays on screen until it's
   closed. A busy or hung app's fields, text areas and grids take no typing
   until it handles the keys, which wait for it in order, as on macOS. Its
-  sliders and pointer areas wait the same way: nothing they show changes
-  until it handles the presses, drags, releases and keys kept for it.
+  sliders, pointer areas, switches, checkboxes, radio groups and dividers
+  wait the same way: nothing they show changes until it handles the clicks,
+  presses, drags, releases and keys kept for it.
 
 ## Layers
 
@@ -93,24 +94,21 @@ The worker runs these for its app with no round trip to the app:
 - **Scrolling:** of content the worker holds, with momentum. The app fills
   in more content on demand, such as the rows of a long list.
 - **Animations:** transitions and timed animations the app declares.
-- **Switches:** they flip at once and tell the app.
-- **Checkboxes and radio groups:** they flip at once and tell the app, as
-  switches do.
-- **Dividers:** the worker moves a split view's divider as the pointer drags
-  it, within the sizes the app sets, and tells the app the new width.
 - **Tooltips:** the worker shows a widget's tooltip after a delay, inside
   the window, placed to stay within its edges.
 
 Actions still need the app. What a click does, such as saving a file, is
-the app's job, so a hung app's button lights up but does nothing. What a
-flip does, such as changing the variant, waits for the app too.
+the app's job, so a hung app's button lights up but does nothing.
 
-**Sliders and pointer areas are the toolkit's, in the app; the worker
-draws and forwards.** The toolkit decides a slider's value from the presses,
-drags, releases and keys the worker sends it, and the worker draws the
-slider as the app last sent it, holding no value. Of a pointer area the
-worker only forwards the events, for the app to act on. Neither changes
-until the app handles them (ADR 0039).
+**Sliders, pointer areas, switches, checkboxes, radio groups and dividers
+are the toolkit's, in the app; the worker draws and forwards.** The toolkit
+decides a slider's value from the presses, drags, releases and keys the
+worker sends it, and the worker draws the slider as the app last sent it,
+holding no value. It decides in the same way whether a switch is on, what a
+checkbox or radio group holds, from clicks and a group's arrow keys, and
+how wide a divider makes its pane, from its presses and drags. Of a pointer
+area the worker only forwards the events, for the app to act on. None of
+them changes until the app handles them (ADR 0039, ADR 0048).
 
 **Text editing is the toolkit's, in the app; the worker draws.** Caret,
 selection, typing and undo steps in text fields, multi-line text areas and
@@ -135,7 +133,8 @@ apps. Input methods stay deferred.
   window can still be closed. The timeout is 5 seconds, counted from a ping
   that follows a message to the app, and the marked window stays live: hover,
   scrolling and animation go on, since the worker does them; typing,
-  sliders and pointer areas wait for the app.
+  sliders, pointer areas, switches, checkboxes, radio groups and dividers
+  wait for the app.
 
 ## Isolation, uids and crash survival
 
@@ -252,8 +251,9 @@ no protocol change.
   onto the generator.
 - **Versioned interfaces:** each interface has an explicit version, and
   the two sides agree on versions when they connect. The `app` interface
-  is at version 13 and the `worker` interface at version 13 (Now:
-  canvas-slider Interfaces; steadier-speed-checks R19, R21).
+  is at version 14 and the `worker` interface at version 13 (Now:
+  canvas-slider Interfaces; steadier-speed-checks R19, R21;
+  controls-state-in-app-part-1 Interfaces).
 - **Transport:** a Unix socket for messages. Bulk data, such as images,
   raw surfaces and long text, goes in `memfd` shared memory, whose file
   descriptors are passed with `SCM_RIGHTS`.
