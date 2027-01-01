@@ -23,6 +23,8 @@
 #include "in_turns.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
+#include "solibre/toolkit/box.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/image.h"
 #include "solibre/toolkit/label.h"
@@ -44,10 +46,13 @@ using solibre::toolkit::Label;
 using solibre::toolkit::Size;
 using solibre::toolkit::Variant;
 using solibre::toolkit::Window;
+using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::EnvironmentWithTheme;
 using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::WorkerHello;
 // jscpd:ignore-start (each test names the headers and symbols it uses)
+using solibre::toolkit::Box;
+using solibre::toolkit::Column;
 using solibre::toolkit::testing::ExpectAnAboutWithNoHandlerShowsTheAboutWindow;
 using solibre::toolkit::testing::
     ExpectAWindowsUndoStackIsItsOwnUntilItIsGivenAnother;
@@ -290,6 +295,21 @@ void TestAWindowClosedInItsFirstTurnLeavesTheOthersEditable() {
          brief.Close();
        },
        [&] { Expect(label.SetText("three").has_value()); }});
+}
+
+// A turn whose only change was a window made and closed in it sends nothing,
+// and nothing of it is counted in a later one, which then holds the 4,096
+// changes a turn takes: 2,048 boxes.
+void TestATurnThatSendsNothingLeavesNoChangeCounted() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+
+  InTurns(harness, {[] {}, [&harness] { harness.MakeWindow().Close(); },
+                    [&column] {
+                      for (int box = 0; box < 2048; ++box) {
+                        Expect(column.Add(std::make_unique<Box>()).has_value());
+                      }
+                    }});
 }
 
 // A new session is not told of a window about to go, whose unsent nodes then
@@ -754,6 +774,7 @@ int main() {
   TestClosingAWindowFromTheAppDoesNotEndRun();
   TestAWindowClosedInItsFirstTurnLeavesTheOthersEditable();
   TestAWindowClosingAsASessionStartsLeavesTheOthersEditable();
+  TestATurnThatSendsNothingLeavesNoChangeCounted();
   TestAQuitWithNoHandlerClosesEveryWindowAndRunGivesZero();
   TestAQuitTheHandlerAllowsClosesEveryWindow();
   TestAQuitTheHandlerRefusesChangesNothing();

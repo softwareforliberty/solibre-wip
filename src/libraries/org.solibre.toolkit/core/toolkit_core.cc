@@ -385,7 +385,11 @@ void ToolkitCore::Flush() {
           {.message = found->second->Destroy(), .pixels = nullptr});
     }
   }
+  // A turn that sends nothing owes nothing it counted, as a window made and
+  // closed in it: every other window and request has just given all it had,
+  // and an area's set that waits for an answer counts again once it may go.
   if (transaction.empty() && after.empty()) {
+    changes_.Reset();
     return;
   }
   std::vector<Outbound> sending;
