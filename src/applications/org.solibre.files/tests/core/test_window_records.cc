@@ -1,10 +1,9 @@
-// Covers: files-app R29
+// Covers: files-app R29; files-whole-filesystem R9
 //
 // The remembered windows: which records Files starts from and how their
 // folders are checked, the first 8 windows opened that are recorded, how the
 // record follows a window's changes, and that a quit leaves it as it is.
 #include <solibre/file-operations/places.h>
-#include <solibre/file-operations/ports.h>
 #include "core/window_records.h"
 
 #include <string>
@@ -13,7 +12,7 @@
 #include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "core/files_app.h"
 #include "core/system_ports.h"
 #include "fakes.h"
@@ -23,9 +22,9 @@
 namespace {
 
 using solibre::filechooser::Column;
-using solibre::fileoperations::Kind;
+using solibre::filechooser::testing::Document;
+using solibre::filechooser::testing::FakeFolders;
 using solibre::fileoperations::PlacesOf;
-using solibre::fileoperations::fakes::FileSystem;
 using solibre::files::WindowId;
 using solibre::files::WindowRecord;
 using solibre::files::WindowRecords;
@@ -45,16 +44,16 @@ WindowRecord At(const std::string &folder) {
 }
 
 // Makes `files` hold the home folder and the folders named.
-void Hold(FileSystem &files, const std::vector<std::string> &folders) {
-  files.AddFolders(kHome);
+void Hold(FakeFolders &files, const std::vector<std::string> &folders) {
+  files.Set(kHome, {});
   for (const std::string &folder : folders) {
-    files.AddFolders(folder);
+    files.Set(folder, {});
   }
 }
 
 void TestWithNoRecordsFilesStartsOneWindowOnTheHomeFolder() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
 
@@ -71,51 +70,63 @@ void TestFilesStartsAWindowForEachRecordInOrderWithItsOptions() {
                     .column = Column::kModified,
                     .descending = false,
                     .hidden = true}};
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {"/users/user/a", "/users/user/b"});
   WindowRecords records(store, kPlaces);
 
   Expect(records.Start(files) == store.records);
 }
 
-void TestAFolderThatIsGoneOrNotAFolderOrOutsideHomeIsTheHomeFolder() {
+// Covers: files-whole-filesystem R9
+void TestAReadableFolderAnywhereIsKept() {
+  WindowStore store;
+  store.records = {At("/system"), At("/"), At("/etc"), At("/users/user2")};
+  FakeFolders files;
+  Hold(files, {"/system", "/", "/etc", "/users/user2"});
+  WindowRecords records(store, kPlaces);
+
+  Expect(records.Start(files) == store.records);
+}
+
+// Covers: files-whole-filesystem R9
+void TestAFolderThatIsGoneOrNotAFolderOrNotPlainIsTheHomeFolder() {
   WindowStore store;
   store.records = {At("/users/user/gone"),
                    At("/users/user/file"),
-                   At("/etc"),
                    At("/users/user/../other"),
                    At("/users/user//a"),
-                   At("/users/user2"),
+                   At("/a/../b"),
                    At("relative"),
                    At(kHome)};
-  FileSystem files;
-  Hold(files, {});
-  files.Add("/users/user/file", Kind::kDocument);
+  FakeFolders files;
+  Hold(files, {"/a/../b", "/users/user//a"});
+  files.Set(kHome, {Document("file", 0)});
   WindowRecords records(store, kPlaces);
 
   const Records started = records.Start(files);
 
-  Expect(started.size() == 8);
+  Expect(started.size() == 7);
   for (const WindowRecord &record : started) {
     Expect(record.folder == kHome);
   }
 }
 
-void TestAFolderThatCannotBeDescribedIsTheHomeFolder() {
+// Covers: files-whole-filesystem R9
+void TestAFolderThatCannotBeReadIsTheHomeFolder() {
   WindowStore store;
-  store.records = {At("/users/user/a")};
-  FileSystem files;
-  Hold(files, {"/users/user/a"});
-  files.failing["Describe"] = 13;
+  store.records = {At("/users/user/a"), At("/system")};
+  FakeFolders files;
+  Hold(files, {"/system"});
+  files.Fail("/users/user/a", 13);
   WindowRecords records(store, kPlaces);
 
-  Expect(records.Start(files) == Records{At(kHome)});
+  Expect(records.Start(files) == Records{At(kHome), At("/system")});
 }
 
 void TestTheTrashsFolderMayBeRemembered() {
   WindowStore store;
   store.records = {At("/users/user/library/trash/items")};
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {"/users/user/library/trash/items"});
   WindowRecords records(store, kPlaces);
 
@@ -127,7 +138,7 @@ void TestOnlyTheFirst8RecordsAreStarted() {
   for (int each = 0; each < 10; ++each) {
     store.records.push_back(At(kHome));
   }
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
 
@@ -137,7 +148,7 @@ void TestOnlyTheFirst8RecordsAreStarted() {
 void TestWindowsOpenedAtStartStoreNothingWhenNothingChanged() {
   WindowStore store;
   store.records = {At("/users/user/a"), At(kHome)};
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {"/users/user/a"});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -151,7 +162,7 @@ void TestWindowsOpenedAtStartStoreNothingWhenNothingChanged() {
 void TestAFolderThatWasFixedIsStoredOnceTheStartedWindowsAreOpen() {
   WindowStore store;
   store.records = {At("/users/user/gone"), At("/users/user/a")};
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {"/users/user/a"});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -166,7 +177,7 @@ void TestAFolderThatWasFixedIsStoredOnceTheStartedWindowsAreOpen() {
 
 void TestANewWindowIsRecordedOnTheHomeFolder() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -179,7 +190,7 @@ void TestANewWindowIsRecordedOnTheHomeFolder() {
 
 void TestOnlyTheFirst8WindowsOpenedAreRecorded() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -199,7 +210,7 @@ void TestOnlyTheFirst8WindowsOpenedAreRecorded() {
 // jscpd:ignore-start (each case starts the records as the others do)
 void TestARecordFollowsItsWindowsChanges() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -218,7 +229,7 @@ void TestARecordFollowsItsWindowsChanges() {
 
 void TestAChangeThatLeavesTheRecordAsItWasStoresNothing() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -233,7 +244,7 @@ void TestAChangeThatLeavesTheRecordAsItWasStoresNothing() {
 // jscpd:ignore-start (each case starts the records as the others do)
 void TestAPathOver1024BytesOrNotUtf8IsRecordedAsTheHomeFolder() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -249,7 +260,7 @@ void TestAPathOver1024BytesOrNotUtf8IsRecordedAsTheHomeFolder() {
 
 void TestAPathOfExactly1024BytesIsRecorded() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -265,7 +276,7 @@ void TestAPathOfExactly1024BytesIsRecorded() {
 // jscpd:ignore-start (each case starts the records as the others do)
 void TestAWindowTheUserClosesLeavesTheRecord() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -282,7 +293,7 @@ void TestAWindowTheUserClosesLeavesTheRecord() {
 // jscpd:ignore-start (each case starts the records as the others do)
 void TestAQuitLeavesTheRecordsAsTheyAre() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -301,7 +312,7 @@ void TestAQuitLeavesTheRecordsAsTheyAre() {
 
 void TestAWindowThatIsNotRecordedIsIgnored() {
   WindowStore store;
-  FileSystem files;
+  FakeFolders files;
   Hold(files, {});
   WindowRecords records(store, kPlaces);
   static_cast<void>(records.Start(files));
@@ -318,8 +329,9 @@ void TestAWindowThatIsNotRecordedIsIgnored() {
 int main() {
   TestWithNoRecordsFilesStartsOneWindowOnTheHomeFolder();
   TestFilesStartsAWindowForEachRecordInOrderWithItsOptions();
-  TestAFolderThatIsGoneOrNotAFolderOrOutsideHomeIsTheHomeFolder();
-  TestAFolderThatCannotBeDescribedIsTheHomeFolder();
+  TestAReadableFolderAnywhereIsKept();
+  TestAFolderThatIsGoneOrNotAFolderOrNotPlainIsTheHomeFolder();
+  TestAFolderThatCannotBeReadIsTheHomeFolder();
   TestTheTrashsFolderMayBeRemembered();
   TestOnlyTheFirst8RecordsAreStarted();
   TestWindowsOpenedAtStartStoreNothingWhenNothingChanged();

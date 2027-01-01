@@ -22,14 +22,13 @@ namespace solibre::files {
 WindowRecords::WindowRecords(WindowStore &store, fileoperations::Places places)
     : store_(&store), places_(std::move(places)), kept_(store.Load()) {}
 
-bool WindowRecords::ShowsFolder(fileoperations::FileSystem &files,
-                                const std::string &path) const {
-  if (!fileoperations::IsPlain(path) ||
-      !fileoperations::AtOrBelow(path, places_.home)) {
-    return false;
-  }
-  const auto described = files.Describe(path);
-  return described && described->entry.kind == fileoperations::Kind::kFolder;
+bool WindowRecords::ShowsFolder(fileoperations::FolderSource &folders,
+                                const std::string &path) {
+  // Counting opens the folder without following a link, so a file, a link or
+  // a folder that can't be read fails (files-whole-filesystem R9).
+  constexpr std::size_t kNoLimit = 0;
+  return fileoperations::IsRootOrPlain(path) &&
+         folders.Count(path, true, kNoLimit).has_value();
 }
 
 WindowRecord WindowRecords::Fresh() const {
@@ -40,11 +39,11 @@ WindowRecord WindowRecords::Fresh() const {
 }
 
 std::vector<WindowRecord> WindowRecords::Start(
-    fileoperations::FileSystem &files) {
+    fileoperations::FolderSource &folders) {
   pending_ = kept_;
   pending_.resize(std::min(pending_.size(), kMostWindowRecords));
   for (WindowRecord &record : pending_) {
-    if (!ShowsFolder(files, record.folder)) {
+    if (!ShowsFolder(folders, record.folder)) {
       record.folder = places_.home;
     }
   }

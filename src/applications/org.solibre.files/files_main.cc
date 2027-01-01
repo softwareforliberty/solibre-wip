@@ -80,7 +80,7 @@ bool FilesMain::Start() {
     UpdateMenus();
   });
   bool opened = false;
-  for (const WindowRecord &record : records_.Start(ports_.files)) {
+  for (const WindowRecord &record : records_.Start(ports_.folders)) {
     opened = OpenWindow(record) || opened;
   }
   UpdateMenus();
