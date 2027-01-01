@@ -263,6 +263,7 @@ void TestTheHeaderSpansTheSectionWithTheContentEightBelow() {
   Expect(head.width == kWidth);
   Expect(inside.y == head.y + head.height + 8);
   Expect(inside.x == head.x);
+  Expect(inside.width == kWidth);
 }
 
 // A section over a field, which hears whether it has the focus.

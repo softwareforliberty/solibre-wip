@@ -104,7 +104,10 @@ the specs in `docs/specs/<name>/spec.md`.
 - **R11:** `GroupBox` shows a title above a rounded, bordered box holding one
   content widget, looking as [Looks](#looks) says. The app sets and reads
   the title and sets the content; new content replaces the old, and with none
-  the box is empty.
+  the box is empty. The box takes the group box's width, and the content
+  stretches to the width inside the box's padding.
+  - Acceptance: the box is as wide as the group box, and the content is 24
+    narrower than the box.
 - **R12:** The title may be none; no title line and no gap for it are then
   drawn. An empty text is refused, as Title says.
 - **R13:** The group's accessible name is its title, none without one, on a
@@ -117,7 +120,10 @@ the specs in `docs/specs/<name>/spec.md`.
 - **R15:** `CollapsibleSection` shows a header, a chevron and a title, over
   one content widget. Expanded, which it is when made, the chevron points down
   and the content shows below; collapsed, it points right and the section is
-  as high as its header.
+  as high as its header. The header and the content stretch to the section's
+  width.
+  - Acceptance: in a section 200 wide, the header and the content are each
+    200 wide.
 - **R16:** The content of a collapsed section is hidden, not removed: it draws
   nothing and takes no room, press or focus, and keeps its state, such as a
   field's text and caret. A control in it that had focus loses it, as in a
@@ -427,3 +433,4 @@ None.
 | 2026-12-31 | R12, R13, Toolkit API | A group box's title may be none, an optional, instead of empty; an empty text is refused | Round design-1, project-docs-reviewer 1: ADR 0023 allows no empty text as "no title" |
 | 2026-12-31 | R25 | The value is compared with the last one committed, which the app's own calls count as; acceptance for a plain commit added | Round spec-3, spec-reviewer 1: R26 let "before" be read as the typed value |
 | 2026-12-31 | Assumptions | The sentence leaving `slider_model` and the demo files to the design is gone | Round spec-3, spec-reviewer 2: the design has checked both |
+| 2027-01-01 | R11, R15 | Content stretches to the width of a group box and of a collapsible section; acceptance added | Building batch 3 showed the spec said nothing of the width, and content that does not stretch leaves a field with none |

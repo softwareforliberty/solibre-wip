@@ -150,6 +150,7 @@ void TestTheContentSitsTwelveInsideTheBoxAndTakesItsWidth() {
   const Boxes boxes = BoxesOf(rig);
   Expect(boxes.content.x == boxes.frame.x + 12);
   Expect(boxes.content.y == boxes.frame.y + 12);
+  Expect(boxes.frame.width == boxes.group.width);
   Expect(boxes.content.width == boxes.frame.width - 24);
 }
 
