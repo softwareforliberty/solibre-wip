@@ -1239,6 +1239,44 @@ void TestTheShippedThemeMapsTheSliderRolesToTheirTokens() {
   // jscpd:ignore-end
 }
 
+// Covers: slider-follow-ups R14
+void TestEachOfTheTickMarkRolesIsRequired() {
+  for (const std::string_view role :
+       {"slider.tick", "slider.tick.disabled", "slider.tick.medium",
+        "slider.tick.medium.disabled", "slider.tick.faint",
+        "slider.tick.faint.disabled"}) {
+    ExpectSays(role, Lacking({RoleLine(role, "ink")}),
+               std::string(role) + ": missing role");
+  }
+}
+
+// Covers: slider-follow-ups R14: each tick mark role is the token the spec's
+// table names, so each is the color of a role that already names that token.
+void TestTheShippedThemeMapsTheTickMarkRolesToTheirTokens() {
+  // jscpd:ignore-start (each test loads the shipped theme)
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  const std::array<std::pair<ColourRole, ColourRole>, 6> same = {{
+      {ColourRole::kSliderTick, ColourRole::kSliderKnobBorder},
+      {ColourRole::kSliderTickDisabled, ColourRole::kChoiceBorderDisabled},
+      {ColourRole::kSliderTickMedium, ColourRole::kSwitchTrackHover},
+      {ColourRole::kSliderTickMediumDisabled, ColourRole::kSwitchTrackDisabled},
+      {ColourRole::kSliderTickFaint, ColourRole::kSeparator},
+      {ColourRole::kSliderTickFaintDisabled, ColourRole::kSwitchTrackDisabled},
+  }};
+  for (const auto *variant : {&light, &dark}) {
+    for (const auto &[role, named] : same) {
+      Expect(variant->At(role) == variant->At(named));
+    }
+  }
+  // jscpd:ignore-end
+}
+
 // Covers: toolkit-parts R28, R38, R72
 void TestEachOfTheSeparatorDestructiveAndLinkRolesIsRequired() {
   for (const std::string_view role :
@@ -1332,6 +1370,8 @@ int main() {
   TestTheShippedThemeHasTheSeparatorDestructiveAndLinkRoles();
   TestEachOfTheSliderRolesIsRequired();
   TestTheShippedThemeMapsTheSliderRolesToTheirTokens();
+  TestEachOfTheTickMarkRolesIsRequired();
+  TestTheShippedThemeMapsTheTickMarkRolesToTheirTokens();
   TestEachOfTheDesktopsRolesIsRequired();
   TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder();
   TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();

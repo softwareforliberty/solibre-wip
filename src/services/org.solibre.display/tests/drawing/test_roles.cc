@@ -77,13 +77,13 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 120);
+  CHECK(kColourRoleNames.size() == 126);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
   CHECK(kFontRoleNames.size() == 7);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 31);
+  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 37);
 }
 
 // Covers: canvas-slider R19: the slider's roles come last, in the order of
@@ -104,7 +104,21 @@ void TestTheSliderRolesFollowTheDisabledLinkInTheTablesOrder() {
       {ColourRole::kSliderKnobBorderDisabled, "slider.knob.border.disabled"},
   }};
   ExpectRolesFollow(ColourRole::kLinkVisitedDisabled, wanted);
-  Expect(IndexOf(ColourRole::kSliderKnobBorderDisabled) ==
+}
+
+// Covers: slider-follow-ups R14: the tick marks' roles come last, each before
+// its `.disabled`, in the order of the spec's table.
+void TestTheTickMarkRolesFollowTheSliderRolesInTheTablesOrder() {
+  const std::array<std::pair<ColourRole, std::string_view>, 6> wanted = {{
+      {ColourRole::kSliderTick, "slider.tick"},
+      {ColourRole::kSliderTickDisabled, "slider.tick.disabled"},
+      {ColourRole::kSliderTickMedium, "slider.tick.medium"},
+      {ColourRole::kSliderTickMediumDisabled, "slider.tick.medium.disabled"},
+      {ColourRole::kSliderTickFaint, "slider.tick.faint"},
+      {ColourRole::kSliderTickFaintDisabled, "slider.tick.faint.disabled"},
+  }};
+  ExpectRolesFollow(ColourRole::kSliderKnobBorderDisabled, wanted);
+  Expect(IndexOf(ColourRole::kSliderTickFaintDisabled) ==
          kColourRoleNames.size() - 1);
 }
 
@@ -310,5 +324,6 @@ int main() {
   TestTheGridAdditionsFollowTheSwitchesInTheTablesOrder();
   TestTheSeparatorDestructiveAndLinkAdditionsFollowTheGridsInOrder();
   TestTheSliderRolesFollowTheDisabledLinkInTheTablesOrder();
+  TestTheTickMarkRolesFollowTheSliderRolesInTheTablesOrder();
   return check_status();
 }

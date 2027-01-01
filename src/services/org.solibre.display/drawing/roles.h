@@ -146,6 +146,12 @@ enum class ColourRole : std::size_t {
   kSliderKnobBorderHover,
   kSliderKnobBorderPressed,
   kSliderKnobBorderDisabled,
+  kSliderTick,
+  kSliderTickDisabled,
+  kSliderTickMedium,
+  kSliderTickMediumDisabled,
+  kSliderTickFaint,
+  kSliderTickFaintDisabled,
 };
 
 enum class RadiusRole : std::size_t {
@@ -181,7 +187,7 @@ enum class FontRole : std::size_t {
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 120> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 126> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -301,7 +307,13 @@ inline constexpr std::array<std::string_view, 120> kColourRoleNames = {
     "slider.knob.border",
     "slider.knob.border.hover",
     "slider.knob.border.pressed",
-    "slider.knob.border.disabled"};
+    "slider.knob.border.disabled",
+    "slider.tick",
+    "slider.tick.disabled",
+    "slider.tick.medium",
+    "slider.tick.medium.disabled",
+    "slider.tick.faint",
+    "slider.tick.faint.disabled"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {
