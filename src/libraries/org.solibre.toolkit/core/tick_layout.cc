@@ -161,7 +161,7 @@ TickAcross Across(const TickLook &look, double knob_size) {
   constexpr double kExtra = 4;
   // The knob's center from the edge when not in the middle, as in a slider
   // with no marks (R12).
-  constexpr double kOffCenter = 12;
+  constexpr double kOffCenter = kPlainSliderThickness / 2.0;
   const double longer = look.length + kExtra;
   TickAcross across = {
       .knob_center = std::nullopt,

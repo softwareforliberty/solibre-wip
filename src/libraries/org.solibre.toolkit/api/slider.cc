@@ -2,12 +2,10 @@
 #include <solibre/toolkit/slider.h>
 
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -137,12 +135,13 @@ std::expected<void, Error> PlaceLines(const SliderPart &track,
 }
 
 // What each choice of the marks' stands for, in the order of its enum (R27).
-constexpr std::array<double, 4> kDistances = {6, 8, 12, 0};
+constexpr std::array<double, 4> kDistances = {TickLook::kDefaultDistance, 8, 12,
+                                              0};
 constexpr std::array<std::string_view, 3> kRoles = {
-    "slider.tick", "slider.tick.medium", "slider.tick.faint"};
+    TickLook::kStrongRole, "slider.tick.medium", "slider.tick.faint"};
 // A plain mark's length and its gap from the knob.
 constexpr std::array<std::pair<double, double>, 3> kSizes = {
-    {{TickLook::kRegularLength, 4}, {4, 2}, {8, 6}}};
+    {{TickLook::kRegularLength, TickLook::kRegularGap}, {4, 2}, {8, 6}}};
 
 template <typename Choice>
 std::size_t At(Choice choice) {
@@ -352,7 +351,9 @@ std::expected<void, Error> Slider::SetTickMarkSize(TickMarkSize size) {
 std::expected<void, Error> Slider::SetTickMarkThickness(
     TickMarkThickness thickness) {
   return Choose([thickness](detail::TickLook &look) {
-    look.thickness = thickness == TickMarkThickness::k2 ? 2 : 1;
+    look.thickness = thickness == TickMarkThickness::k2
+                         ? 2
+                         : detail::TickLook::kPlainThickness;
   });
 }
 
@@ -411,10 +412,9 @@ void Slider::Changed() {
 }
 
 std::expected<void, Error> Slider::Show(const detail::SliderModel &model) {
-  constexpr std::uint16_t kWhole = std::numeric_limits<std::uint16_t>::max();
   const auto filled =
-      static_cast<std::uint16_t>(std::lround(model.Share() * kWhole));
-  const auto unfilled = static_cast<std::uint16_t>(kWhole - filled);
+      static_cast<std::uint16_t>(detail::GrowBelow(model.Share()));
+  const auto unfilled = static_cast<std::uint16_t>(detail::kWholeGrow - filled);
   const auto share = [](detail::SliderPart &part, std::uint16_t grow) {
     return detail::edit::GrowShare{.node = &part.Node().State(), .grow = grow};
   };

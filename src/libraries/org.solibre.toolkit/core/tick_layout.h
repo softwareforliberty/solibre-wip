@@ -3,6 +3,7 @@
 #ifndef SOLIBRE_TOOLKIT_CORE_TICK_LAYOUT_H_
 #define SOLIBRE_TOOLKIT_CORE_TICK_LAYOUT_H_
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -26,25 +27,34 @@ struct ShownMark {
   bool operator==(const ShownMark &other) const = default;
 };
 
+/// How thick a slider with no marks is, in units, which is also what a bar not
+/// centered keeps of it to the knob's center (R12).
+inline constexpr std::int32_t kPlainSliderThickness = 24;
+
 /// A slider's marks' choices as numbers (R27), each at its default (R28).
 struct TickLook {
+  /// The defaults of the numbers below, and of the role.
+  static constexpr double kDefaultDistance = 6;
+  static constexpr double kRegularLength = 6;
+  static constexpr double kRegularGap = 4;
+  static constexpr double kPlainThickness = 1;
+  static constexpr std::string_view kStrongRole = "slider.tick";
+
   /// Whether each mark is on both sides, not one.
   bool both_sides = false;
   /// Whether the middle mark, and the end marks, are longer.
   bool longer_middle = true;
   bool longer_ends = true;
   /// The closest the centers of neighboring marks may be; 0 is no closest.
-  static constexpr double kDefaultDistance = 6;
   double distance = kDefaultDistance;
   /// Whether the bar is in the middle of the slider's box with one side too.
   bool centered = true;
   /// A plain mark's length, its gap from the knob, and its thickness.
-  static constexpr double kRegularLength = 6;
   double length = kRegularLength;
-  double gap = 4;
-  double thickness = 1;
+  double gap = kRegularGap;
+  double thickness = kPlainThickness;
   /// The theme role the marks draw in.
-  std::string_view role = "slider.tick";
+  std::string_view role = kStrongRole;
 
   /// Whether both looks are the same.
   bool operator==(const TickLook &other) const = default;

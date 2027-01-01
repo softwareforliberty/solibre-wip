@@ -11,6 +11,7 @@
 #include "protocol/app.h"
 #include "scene/grid_geometry.h"
 #include "sides.h"
+#include "tick_layout.h"
 #include "values.h"
 
 namespace solibre::toolkit::detail {
@@ -67,11 +68,10 @@ constexpr std::string_view kTilePadding = "4";
 // The bits of the left (1), right (2) and middle (4) buttons.
 constexpr std::uint8_t kLeftButton = 1;
 constexpr std::uint8_t kEveryButton = 7;
-// A slider's sizes, in units (canvas-slider R19): its `auto` length and
-// thickness and its track's. The knob's size is the slider model's, which
-// gives it to these looks.
+// A slider's sizes, in units (canvas-slider R19): its `auto` length and its
+// track's thickness. Its own thickness is the tick layout's, and the knob's
+// size is the slider model's, which gives it to these looks.
 constexpr std::int32_t kSliderLength = 160;
-constexpr std::int32_t kSliderThickness = 24;
 constexpr std::int32_t kSliderTrackThickness = 4;
 constexpr std::string_view kSliderTrackRadius = "2";
 constexpr std::uint8_t kSliderKnobBorderWidth = 1;
@@ -338,7 +338,7 @@ std::string Halves(std::int32_t halves) {
 
 Properties SliderLineLook(Axis axis, bool knob, std::int32_t knob_size,
                           std::optional<std::int32_t> knob_center) {
-  Properties properties = FillingLine(axis, kSliderThickness);
+  Properties properties = FillingLine(axis, kPlainSliderThickness);
   const bool across = axis == Axis::kRow;
   properties.align_items = app::Align::kCentre;
   if (knob_center) {

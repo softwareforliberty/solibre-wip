@@ -3,6 +3,9 @@
 #ifndef SOLIBRE_TOOLKIT_API_SLIDER_TICKS_H_
 #define SOLIBRE_TOOLKIT_API_SLIDER_TICKS_H_
 
+#include <cmath>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -14,6 +17,16 @@
 #include "core/widget_node.h"
 
 namespace solibre::toolkit::detail {
+
+// The grow factor of all of a slider's length, which its parts share.
+inline constexpr std::int32_t kWholeGrow =
+    std::numeric_limits<std::uint16_t>::max();
+
+// The part of `kWholeGrow` below the share `share` of the range, from the
+// minimum. The knob and the marks are both placed by it, so they meet (R7).
+[[nodiscard]] inline std::int32_t GrowBelow(double share) {
+  return static_cast<std::int32_t>(std::lround(share * kWholeGrow));
+}
 
 // A box of a slider's, which the slider alone reaches.
 class SliderPart final : public Widget {

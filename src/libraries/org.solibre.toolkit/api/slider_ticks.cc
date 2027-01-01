@@ -5,10 +5,8 @@
 #include "slider_ticks.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -24,16 +22,13 @@ namespace solibre::toolkit::detail {
 
 namespace {
 
-constexpr std::int32_t kWhole = std::numeric_limits<std::uint16_t>::max();
-
 std::int32_t Units(double units) { return static_cast<std::int32_t>(units); }
 
-// A mark's place from the line's start, of `kWhole`, which for a column is
+// A mark's place from the line's start, of `kWholeGrow`, which for a column is
 // measured from the maximum.
 std::int32_t Place(Axis axis, const ShownMark &mark) {
-  const auto from_minimum =
-      static_cast<std::int32_t>(std::lround(mark.share * kWhole));
-  return axis == Axis::kColumn ? kWhole - from_minimum : from_minimum;
+  const std::int32_t below = GrowBelow(mark.share);
+  return axis == Axis::kColumn ? kWholeGrow - below : below;
 }
 
 // The part, once it is in `parent`. A part in no window is never refused.
@@ -90,7 +85,7 @@ TickLine::TickLine(Axis axis, const TickLook &look, double knob_size,
   std::int32_t from = 0;
   for (std::size_t cell = 0; cell <= marks.size(); ++cell) {
     const std::int32_t to =
-        cell < marks.size() ? Place(axis, marks.at(cell)) : kWhole;
+        cell < marks.size() ? Place(axis, marks.at(cell)) : kWholeGrow;
     Properties box = SliderTickCellLook(axis, thickness);
     box.item.grow = static_cast<std::uint16_t>(to - from);
     cells_.push_back(JoinedPart(*line_, std::move(box)));
