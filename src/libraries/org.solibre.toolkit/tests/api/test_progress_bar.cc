@@ -2,6 +2,7 @@
 //
 // A progress bar's value through the public API, and what the app sends for
 // it.
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -339,28 +340,63 @@ Type LastOfTheBar(Harness &harness, std::uint32_t node) {
   return last;
 }
 
-// A value is taken whole or not at all: with room for one change, the bar's
-// share alone would fit, and with room for two, both shares.
+// A value is taken whole or not at all. With room for one change, the bar's
+// share alone would fit, and with room for two, both shares. A first value
+// also stops the bar's animation and a cleared one starts it: with room for
+// all but that one, neither is taken.
 void TestAValueTheTurnHasNoRoomForChangesNothing() {
   // The nodes after the bar's are its cell, widest text and percentage.
   constexpr std::uint32_t kPercentage = 7;
-  for (const int spare : {1, 2}) {
+  struct Case {
+    int spare;
+    std::optional<double> from;
+    std::optional<double> to;
+    std::uint16_t bar;
+    std::uint16_t rest;
+    std::string percentage;
+  };
+  const std::array cases{Case{.spare = 1,
+                              .from = 0.25,
+                              .to = 0.75,
+                              .bar = 250,
+                              .rest = 750,
+                              .percentage = "25%"},
+                         Case{.spare = 2,
+                              .from = 0.25,
+                              .to = 0.75,
+                              .bar = 250,
+                              .rest = 750,
+                              .percentage = "25%"},
+                         Case{.spare = 3,
+                              .from = {},
+                              .to = 0.75,
+                              .bar = 3,
+                              .rest = 7,
+                              .percentage = ""},
+                         Case{.spare = 3,
+                              .from = 0.25,
+                              .to = {},
+                              .bar = 250,
+                              .rest = 750,
+                              .percentage = "25%"}};
+  for (const Case &one : cases) {
     Harness harness;
     auto &progress = ContentOf<ProgressBar>(harness);
     Expect(progress.SetPercentageShown(true).has_value());
-    Expect(progress.SetValue(0.25).has_value());
+    Expect(progress.SetValue(one.from).has_value());
     auto &column = ContentOf<Column>(harness);
     Label &label = column.Add(std::make_unique<Label>("x"))->get();
 
     RunWithALaterChange(harness, [&] {
-      LeaveRoom(column, label, spare);
-      Expect(Is(progress.SetValue(0.75), Error::kTooManyChanges));
+      LeaveRoom(column, label, one.spare);
+      Expect(Is(progress.SetValue(one.to), Error::kTooManyChanges));
     });
 
-    Expect(progress.Value() == 0.25);
-    Expect(LastOfTheBar<app::SetBox>(harness, kBar).item.grow == 250);
-    Expect(LastOfTheBar<app::SetBox>(harness, kRest).item.grow == 750);
-    Expect(LastOfTheBar<app::SetText>(harness, kPercentage).text == "25%");
+    Expect(progress.Value() == one.from);
+    Expect(LastOfTheBar<app::SetBox>(harness, kBar).item.grow == one.bar);
+    Expect(LastOfTheBar<app::SetBox>(harness, kRest).item.grow == one.rest);
+    Expect(LastOfTheBar<app::SetText>(harness, kPercentage).text ==
+           one.percentage);
   }
 }
 
