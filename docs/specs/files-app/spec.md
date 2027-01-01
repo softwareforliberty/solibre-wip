@@ -428,6 +428,9 @@ isn't the glossary's bundle Kind.
   commit. Of the `focus-field` and `clear-focus` messages of a window in
   one commit, the last wins. `app` and `worker` become version 6, version
   5's messages staying, with these added.
+  Now: controls-state-in-app-part-1 R12: a `focus-field` with `within` moves
+  the focus only from inside that node, and each such move of a commit applies
+  in turn, before the commit's `focus-field` or `clear-focus`.
 - **R40:** Native tests cover R37, R38 and R42 to R44 in the toolkit against a fake
   worker and in the worker's scene tests, R39's errors included; the
   toolkit's `Doxyfile`, its reference pages and the display's cover them.
@@ -500,6 +503,10 @@ App to worker, each taking effect in the commit that carries it:
 | `focus-field` | `node`, a field of the window |
 | `scroll-to-row` | `node`, a list of the window; `row`, 0 to its row count less 1 |
 | `clear-focus` | `window` |
+
+Now: controls-state-in-app-part-1 R12 (`focus-field` row): `node` is any
+control, and `within` and `reveal` are added, for a radio group's focus to
+follow its selection.
 
 A field node gains the property `first-focus` (bool, default true), set as
 its other properties are. Worker to app: `field-focus`, `node` and
@@ -695,3 +702,4 @@ None.
 | 2026-12-31 | Out of scope, R3, R4, R7, R11, R14, R15, R19, R29, R41, Menus, Messages, Trash folder | `Now: files-whole-filesystem` lines: Files reaches the whole filesystem (Computer, path bar from `Computer`, any absolute path in Go to Folder with `Type a path that starts with / or ~`, Enclosing Folder on Super+Up, pins and remembered windows anywhere, Trash origins anywhere outside the Trash); New Folder, Rename, Duplicate and Move to Trash are disabled where the folder isn't writable | files-whole-filesystem R17 (build batch 6, entry 6.1) |
 | 2027-01-01 | R14 | A `Now:` line: `‹`, `›` and the filter field never shrink; the path bar's place takes the toolbar's shortfall | A deep folder's path bar shrank Back and Forward until their arrows were hidden (user report) |
 | 2027-01-01 | R24, Menus | A `Now:` line: the item stays `Show Hidden Files` and carries a check mark while hidden entries show, instead of its title becoming `Hide Hidden Files` | The user asked for a checked item, which the toolkit has had since toolkit-polish R46 |
+| 2027-01-01 | R39, Toolkit messages | `Now: controls-state-in-app-part-1 R12` lines: `focus-field` gains `within` and `reveal` | controls-state-in-app-part-1 R23 |

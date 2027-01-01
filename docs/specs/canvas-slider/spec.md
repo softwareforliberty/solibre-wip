@@ -29,6 +29,9 @@ these parts; no canvas widget is added.
   pointer moves with no button held (A2 to A5).
 - Moving `Switch`, `Checkbox`, `RadioGroup`, the split view's divider or
   keyboard focus to the app.
+  Now: controls-state-in-app-part-1 R1: the state of `Switch`, `Checkbox`,
+  `RadioGroup` and the divider's width are the app's; keyboard focus stays the
+  worker's.
 - Scrolling a view by itself while a drag is held outside it.
 
 Now: slider-follow-ups R1: a slider can have tick marks, so they are no longer
@@ -78,6 +81,10 @@ slider is locked to its tick marks, its allowed values are the marks' values.
   - When a slider's or pointer area's press was sent or kept, its release, or
     the message that ends it without one, is always kept, even past the
     1,024. When its press was dropped, so are its drags and release.
+
+  Now: controls-state-in-app-part-1 R8, R17: clicks on flip controls count in
+  the same 1,024, and a divider's presses, drags and releases are kept as a
+  slider's are.
 
 ### Pointer area
 
@@ -519,3 +526,4 @@ None.
 | 2026-12-31 | Interfaces | `steadier-speed-checks` was merged first, so its version 12 and ids 54 and 55 are in master | The note said what would follow from either order; rebuild-4 spec-reviewer 3 |
 | 2026-12-31 | R33 | Names steadier-speed-checks' Timed program definition, and toolkit-demo's and desktop's smoke test statements | rebuild-4 project-docs-reviewer 1, 2 |
 | 2027-01-01 | Out of scope, Definitions, R12, R14, R16, R19, R27, A2 | `Now: slider-follow-ups` lines: sliders can have tick marks, lock to them, and the demo shows them | slider-follow-ups R26 |
+| 2027-01-01 | Out of scope, R3 | `Now: controls-state-in-app-part-1` lines: the flip controls' state and the divider's width are the app's, and their input is kept | controls-state-in-app-part-1 R23 |

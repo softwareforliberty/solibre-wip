@@ -200,6 +200,8 @@ stack, Undo step, Typing step, Memory port.
   `worker` version 8, each keeping version 8's and 7's messages.
   Now: toolkit-showcase R9: a `SplitView` with a divider the worker drags;
   its messages are `set-divider`, `divided` and `box-sized`.
+  Now: controls-state-in-app-part-1 R1, R14: the toolkit sets the width from
+  the divider's `box-pointer` events, and `divided` is gone.
 
 ### Files onto the dialogs and window kinds
 
@@ -945,8 +947,10 @@ new rows open count toward the cascade): desktop's `about-solibre`,
 `settings-hung` and `settings-light`; Spreadsheet's `sheet-edited`,
 `sheet-hung`, `sheet-resumed` and `sheet-sums`. No window of these is meant to
 look different; only its place or its neighbor changed. The rows and their
-regions are otherwise unchanged. New
-boot 2 rows after `app about`:
+regions are otherwise unchanged.
+Now: controls-state-in-app-part-1 R19: `settings-hung` is gone; the row
+`settings hung` compares with `settings-dark`.
+New boot 2 rows after `app about`:
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
@@ -1188,3 +1192,4 @@ None.
 | 2026-12-29 | R24, R26, `open-pop-up`, Limits | `Now: file-tracking R42` lines: a pop-up menu holds any number of items, sent in batches after an `open-pop-up` with a `count` | file-tracking entry 33 |
 | 2026-12-29 | R47, R49, R50, R60, App interface | `Now: file-tracking` lines: typing steps are the toolkit's, Open Recent, batched menu lists | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | R44, R51 | `Now: file-tracking R40` lines: typing steps are the toolkit's, and a field or area kept out of every stack has a stack of its own | file-tracking entry 26 |
+| 2027-01-01 | R14, Smoke test | `Now: controls-state-in-app-part-1` lines: the divider's width is the app's, and `settings-hung` is gone | controls-state-in-app-part-1 R23 |

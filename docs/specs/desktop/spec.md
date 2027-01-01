@@ -667,6 +667,9 @@ Now: file-tracking R29, R36, R42, R43: the menus may hold submenus one level dee
   `Button`'s `OnClicked` ([Toolkit API](#toolkit-api)); Files opens a folder
   on a click of count 2 (R55). Now: toolkit-parts R4: the count arrives in
   the `Click` the handler is given, with the modifiers.
+  Now: controls-state-in-app-part-1 R6: a `clicked` of a switch, a checkbox or
+  a radio option always has count 1, and leaves the count of a button's clicks
+  as it was.
 
 ## Interfaces
 
@@ -734,6 +737,9 @@ toolkit's stock icons, read from the theme's folder in the same way (R31).
 | `hovered` | worker | `window`, `node`, `inside`: the pointer came onto (`inside` true) or left a button whose `hover-events` is true |
 | `picked` | worker | `item` |
 | `settings`, `quit`, `reopen` | worker | none |
+
+Now: controls-state-in-app-part-1 R6 (`region` row): it also names a switch, a
+checkbox or a radio option, whose `clicked` has count 1.
 
 The desktop's messages, which only its connection sends or gets (R34):
 
@@ -1446,3 +1452,4 @@ None.
 | 2026-12-29 | Out of scope, R22, R26, R27, Menus, App interface, Limits | `Now: file-tracking R29, R36, R42, R43` lines: submenus one level deep, menu lists in batches with no 32-item limit, scrolling menus, three menu windows | file-tracking entry 33 |
 | 2026-12-31 | Smoke test | A `Now: canvas-slider R35` line: boot 2 gains `demo slider` and `demo pointer area` | canvas-slider R33, rebuild-4 project-docs-reviewer 2 |
 | 2026-12-31 | Out of scope, R54, Files window | `Now: files-whole-filesystem R1, R4, R5` lines: Files reaches the whole filesystem, with a `Computer` place above Home and a path bar starting at `Computer` outside the home folder | files-whole-filesystem R17 (build batch 6, entry 6.2) |
+| 2027-01-01 | R73, Messages | `Now: controls-state-in-app-part-1 R6` lines: a flip control's `clicked` counts 1 | controls-state-in-app-part-1 R23 |

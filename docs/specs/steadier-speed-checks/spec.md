@@ -56,6 +56,8 @@ limit**.
   Now: canvas-slider Q1, Q2: `slider-speed` (check `slider speed`) and
   `image-pieces-speed` (check `image pieces speed`) are timed programs too,
   under R1, R3, R5 to R10 and R23.
+  Now: controls-state-in-app-part-1 Q1, Q2: `controls-speed` (check `controls
+  speed`) is a timed program too, under the same rules.
 - **Busy:** the share of the engine's CPU time, over every processor, that
   was not idle between two reads of the aggregate `cpu` line of
   `/proc/stat` 2 s apart, read inside the checkout instance: 100 × (1 −
@@ -529,3 +531,4 @@ None open. One decided:
 | 2026-12-31 | R19 | A settle ping held when the core restarts is answered by its pong in order, but sends no `settled`. | bug-reviewer 1 (rebuild-1): a `settled` for the old core's settle reached a new core with none outstanding, a protocol error that killed the worker. |
 | 2026-12-31 | R23 | New: the three timed programs run with malloc keeping its freed pages (`GLIBC_TUNABLES`, one Makefile variable). Q8 recorded as the user's decision. | User 2026-12-31 (Q8, option a); diagnosis-3: the first frame after SetText read 100 to 117 ms because of first-touch page faults, 62 ms with the pages kept. |
 | 2026-12-31 | Definitions | A `Now: canvas-slider Q1, Q2` line: two more timed programs, `slider-speed` and `image-pieces-speed` | canvas-slider R33, rebuild-4 project-docs-reviewer 1 |
+| 2027-01-01 | Definitions | A `Now: controls-state-in-app-part-1 Q1, Q2` line: one more timed program, `controls-speed` | controls-state-in-app-part-1 R23 |

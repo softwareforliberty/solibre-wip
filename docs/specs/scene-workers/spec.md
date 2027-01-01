@@ -202,6 +202,9 @@ the developer through `make run` and `make smoke-test`.
   settle pings, in order, each sent after every message kept before it; the
   worker holds at most 16 settle pings, and a settle past that is covered by
   the newest (steadier-speed-checks R19).
+  Now: controls-state-in-app-part-1 R1: a worker sends no `flipped`, `chosen`
+  or `divided`; a full connection keeps a flip control's clicks and a
+  divider's input, as it does a slider's.
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -803,6 +806,11 @@ kept: `item` gains `enabled`, `selection-focus`, `focus-ring` and `overlay`;
 menu; the `set-` messages of a button, field, text area, switch, grid, choice
 and divider lose their own `enabled`; the message `area-caret` is new, from the
 worker).
+Now: controls-state-in-app-part-1 R1, R14 (the `app` interface is version 14
+and `worker` stays 13: `flipped`, `chosen` and `divided` are gone, as is `seen`
+of `set-switch`, `set-choice` and `set-divider`; `region` also names a `switch`
+or `choice` node and `box-pointer` a `divider`; `focus-field` gains `within`
+and `reveal`).
 
 Now: steadier-speed-checks R19, R21: `worker` version 12: `settle` from core
 and `settled` from worker, with no fields (risen in place, its other messages
@@ -920,6 +928,8 @@ Now: toolkit-showcase R9, R47: a `divider` is a node of a split view that
 drags its sibling pane's width, and any node may have a tooltip; both are
 drawn and handled by the worker as [Tree rules](#tree-rules) and
 toolkit-showcase's requirements say.
+Now: controls-state-in-app-part-1 R1, R14 (Scene nodes, `divider`): the worker
+draws it and forwards its drag as `box-pointer`; the app sets the pane's width.
 
 Now: text-editor (Scene nodes): also a `text-area`, a childless kind with a
 text of any size set only by `set-area-text`.
@@ -1529,3 +1539,4 @@ None.
 | 2026-12-31 | Smoke test, Assumptions | The row `worker killed` marks the kernel log before the kill and checks the core's entry 0 to 2 seconds after the mark by the log's stamps; an assumption on the two clocks | smoke-flakes R8 |
 | 2026-12-31 | R6, Interfaces and messages, Scene nodes | `Now: canvas-slider` lines: kept input on sliders and pointer areas, modifiers on `pointer`, optional `set-surface` pixels and sizes to 32,768 | canvas-slider R33, entry 7.7 |
 | 2026-12-31 | R33 | A `Now: canvas-slider R9` line: a new core channel ends every press held | rebuild-3 project-docs-reviewer 1 |
+| 2027-01-01 | R6, Interfaces and messages, Scene nodes | `Now: controls-state-in-app-part-1` lines: `app` version 14, and the divider drawn only | controls-state-in-app-part-1 R23 |

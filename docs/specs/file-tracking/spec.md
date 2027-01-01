@@ -50,6 +50,8 @@ libraries' headers and docs.
   focus and Tab order, which stay the worker's; switches, checkboxes,
   radio groups and split-view dividers, which still change in the worker
   without the app and tell it, as gui.md says.
+  Now: controls-state-in-app-part-1 R1: the app holds their state, and the
+  worker only draws them and forwards their input.
 - The items in `toolkit-text-helpers.md`, `pinned-folders-later.md`,
   `icon-themes-later.md`, `files-app-deferred.md`, `eintr-cleanup.md`.
 
@@ -322,6 +324,9 @@ libraries' headers and docs.
   from the presses' event times (ADR 0039). Keyboard focus, Tab order and the
   other controls the worker changes without the app stay the worker's in
   this task (Out of scope).
+  Now: controls-state-in-app-part-1 R1: the state of switches, checkboxes,
+  radio groups and dividers is the app's too; keyboard focus and Tab order
+  stay the worker's.
 - **R40:** The toolkit keeps the undo steps in the app:
   - A field or text area that joins a stack (toolkit-parts R51) registers
     steps named `Typing` in that stack, each a step of its own, never
@@ -401,6 +406,9 @@ libraries' headers and docs.
   a pointer area's presses and releases, count in the 1,024; a pointer area's
   drags are counted apart, up to 1,024. The release of a press sent or kept is
   always kept, even past the 1,024.
+  Now: controls-state-in-app-part-1 R8, R17: clicks on flip controls count in
+  the 1,024, none merged, and a divider's presses, drags and releases are kept
+  as a slider's are.
 - **R41:** A new decision record amends ADR 0034, replacing its "Text
   history stays in the worker" paragraph and the 0025 consequences it
   carries about Typing steps: text editing and its history live in the
@@ -878,3 +886,4 @@ None.
 | 2026-12-30 | R39, R45 | A `Now: grid-cell-editor R2, R16` line: the grid's open edit field is its cell editor, and its formula bar the linked field | grid-cell-editor R14, build batch 5, entry 5.1 |
 | 2026-12-30 | Q5 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |
 | 2026-12-31 | R46 | A `Now: canvas-slider R3, R10` line: what is kept of the input on sliders and pointer areas | canvas-slider R33, entry 7.7 |
+| 2027-01-01 | Out of scope, R39, R46 | `Now: controls-state-in-app-part-1` lines: the state of the flip controls and dividers is the app's, and their input is kept | controls-state-in-app-part-1 R23 |

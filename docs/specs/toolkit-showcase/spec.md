@@ -75,6 +75,8 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 - **Flips at once:** the scene worker changes the control's state and draws
   it without the app, then tells the app, which may set it again, as a
   switch does (gui.md's Service-side behaviours).
+  Now: controls-state-in-app-part-1 R1: no control flips at once. The state of
+  a checkbox, a radio group, a switch and a divider's width are the app's.
 - **Unchanged look:** a window's reference cases and smoke references match
   those of the base commit, 674ce2aa, within the comparers' tolerances,
   without being retaken, except where a control or field has focus: its
@@ -147,6 +149,9 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   left-right resize cursor while the pointer is within 3 units of it;
   while the stack sidebar is compact it can't be dragged and shows no
   resize cursor. Widths are refused as [Limits](#limits) says.
+  Now: controls-state-in-app-part-1 R14 to R17: the toolkit sets the width
+  from the pointer events of a drag, which the worker sends; a busy or hung
+  app's divider doesn't move.
 - **R10:** The app can collapse the sidebar pane, which then takes no width
   and shows no divider, and expand it again at its last width. While a
   stack sidebar is attached, its mode alone collapses and expands the
@@ -231,6 +236,9 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   once: off to on, on to off, mixed to on. The app sets any of off, on and
   mixed (a dash), and is told each flip with the new state. It takes focus
   and Tab as a switch does, and can be disabled.
+  Now: controls-state-in-app-part-1 R6, R9: a click or Space reaches the app,
+  whose toolkit flips the checkbox; `OnToggled` runs once after the last
+  waiting one, only when the state then differs from the known one.
 - **R23:** A `RadioGroup` holds 2 to 16 options, each a text of 1 to 255
   bytes, one per line, exactly one selected (the first unless set); a
   click on an option or its text selects it at once, telling the app. The
@@ -238,6 +246,10 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   select the next option, Up and Left the previous, wrapping at the ends.
   The whole group can be disabled. `SetSelected` of an option it doesn't
   have gives `kOutOfRange`.
+  Now: controls-state-in-app-part-1 R6, R9, R11 to R13: a click or an arrow
+  key reaches the app, whose toolkit selects, the arrows counted from the
+  selected option over the enabled ones, and the focus follows the selection.
+  Space on an option sends nothing.
 - **R24:** A `Select` is a button showing its selected option's title and a
   down chevron. A click, or Space or Enter while it has focus, opens a
   pop-up menu of its options below it, the selected one checked (R25);
@@ -364,6 +376,8 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   tooltips (R47);
   Deferred's "checked items" becomes "checked items in the menu bar's
   menus".
+  Now: controls-state-in-app-part-1 R20: gui.md says checkboxes, radio groups
+  and the split view's divider wait for the app, which decides them.
 - **R40:** The toolkit's `docs/` covers every new widget and R12, R25 and
   R47 in its reference, a how-to for giving a widget a tooltip, a tutorial step or how-to that builds a window with a
   stack sidebar, and the explanation of the parts split (R1, R9, R11,
@@ -486,6 +500,10 @@ earlier version's messages, as toolkit-parts R14 did: at least a checked
 pop-up menu item (R25), the roles above, a node's tooltip text (R47), and
 the node kinds the design adds for the controls that flip at once (R22,
 R23) and the divider (R9).
+
+Now: controls-state-in-app-part-1 (App interface): `app` is version 14, and
+`chosen` and `divided` are gone, as is `seen` of `set-choice` and
+`set-divider`; the `choice` and `divider` node kinds are drawn only.
 
 ### Demo window
 
@@ -637,6 +655,8 @@ the same for each stock icon of R27.
   view's do (toolkit-parts R70); checkboxes and radio groups flip at once,
   as switches do. Not chosen: a worker-side page switch, which would need
   the worker to hold the sidebar's rows and search.
+  Now: controls-state-in-app-part-1 R1, R6: checkboxes and radio groups wait
+  for the app too, as switches do.
 - Auto mode's thresholds are 520 and 720 in the demo, so 900 × 640 shows
   the full sidebar, `demo resize`'s 700 units compact, and the minimum
   hidden.
@@ -682,3 +702,4 @@ None.
 | 2026-12-30 | Demo window (Collections) | A `Now: grid-cell-editor R12` line: the Collections grid edits its cells | grid-cell-editor R14, build batch 5, entry 5.1 |
 | 2026-12-31 | R12, Demo window | `Now: canvas-slider` lines: `ScrollView` scrolls both ways and keeps its center; the demo gains the `Slider` and `Pointer area` sections | canvas-slider R33, entry 7.7 |
 | 2027-01-01 | Demo window | A `Now: slider-follow-ups R20` line: the `Slider` section's upright sliders and tick marks | slider-follow-ups R26 |
+| 2027-01-01 | Definitions, R9, R22, R23, R39, App interface, Assumptions | `Now: controls-state-in-app-part-1` lines: the state of checkboxes, radio groups and dividers is the app's | controls-state-in-app-part-1 R23 |

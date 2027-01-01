@@ -340,6 +340,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   Now: canvas-slider R16: on a focused slider with no modifier held, Left,
   Right, Up, Down, Page Up, Page Down, Home and End are taken too, and set its
   value.
+  Now: controls-state-in-app-part-1 R11, R13: on a focused radio option, Up,
+  Down, Left and Right go to the app as `key`, which selects by them, reaching
+  neither the window's `OnKey` nor a list; Space is taken and sends nothing.
 - **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
   or empty; another is a protocol error. The toolkit sets every widget's
   role and its label as that table says.
@@ -831,6 +834,8 @@ only by `set-area-text`.
 Now: system-settings R11 (Scene nodes): also `switch`: the common properties;
 `on`; `enabled`; an `auto` width or height is 40 or 24 units; no children;
 a control, whose parent rules are a `field`'s (`seen` is the app's `set-switch`'s).
+Now: controls-state-in-app-part-1 R1 (Scene nodes, `switch`): there is no
+`seen`; the node is drawn only, on or off as the app last set it.
 
 Now: canvas-slider R5, R10, R17 (Scene nodes, `box`): a `box` also has
 `pointer-buttons` (left 1, right 2, middle 4; 0 takes none), `keep-drags`
@@ -955,6 +960,11 @@ newest kept of its press, or dropped when none of its press is kept. The
 release of a press sent or kept, or the message that ends it without one, is
 always kept, even past the 1,024; a dropped press's drags and release are
 dropped too.
+
+Now: controls-state-in-app-part-1 R8, R17 (Limits, input kept by a worker): a
+click on a switch, a checkbox or a radio option, and a divider's presses,
+drags (those in a row kept as the newest alone) and releases, count in the
+1,024 too.
 
 ### Field keys
 
@@ -1571,3 +1581,4 @@ None.
 | 2026-12-31 | R74, R75 | `Now: canvas-slider R9` lines: a core restart ends a thumb's drag and a held page | rebuild-3 project-docs-reviewer 1 |
 | 2026-12-31 | Reference cases, Smoke test | `Now: canvas-slider R35` lines: the `icons-` boxes and two more rows | canvas-slider R33, rebuild-4 project-docs-reviewer 2 |
 | 2027-01-01 | Theme additions | A `Now: slider-follow-ups R14` line: the tick marks' theme roles | slider-follow-ups R26 |
+| 2027-01-01 | R26, Scene nodes, Limits | `Now: controls-state-in-app-part-1` lines: radio arrows and Space, the `switch` node without `seen`, and kept clicks and divider input | controls-state-in-app-part-1 R23 |

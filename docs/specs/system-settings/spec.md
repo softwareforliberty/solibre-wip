@@ -16,6 +16,9 @@ users are the user, through `make run`; app authors, through the toolkit;
 and the developer, through `make smoke-test`. Task 9, `terminal`, comes
 next.
 
+Now: controls-state-in-app-part-1 R1: the switch's state is the app's; the
+worker draws what the app last set and moves nothing itself.
+
 ## Scope
 
 **In scope:**
@@ -83,6 +86,8 @@ next.
 
 ### The stored variant
 
+  Now: controls-state-in-app-part-1 R20: the worker flips no switch itself, so
+  gui.md says a switch waits for a busy or hung app, as a slider does.
 - **R2:** The core is a client of the config server for the config of
   [Stored variant](#stored-variant-1), and of no other. Unreachable,
   missing, invalid and unreadable values are the config library's to settle:
@@ -173,16 +178,25 @@ next.
   a `flipped`, the worker keeps only the newest of each switch, as
   toolkit-demo R34 does a field's `edited`. A switch sends no `region`. Enter isn't taken on a switch. A
   disabled switch doesn't flip, sends nothing and takes no focus.
+  Now: controls-state-in-app-part-1 R1, R6, R8: a click or Space sends a
+  `region` `clicked` of count 1 and changes nothing in the worker; the
+  toolkit turns the switch over, and `flipped` is gone. While the app's
+  connection can't take them, the clicks are kept in order, none merged.
 - **R13:** A `set-switch` whose `seen` is the switch's latest serial (or 0
   while it has had no flip) sets its `on`; with an older `seen`, its `on`
   is ignored and its other properties apply. A newer `seen` is a protocol
   error. So the app's set never undoes a flip it hasn't seen.
+  Now: controls-state-in-app-part-1 R1, R10: `set-switch` has no `seen` and
+  always applies. A set and a click act in the order the app handles them.
 - **R14:** The toolkit's `Switch` ([Toolkit API](#toolkit-api)), on a
   `flipped` of its node that it handles (R32), records its serial and,
   when its `on` differs from `IsOn()`, makes `IsOn()` its `on` and calls
   `OnFlipped` with it. `SetOn` sends
   `set-switch` at the next commit with the latest serial recorded as
   `seen`. Its accessibility role is `switch` and its label its text.
+  Now: controls-state-in-app-part-1 R9, R10: the toolkit turns `IsOn()` over
+  for each click, and calls `OnFlipped` after the last waiting one when the
+  state differs from the known one; `SetOn` sends no serial.
 - **R31:** While an app is not responding or stopped, its switch still
   flips on each click and Space (R12); what the flip does waits for the
   app. So from a flip of System Settings' switch until System Settings
@@ -190,10 +204,15 @@ next.
   the screen follows within 1 second of System Settings resuming. When the
   window goes before that, as on a force quit or a crash, the flip is lost
   and the screen stays in the current variant.
+  Now: controls-state-in-app-part-1 R3: a hung app's switch doesn't move, so
+  it never shows a variant the screen isn't in; its clicks wait for the app.
 - **R32:** Of the `flipped` messages of one switch readable on the app's
   connection when the toolkit next reads it, the toolkit handles only the
   last (R14). So after a stop of any length, System Settings switches the variant at most once, to the
   switch's last state, and never through the states between.
+  Now: controls-state-in-app-part-1 R9: every waiting click is applied in
+  order and `OnFlipped` runs once, after the last, only when the state then
+  differs from the known one.
 - **R15:** The toolkit's `Application` gains the variant calls of
   [Toolkit API](#toolkit-api). `Connect` returns knowing the variant on a
   connection with the theme right, from R8's first `variant`.
@@ -309,6 +328,10 @@ next.
 | `set-variant` | app | `variant`, `light` or `dark` (R4, R7) |
 | `variant` | worker | `variant`, `light` or `dark` (R8) |
 | `environment` | worker | version 4's, and `theme`, true on a connection holding the theme right |
+
+Now: controls-state-in-app-part-1 R1 (`set-switch` and `flipped` rows):
+`set-switch` has no `seen`, and `flipped` is gone; a click on the switch
+arrives as `region`.
 
 The `worker` interface's version 5 carries `set-variant` from the worker to
 the core, and tells the worker whether its connection holds the theme
@@ -442,6 +465,10 @@ files:
 | `settings keyboard` | Tab, then Space | `settings-dark-focused` (dark, the focus ring on the switch) within 5 seconds; within 5 seconds the stored variant's file holds `dark` |
 | `settings kept` | `SIGKILL` to the core | `desktop-dark` (the desktop shown, dark, no window) within 30 seconds of init restarting it |
 
+Now: controls-state-in-app-part-1 R19: `settings hung` checks, 2 seconds after
+the click, that the screen is still `settings-dark`, the switch on; then, after
+`SIGCONT`, what it checked. `settings-hung.png` is gone.
+
 ## Quality requirements
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
@@ -564,6 +591,8 @@ files:
   `on`) and its node is told only when the state changes. Not chosen: giving
   every flip to the widget, which would repeat the comparison in each widget
   that takes flips.
+  Now: controls-state-in-app-part-1 R9: there is no `flipped`; the toolkit
+  holds the state and compares it with the known one.
 - Unattended decision: a `Switch` is a row holding a `Label` and a
   switch node, as `ProgressBar` holds its boxes, and the switch node is
   40 by 24 units in its record as well as by the worker's `auto` size. The
@@ -663,3 +692,4 @@ None.
 | 2026-12-20 | Constraints, Assumptions | `Now: config R1, R5, R6, R13` lines: `OpenAt` sets `Options::socket_path` with no `sys/internal.h`; `AwaitFirst` takes a steady-clock time point | config R13, R19. |
 | 2026-12-22 | Smoke test | A `Now: toolkit-showcase R45` line: `settings-dark-focused` is retaken for the orange focus ring | toolkit-showcase R45 (build batch 1, entry 1.4) |
 | 2026-12-24 | Settings window | A `Now: adoption R7` line: the column is the toolkit's card layout | adoption R7, build batch 1, entry 5. |
+| 2027-01-01 | Summary, R1, R12 to R14, R31, R32, Messages, Assumptions, Smoke test | `Now: controls-state-in-app-part-1` lines: the switch's state is the app's | controls-state-in-app-part-1 R23 |
