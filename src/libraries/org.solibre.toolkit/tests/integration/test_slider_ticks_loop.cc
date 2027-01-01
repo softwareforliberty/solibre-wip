@@ -1,4 +1,4 @@
-// Covers: slider-follow-ups R7, R10
+// Covers: slider-follow-ups R7, R10, R17
 //
 // A slider's tick marks in a real worker's layout: each is where the knob is at
 // its value, and a resize moves them with the track before the app hears of it.
@@ -40,6 +40,8 @@ using solibre::toolkit::Align;
 using solibre::toolkit::Length;
 using solibre::toolkit::Orientation;
 using solibre::toolkit::Slider;
+using solibre::toolkit::TickMarkBar;
+using solibre::toolkit::TickMarkThickness;
 using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::testing::BoxesOf;
 using solibre::toolkit::testing::BoxOf;
@@ -112,13 +114,15 @@ bool KnobIsOnItsMark(Rig &rig, const Slider &slider, std::size_t mark,
 // Checks each mark of a slider of `length` at `scale`, turning the slider to
 // its value a step at a time: every 10 percent, from the minimum, which is
 // last along a vertical slider.
-void CheckMarksMeetTheKnob(double scale, int length, Orientation orientation) {
+void CheckMarksMeetTheKnob(double scale, int length, Orientation orientation,
+                           TickMarkThickness thickness) {
   const bool vertical = orientation == Orientation::kVertical;
   Rig rig(scale);
   Slider &slider = SliderIn(rig, 0, orientation);
   Expect((vertical ? slider.SetHeight(Length::Units(length))
                    : slider.SetWidth(Length::Units(length)))
              .has_value());
+  Expect(slider.SetTickMarkThickness(thickness).has_value());
   Expect(slider.SetTickMarks().has_value());
   const auto turn_to = [&slider](int value) {
     Expect(slider.SetValue(value).has_value());
@@ -142,8 +146,12 @@ void CheckMarksMeetTheKnob(double scale, int length, Orientation orientation) {
 void TestEachMarkIsWithinADevicePixelOfTheKnobAtItsValue() {
   for (const double scale : {1.0, 1.25, 1.5, 2.0}) {
     for (const int length : {120, 160, 333}) {
-      CheckMarksMeetTheKnob(scale, length, Orientation::kHorizontal);
-      CheckMarksMeetTheKnob(scale, length, Orientation::kVertical);
+      for (const auto thickness :
+           {TickMarkThickness::k1, TickMarkThickness::k2}) {
+        CheckMarksMeetTheKnob(scale, length, Orientation::kHorizontal,
+                              thickness);
+        CheckMarksMeetTheKnob(scale, length, Orientation::kVertical, thickness);
+      }
     }
   }
 }
@@ -189,9 +197,79 @@ void TestAResizeMovesTheMarksWithTheTrackInOneFrame() {
   rig.RunWithNothingRejected();
 }
 
+// The left button pressed and released at (x, y), in the window's units.
+void PressAt(Rig &rig, double x, double y) {
+  const RectF point{.x = x, .y = y, .width = 0, .height = 0};
+  for (const auto kind :
+       {worker_if::PointerKind::kPress, worker_if::PointerKind::kRelease}) {
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(solibre::toolkit::testing::At(kind, point, kWindow))
+               .has_value());
+  }
+}
+
+// Presses a slider of 160 units at 50, marked every 10 percent: near the top
+// of its knob, on the mark for 90 and on the space beside the mark for 30, and
+// checks the value after each. A disabled slider takes none of them.
+void CheckPresses(TickMarkBar bar, bool enabled) {
+  Rig rig;
+  Slider &slider = SliderIn(rig, 50);
+  Expect(slider.SetTickMarkBar(bar).has_value());
+  Expect(slider.SetTickMarks().has_value());
+  Expect(slider.SetEnabled(enabled).has_value());
+  InTheApp(rig, [&slider] { Expect(slider.SetValue(51).has_value()); });
+  InTheApp(rig, [&slider] { Expect(slider.SetValue(50).has_value()); });
+  rig.Loop().Then([] {});
+
+  const auto press = [&rig, &slider](
+                         const std::function<std::pair<double, double>()> &at,
+                         double expected) {
+    rig.Loop().Then([&rig, at] {
+      const auto [x, y] = at();
+      PressAt(rig, x, y);
+    });
+    rig.Loop().Then([&slider, expected] {
+      Expect(std::abs(slider.Value() - expected) < 1.5);
+    });
+    InTheApp(rig, [&slider] { Expect(slider.SetValue(50).has_value()); });
+  };
+  // 5 units along from the knob's center and 6 above it: on the round knob,
+  // 7.8 units from its center.
+  press(
+      [&] {
+        const RectF knob = BoxesOf(rig, slider).knob;
+        return std::pair{knob.x + 13, knob.y + 2};
+      },
+      50);
+  press(
+      [&] {
+        const RectF mark = MarkBoxes(rig, slider).at(9);
+        return std::pair{mark.x + 0.5, mark.y + 3};
+      },
+      enabled ? 90 : 50);
+  press(
+      [&] {
+        const RectF box = rig.BoxOfWidget(slider);
+        return std::pair{box.x + 8 + (0.3 * 144), box.y + box.height - 1};
+      },
+      enabled ? 30 : 50);
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: slider-follow-ups R17
+void TestAPressOnTheKnobAMarkAndTheSpaceRoundIt() {
+  for (const auto bar : {TickMarkBar::kCentered, TickMarkBar::kNotCentered}) {
+    CheckPresses(bar, true);
+    CheckPresses(bar, false);
+  }
+}
+
 }  // namespace
 
 int main() {
+  TestAPressOnTheKnobAMarkAndTheSpaceRoundIt();
   TestEachMarkIsWithinADevicePixelOfTheKnobAtItsValue();
   TestAResizeMovesTheMarksWithTheTrackInOneFrame();
   return check_status();

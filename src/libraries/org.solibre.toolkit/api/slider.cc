@@ -3,12 +3,15 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -91,6 +94,43 @@ std::expected<void, Error> Swap(NodeState &slider, SliderState &state) {
   return swapped;
 }
 
+// The knob's center from the top or left edge, when marks move it from the
+// middle.
+std::optional<double> KnobCenter(const SliderModel &model,
+                                 const TickLook &look) {
+  if (!model.Marks()) {
+    return std::nullopt;
+  }
+  return Across(look, SliderModel::kKnobLength).knob_center;
+}
+
+// Puts what the track's line and the knob's hold at `center`, across them.
+std::expected<void, Error> PlaceLines(const SliderPart &track,
+                                      const SliderPart &knob, Axis axis,
+                                      std::optional<double> center) {
+  const auto at = center.transform(
+      [](double units) { return static_cast<std::int32_t>(units); });
+  constexpr auto kKnobSize =
+      static_cast<std::int32_t>(SliderModel::kKnobLength);
+  return Parts::Style(track, SliderLineLook(axis, false, kKnobSize, at))
+      .and_then([&] {
+        return Parts::Style(knob, SliderLineLook(axis, true, kKnobSize, at));
+      });
+}
+
+// What each choice of the marks' stands for, in the order of its enum (R27).
+constexpr std::array<double, 4> kDistances = {6, 8, 12, 0};
+constexpr std::array<std::string_view, 3> kRoles = {
+    "slider.tick", "slider.tick.medium", "slider.tick.faint"};
+// A plain mark's length and its gap from the knob.
+constexpr std::array<std::pair<double, double>, 3> kSizes = {
+    {{TickLook::kRegularLength, 4}, {4, 2}, {8, 6}}};
+
+template <typename Choice>
+std::size_t At(Choice choice) {
+  return static_cast<std::size_t>(choice);
+}
+
 }  // namespace
 
 }  // namespace detail
@@ -149,7 +189,16 @@ std::expected<void, Error> Slider::Redraw() {
   return detail::Swap(Node().State(), *state_);
 }
 
-std::expected<void, Error> Slider::Update(const detail::SliderModel &model) {
+std::expected<void, Error> Slider::Update(const detail::SliderModel &model,
+                                          const detail::TickLook &look) {
+  const auto center = detail::KnobCenter(model, look);
+  if (center != detail::KnobCenter(state_->model, state_->look)) {
+    if (const auto placed =
+            detail::PlaceLines(*track_line_, *knob_line_, state_->axis, center);
+        !placed) {
+      return placed;
+    }
+  }
   const bool on = model.Marks().has_value();
   if (on != state_->model.Marks().has_value()) {
     // The slider's length is heard only while its marks are on.
@@ -164,7 +213,15 @@ std::expected<void, Error> Slider::Update(const detail::SliderModel &model) {
     }
   }
   state_->model = model;
+  state_->look = look;
   return Redraw();
+}
+
+std::expected<void, Error> Slider::Choose(
+    const std::function<void(detail::TickLook &)> &choose) {
+  detail::TickLook next = state_->look;
+  choose(next);
+  return Update(state_->model, next);
 }
 
 std::expected<void, Error> Slider::SetTickMarks() {
@@ -177,7 +234,7 @@ std::expected<void, Error> Slider::ChangeMarks(
     const std::function<std::expected<void, Error>(detail::SliderModel &)>
         &change) {
   detail::SliderModel next = state_->model;
-  return change(next).and_then([&] { return Update(next); });
+  return change(next).and_then([&] { return Update(next, state_->look); });
 }
 
 std::expected<void, Error> Slider::SetTickMarkInterval(double interval) {
@@ -210,11 +267,59 @@ std::expected<void, Error> Slider::RemoveTickMarks() {
       [](detail::SliderModel &model) { return model.SetMarks(std::nullopt); });
 }
 
+std::expected<void, Error> Slider::SetTickMarkSides(TickMarkSides sides) {
+  return Choose([sides](detail::TickLook &look) {
+    look.both_sides = sides == TickMarkSides::kBoth;
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkLonger(TickMarkLonger longer) {
+  return Choose([longer](detail::TickLook &look) {
+    look.longer_middle = longer != TickMarkLonger::kNone;
+    look.longer_ends = longer == TickMarkLonger::kMiddleAndEnds;
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkDistance(
+    TickMarkDistance distance) {
+  return Choose([distance](detail::TickLook &look) {
+    look.distance = detail::kDistances.at(detail::At(distance));
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkBar(TickMarkBar bar) {
+  return Choose([bar](detail::TickLook &look) {
+    look.centered = bar == TickMarkBar::kCentered;
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkColor(TickMarkColor color) {
+  return Choose([color](detail::TickLook &look) {
+    look.role = detail::kRoles.at(detail::At(color));
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkSize(TickMarkSize size) {
+  return Choose([size](detail::TickLook &look) {
+    std::tie(look.length, look.gap) = detail::kSizes.at(detail::At(size));
+  });
+}
+
+std::expected<void, Error> Slider::SetTickMarkThickness(
+    TickMarkThickness thickness) {
+  return Choose([thickness](detail::TickLook &look) {
+    look.thickness = thickness == TickMarkThickness::k2 ? 2 : 1;
+  });
+}
+
 void Slider::Point(const detail::PointerInput &input, bool vertical) {
   const double place = vertical ? input.y : input.x;
   const double length = vertical ? input.height : input.width;
+  const double middle = (vertical ? input.width : input.height) / 2;
+  // From the knob's center, which marks on one side may move from the middle.
   const double off_center =
-      vertical ? input.x - (input.width / 2) : input.y - (input.height / 2);
+      (vertical ? input.x : input.y) -
+      detail::KnobCenter(state_->model, state_->look).value_or(middle);
   bool changed = false;
   switch (input.kind) {
     case detail::BoxPointerKind::kPress:

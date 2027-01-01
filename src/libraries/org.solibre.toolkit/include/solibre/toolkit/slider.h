@@ -4,6 +4,7 @@
 
 // jscpd:ignore-start (each header names the toolkit headers it uses, as the
 // include check asks)
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -23,7 +24,27 @@ struct PointerInput;
 class SliderModel;
 class SliderPart;
 struct SliderState;
+struct TickLook;
 }  // namespace detail
+
+/// On which sides of a slider its tick marks are: below a horizontal slider
+/// and right of a vertical one, or on both.
+enum class TickMarkSides : std::uint8_t { kOne, kBoth };
+/// Which tick marks are longer than the rest.
+enum class TickMarkLonger : std::uint8_t { kMiddleAndEnds, kMiddle, kNone };
+/// The closest the centers of neighboring tick marks may be, in units; with
+/// none, no mark is left out for being close.
+enum class TickMarkDistance : std::uint8_t { k6, k8, k12, kNone };
+/// Whether the track and knob stay in the middle of the slider with marks on
+/// one side.
+enum class TickMarkBar : std::uint8_t { kCentered, kNotCentered };
+/// How strong the color of the tick marks is.
+enum class TickMarkColor : std::uint8_t { kStrong, kMedium, kFaint };
+/// The tick marks' length and gap from the knob, in units: 6 and 4, 4 and 2,
+/// or 8 and 6.
+enum class TickMarkSize : std::uint8_t { kRegular, kCompact, kAiry };
+/// A tick mark's thickness, 1 or 2 units.
+enum class TickMarkThickness : std::uint8_t { k1, k2 };
 
 /// A track with a knob that the user drags, or moves by keys, to pick a
 /// number from a range. The app holds the value: it is drawn only once the app
@@ -87,6 +108,29 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
       const std::vector<double> &values);
   /// Removes the tick marks, if any.
   [[nodiscard]] std::expected<void, Error> RemoveTickMarks();
+  /// How the tick marks look. Each of these seven changes one choice, which
+  /// the slider keeps whether its marks are on or not, and runs no handler. A
+  /// slider starts with the first value of each enum.
+  ///
+  /// Which sides of the slider the marks are on.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkSides(
+      TickMarkSides sides);
+  /// Which marks are longer.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkLonger(
+      TickMarkLonger longer);
+  /// The closest neighboring marks may be.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkDistance(
+      TickMarkDistance distance);
+  /// Whether the track and knob stay in the middle.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkBar(TickMarkBar bar);
+  /// How strong the marks' color is.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkColor(
+      TickMarkColor color);
+  /// How long the marks are, and how far from the knob.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkSize(TickMarkSize size);
+  /// How thick the marks are.
+  [[nodiscard]] std::expected<void, Error> SetTickMarkThickness(
+      TickMarkThickness thickness);
   /// The value.
   [[nodiscard]] double Value() const;
   /// Sets what runs, on the thread of the event loop, once for each change the
@@ -102,9 +146,13 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   // Takes `model` as the slider's, once its value is sent.
   [[nodiscard]] std::expected<void, Error> Keep(
       const detail::SliderModel &model);
-  // Takes `model`, whose marks may be others, and sends what that changes.
+  // Takes `model`, whose marks may be others, and `look`, and sends what that
+  // changes.
   [[nodiscard]] std::expected<void, Error> Update(
-      const detail::SliderModel &model);
+      const detail::SliderModel &model, const detail::TickLook &look);
+  // Updates the slider with a copy of the marks' choices that `choose` changes.
+  [[nodiscard]] std::expected<void, Error> Choose(
+      const std::function<void(detail::TickLook &)> &choose);
   // Updates the slider with a copy of the model that `change` takes, so that a
   // refusal changes nothing.
   [[nodiscard]] std::expected<void, Error> ChangeMarks(

@@ -1,15 +1,19 @@
-// Covers: slider-follow-ups R1, R2, R4, R6, R9, R10, R11, R12, R13, R14, R19,
-// R29, R30, R32
+// Covers: slider-follow-ups R1, R2, R4, R6, R9, R10, R11, R12, R13, R14, R16,
+// R19, R23, R27, R28, R29, R30, R32
 //
 // A slider's tick marks: the boxes of their line, and what the calls that set
 // them send over a fake platform.
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
+#include <array>
 #include <cstddef>
 #include <expected>
 #include <functional>
 #include <limits>
 #include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -38,6 +42,13 @@ using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::Orientation;
 using solibre::toolkit::Slider;
+using solibre::toolkit::TickMarkBar;
+using solibre::toolkit::TickMarkColor;
+using solibre::toolkit::TickMarkDistance;
+using solibre::toolkit::TickMarkLonger;
+using solibre::toolkit::TickMarkSides;
+using solibre::toolkit::TickMarkSize;
+using solibre::toolkit::TickMarkThickness;
 using solibre::toolkit::detail::Axis;
 using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::detail::NodeState;
@@ -538,9 +549,198 @@ void TestFormsSetInMidDragRunNoHandlerAndTheDragGoesOn() {
   Expect(LinesOf(slider) == 3);
 }
 
+// A value of each of a slider's marks' choices.
+struct Choices {
+  TickMarkSides sides = TickMarkSides::kOne;
+  TickMarkLonger longer = TickMarkLonger::kMiddleAndEnds;
+  TickMarkDistance distance = TickMarkDistance::k6;
+  TickMarkBar bar = TickMarkBar::kCentered;
+  TickMarkColor color = TickMarkColor::kStrong;
+  TickMarkSize size = TickMarkSize::kRegular;
+  TickMarkThickness thickness = TickMarkThickness::k1;
+};
+
+// Whether `slider` takes every choice of `choices`.
+bool Choose(Slider &slider, const Choices &choices) {
+  return slider.SetTickMarkSides(choices.sides).has_value() &&
+         slider.SetTickMarkLonger(choices.longer).has_value() &&
+         slider.SetTickMarkDistance(choices.distance).has_value() &&
+         slider.SetTickMarkBar(choices.bar).has_value() &&
+         slider.SetTickMarkColor(choices.color).has_value() &&
+         slider.SetTickMarkSize(choices.size).has_value() &&
+         slider.SetTickMarkThickness(choices.thickness).has_value();
+}
+
+// Every combination of the marks' choices.
+std::vector<Choices> EveryChoice() {
+  std::vector<Choices> all = {Choices{}};
+  const auto times = [&all](auto member, int count) {
+    std::vector<Choices> more;
+    for (const Choices &choices : all) {
+      for (int i = 0; i < count; ++i) {
+        Choices next = choices;
+        using Value = std::remove_reference_t<decltype(next.*member)>;
+        next.*member = static_cast<Value>(i);
+        more.push_back(next);
+      }
+    }
+    all = std::move(more);
+  };
+  times(&Choices::sides, 2);
+  times(&Choices::longer, 3);
+  times(&Choices::distance, 4);
+  times(&Choices::bar, 2);
+  times(&Choices::color, 3);
+  times(&Choices::size, 3);
+  times(&Choices::thickness, 2);
+  return all;
+}
+
+// The place in its enum of `value`.
+template <typename Value>
+std::size_t Index(Value value) {
+  return static_cast<std::size_t>(value);
+}
+
+// Whether the marks of `slider`, whose 41 values are marked and which heard
+// 160 units, are as `choices` says (R11, R12).
+bool IsDrawnAs(const Slider &slider, const Choices &choices) {
+  // By size, then by whether some marks are longer, then by whether the marks
+  // are on one side with the bar not centered.
+  constexpr std::array<std::array<std::array<int, 2>, 2>, 3> kThickness = {
+      {{{{44, 34}, {36, 30}}}, {{{36, 30}, {28, 26}}}, {{{52, 38}, {44, 34}}}}};
+  constexpr std::array<int, 3> kLength = {6, 4, 8};
+  constexpr std::array<int, 3> kGap = {4, 2, 6};
+  constexpr std::array<std::size_t, 4> kCount = {21, 11, 11, 41};
+  constexpr std::array<std::string_view, 3> kRole = {
+      "slider.tick", "slider.tick.medium", "slider.tick.faint"};
+  const bool none = choices.longer == TickMarkLonger::kNone;
+  const bool off = choices.sides == TickMarkSides::kOne &&
+                   choices.bar == TickMarkBar::kNotCentered;
+  const int thickness =
+      kThickness.at(Index(choices.size)).at(none ? 1 : 0).at(off ? 1 : 0);
+  const int plain = kLength.at(Index(choices.size));
+  const int middle = none ? plain : plain + 4;
+  const int end =
+      choices.longer == TickMarkLonger::kMiddleAndEnds ? plain + 4 : plain;
+  // The knob's center, and where the marks beyond it start.
+  const int center = off ? 12 : thickness / 2;
+  const int from = center + 8 + kGap.at(Index(choices.size));
+  const std::size_t count = kCount.at(Index(choices.distance));
+  const std::size_t sides = choices.sides == TickMarkSides::kBoth ? 2 : 1;
+  const NodeState &line = MarksLineOf(slider);
+  if (line.Props().item.height != thickness || MarkCountOf(slider) != count) {
+    return false;
+  }
+  const auto is = [&](std::size_t cell, int length) {
+    const auto marks = MarksOf(line, cell);
+    const int width = static_cast<int>(Index(choices.thickness)) + 1;
+    return marks.size() == sides && IsAt(marks.at(0), 0, from, width, length) &&
+           marks.at(0).container.fill == kRole.at(Index(choices.color)) &&
+           (sides == 1 ||
+            IsAt(marks.at(1), 0,
+                 center - 8 - kGap.at(Index(choices.size)) - length, width,
+                 length));
+  };
+  const auto &lines = CoreAccess::StateOf(slider).Children();
+  const auto align = off ? app::Align::kStart : app::Align::kCentre;
+  return is(1, end) && is(2, plain) && is((count / 2) + 1, middle) &&
+         lines.at(0)->Props().align_items == align &&
+         lines.at(1)->Props().align_items == align;
+}
+
+// Covers: slider-follow-ups R11, R12, R23, R27
+void TestEveryCombinationOfTheChoicesIsTakenAndDrawn() {
+  const auto all = EveryChoice();
+  Expect(all.size() == 864);
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  std::size_t drawn = 0;
+  std::vector<std::function<void()>> turns = {
+      [&] { Expect(slider.SetTickMarkCount(41).has_value()); }};
+  for (const Choices &choices : all) {
+    turns.emplace_back([&slider, &drawn, choices] {
+      if (Choose(slider, choices) && IsDrawnAs(slider, choices)) {
+        ++drawn;
+      }
+    });
+  }
+
+  InTurns(harness, std::move(turns), {Messages(Heard(160))});
+
+  Expect(drawn == all.size());
+}
+
+// Covers: slider-follow-ups R27
+void TestEachClosestDistanceShowsAsManyMarksAsHaveRoom() {
+  std::vector<std::size_t> counts;
+  for (const TickMarkDistance distance :
+       {TickMarkDistance::k6, TickMarkDistance::k8, TickMarkDistance::k12,
+        TickMarkDistance::kNone}) {
+    Harness harness;
+    Slider &slider = MakeSlider(harness, 40);
+    Expect(slider.SetTickMarkCount(17).has_value());
+    Expect(slider.SetTickMarkDistance(distance).has_value());
+    Expect(harness.Run({Messages(Heard(160))}) == 1);
+    counts.push_back(MarkCountOf(slider));
+  }
+
+  Expect(counts == std::vector<std::size_t>{17, 17, 9, 17});
+}
+
+// Covers: slider-follow-ups R28
+void TestAChoiceSetBeforeTheMarksAreOnSendsNothingAndIsKept() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+
+  Expect(slider.SetTickMarkSides(TickMarkSides::kBoth).has_value());
+  Expect(LinesOf(slider) == 2);
+  Expect(slider.SetTickMarks().has_value());
+  Expect(harness.Run({Messages(Heard(160))}) == 1);
+
+  Expect(MarksOf(MarksLineOf(slider), 1).size() == 2);
+}
+
+// Covers: slider-follow-ups R16, R28
+void TestAChoiceRunsNoHandlerAndKeepsTheValue() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  int changes = 0;
+  slider.OnChanged([&](double /*value*/) { ++changes; });
+  Expect(slider.SetTickMarks().has_value());
+
+  Expect(Choose(slider, {.sides = TickMarkSides::kBoth,
+                         .bar = TickMarkBar::kNotCentered,
+                         .size = TickMarkSize::kAiry}));
+  Expect(harness.Run() == 1);
+
+  Expect(changes == 0);
+  Expect(slider.Value() == 40);
+}
+
+// Covers: slider-follow-ups R12
+void TestRemovingTheMarksCentersABarThatWasNot() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  Expect(slider.SetTickMarkBar(TickMarkBar::kNotCentered).has_value());
+  Expect(slider.SetTickMarks().has_value());
+
+  Expect(slider.RemoveTickMarks().has_value());
+  Expect(harness.Run() == 1);
+
+  for (const NodeState *line : CoreAccess::StateOf(slider).Children()) {
+    Expect(line->Props().align_items == app::Align::kCentre);
+  }
+}
+
 }  // namespace
 
 int main() {
+  TestEveryCombinationOfTheChoicesIsTakenAndDrawn();
+  TestEachClosestDistanceShowsAsManyMarksAsHaveRoom();
+  TestAChoiceSetBeforeTheMarksAreOnSendsNothingAndIsKept();
+  TestAChoiceRunsNoHandlerAndKeepsTheValue();
+  TestRemovingTheMarksCentersABarThatWasNot();
   TestEachFormGivesMarksAtTheValuesItDescribes();
   TestAFormReplacesTheOneBefore();
   TestAnEmptyListRemovesTheMarks();
