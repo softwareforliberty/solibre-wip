@@ -17,7 +17,6 @@
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
-#include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/radio_group.h>
 #include <solibre/toolkit/select.h>
 #include <solibre/toolkit/switch.h>
@@ -28,6 +27,7 @@
 #include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
+#include "pages/progress_section.h"
 #include "pages/section.h"
 #include "pages/slider_section.h"
 
@@ -51,7 +51,6 @@ using toolkit::RadioGroup;
 using toolkit::Select;
 using toolkit::Switch;
 
-constexpr int kProgressHeight = 6;
 constexpr int kFruitIndent = 24;
 constexpr int kRadioGroupGap = 32;
 constexpr std::array<const char *, 3> kSizes{"Small", "Medium", "Large"};
@@ -310,15 +309,6 @@ Result<void> AddPopUp(const std::shared_ptr<PageHost> &host, Column &section) {
   return {};
 }
 
-// The Progress bar section: a bar 6 high.
-Result<void> AddProgress(Column &section) {
-  const auto bar = AddTo(section, std::make_unique<toolkit::ProgressBar>());
-  if (!bar) {
-    return std::unexpected(bar.error());
-  }
-  return bar->get().SetHeight(Length::Units(kProgressHeight));
-}
-
 // The Tooltip section: what a tooltip is, and a button that has one.
 Result<void> AddTooltip(Column &section) {
   const auto caption = AddCaption(
@@ -352,7 +342,7 @@ Result<BuiltPage> BuildControlsPage(const PageSpec &spec,
                           [&host](Column &section) {
                             return AddPopUp(host, section);
                           }),
-                InSection(page, AddProgress), InSection(page, AddTooltip)});
+                InSection(page, AddProgressBars), InSection(page, AddTooltip)});
   });
 }
 

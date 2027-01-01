@@ -320,6 +320,20 @@ std::string NarrowLines() {
   return lines.str();
 }
 
+// Covers: basic-widgets R42: one node of the Controls page moves by itself,
+// the running bar's, whose box the smoke test leaves out.
+void TestOneNodeOfTheControlsPageMoves() {
+  Case shot(kScale, kControls, kFull);
+  shot.Finish();
+  const auto &tree = shot.Joined().loop->Mirror().Committed(kWindow)->tree;
+  const std::uint32_t page =
+      ScrollOf(shot, HeadingNode(shot.Loop(), "Progress bar"));
+  Expect(page != 0);
+  Expect(std::ranges::count_if(tree.Subtree(page), [&tree](auto id) {
+           return !tree.Find(id)->animations.empty();
+         }) == 1);
+}
+
 void TestTheDemosBoxesAreThoseTheSmokeTestClicks() {
   const std::string wanted =
       AllLines(kFull, "") + NarrowLines() + AllLines(kResized, "resized-");
@@ -339,6 +353,7 @@ void TestTheDemosBoxesAreThoseTheSmokeTestClicks() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestOneNodeOfTheControlsPageMoves();
   TestTheDemosBoxesAreThoseTheSmokeTestClicks();
   return check_status();
 }
