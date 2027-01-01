@@ -61,6 +61,7 @@ using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::KeepFrames;
 using solibre::toolkit::testing::kReturnKey;
 using solibre::toolkit::testing::NodesOf;
+using solibre::toolkit::testing::PixelAt;
 using solibre::toolkit::testing::PixelOf;
 using solibre::toolkit::testing::PixelsIn;
 using solibre::toolkit::testing::SentToANewWorker;
@@ -431,14 +432,6 @@ void TestTheWindowLosingKeyboardFocusCommitsNothing() {
   Expect(rig.heard.empty());
 }
 
-// The pixel `along` units from the start of `box`, halfway down it.
-std::uint32_t PixelAt(const solibre::display::testing::Image &image,
-                      const RectF &box, int along) {
-  return image.At(static_cast<int>(box.x) + along,
-                  static_cast<int>(box.y + (box.height / 2))) &
-         0xFFFFFFU;
-}
-
 // Whether a pixel of `box` is exactly `color`, as the middle of a text's
 // strokes is. The rounded corners are left out, as they show the window's
 // background, which a text may share its color with.
@@ -497,11 +490,7 @@ void TestAReplacedWorkerShowsTheSameNumberField() {
   auto &number_field = ContentOf<NumberField>(harness);
   Expect(number_field.SetValue(100).has_value());
   const auto replayed = SentToANewWorker(harness);
-  Joined fresh({.scale = 1,
-                .desktop = false,
-                .bundle = "",
-                .screen_width = 1280,
-                .screen_height = 720});
+  Joined fresh(AppStage(""));
 
   GiveTheWorker(replayed, fresh);
 

@@ -36,13 +36,9 @@ constexpr int kIconSide = 16;
 constexpr int kRowGap = 8;
 constexpr int kIconButtonHeight = 32;
 
-constexpr std::size_t kMostTitle = 255;
-
 }  // namespace
 
-bool RowTitleOk(const std::string &title) {
-  return !title.empty() && title.size() <= kMostTitle && IsDisplayText(title);
-}
+bool RowTitleOk(const std::string &title) { return IsTitle(title); }
 
 bool RowIconOk(const std::optional<RowIcon> &icon) {
   if (!icon) {

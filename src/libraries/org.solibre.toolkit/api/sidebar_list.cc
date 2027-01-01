@@ -43,13 +43,13 @@ namespace {
 constexpr std::size_t kMostRows = 512;
 constexpr std::size_t kMostKeywords = 16;
 constexpr std::size_t kMostKeyword = 64;
-constexpr int kRowPadding = 8;
 constexpr int kIconSide = 16;
 constexpr int kIndent = 16;
 constexpr int kListPadding = 8;
 
 using detail::kRowFill;
 using detail::kRowFillSelected;
+using detail::kRowPadding;
 using Kind = SidebarCoreRow::Kind;
 
 bool RowOk(const SidebarCoreRow &row) {

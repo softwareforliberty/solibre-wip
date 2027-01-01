@@ -17,6 +17,7 @@
 #include "../api/harness.h"
 #include "../app_rig.h"
 #include "../loopback_platform.h"
+#include "../pixels.h"
 #include "../replaced_worker.h"
 #include "api/core_access.h"
 #include "core/frame.h"
@@ -74,6 +75,7 @@ using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::KeepFrames;
+using solibre::toolkit::testing::PixelsIn;
 using solibre::toolkit::testing::SentToANewWorker;
 // jscpd:ignore-end
 
@@ -177,15 +179,10 @@ class Rig : public JoinedRig {
 // The pixels of `image` in `box`, `width` units from its leading edge.
 std::vector<std::uint32_t> Cut(const Image &image, const RectF &box,
                                int width) {
-  std::vector<std::uint32_t> cut;
-  const int top = static_cast<int>(box.y);
-  const int left = static_cast<int>(box.x);
-  for (int y = top; y < top + static_cast<int>(box.height); ++y) {
-    for (int x = left; x < left + width; ++x) {
-      cut.push_back(image.At(x, y));
-    }
-  }
-  return cut;
+  return PixelsIn(image, {.x = box.x,
+                          .y = box.y,
+                          .width = static_cast<double>(width),
+                          .height = box.height});
 }
 
 // R1, R17: a click reaches the app, and the worker draws the section

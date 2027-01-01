@@ -72,15 +72,13 @@ class SOLIBRE_TOOLKIT_EXPORT ProgressDialog final : public Dialog {
   void OnClosed(std::function<void()> handler);
 
  private:
-  explicit ProgressDialog(Application &application)
-      : Dialog(application), application_(&application) {}
+  explicit ProgressDialog(Application &application) : Dialog(application) {}
   /// Asks the app to cancel: its handler runs in a later turn.
   void Canceled();
   /// Closes the dialog for the user or its owner, and tells the app in a
   /// later turn.
   void Closed();
 
-  Application *application_;
   /// The dialog's bar, which its window holds.
   ProgressBar *bar_ = nullptr;
   std::function<void()> on_canceled_;

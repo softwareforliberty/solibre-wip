@@ -49,7 +49,7 @@ namespace solibre::toolkit {
 
 namespace {
 
-constexpr int kRowPadding = 8;
+using detail::kRowPadding;
 constexpr int kFooterPadding = 8;
 constexpr int kModeButtonWidth = 40;
 constexpr int kMenuButtonWidth = 32;

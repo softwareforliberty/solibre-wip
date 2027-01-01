@@ -81,7 +81,7 @@ class SOLIBRE_TOOLKIT_EXPORT CollapsibleSection final : public Widget {
   [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error> Place(
       std::unique_ptr<Widget> content);
   // Shows the state: the header's chevron and name, and the content's box.
-  void Show();
+  void Refresh();
   // What a click on the header does.
   void Click();
 

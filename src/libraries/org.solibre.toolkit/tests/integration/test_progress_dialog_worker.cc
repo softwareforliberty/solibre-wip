@@ -10,7 +10,6 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../api/harness.h"
 #include "../app_rig.h"
 #include "../loopback_platform.h"
@@ -41,6 +40,7 @@ using solibre::toolkit::ProgressDialogOptions;
 using solibre::toolkit::testing::AppStage;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::PixelAt;
 using solibre::toolkit::testing::PixelOf;
 using solibre::toolkit::testing::PressCloseButton;
 // jscpd:ignore-end
@@ -111,14 +111,6 @@ struct Shape {
   double button_y = 0;
 };
 
-// The pixel of `image` halfway down `box`, `across` of the way along it.
-std::uint32_t PixelAt(const solibre::display::testing::Image &image,
-                      const RectF &box, double across) {
-  return image.At(static_cast<int>(box.x + (box.width * across)),
-                  static_cast<int>(box.y + (box.height / 2))) &
-         0xFFFFFFU;
-}
-
 // Expects the track of `rig`, laid out at `size` and half filled, drawn in
 // the theme's colors in both variants.
 void ExpectHalfFilled(JoinedRig &rig, const SizeD &size) {
@@ -132,8 +124,9 @@ void ExpectHalfFilled(JoinedRig &rig, const SizeD &size) {
       return PixelOf(solibre::display::ResolveColour(rig.Worker().ThemeOf(),
                                                      variant, role));
     };
-    Expect(PixelAt(image, track, 0.25) == color("progress.bar"));
-    Expect(PixelAt(image, track, 0.75) == color("progress.track"));
+    Expect(PixelAt(image, track, track.width * 0.25) == color("progress.bar"));
+    Expect(PixelAt(image, track, track.width * 0.75) ==
+           color("progress.track"));
   }
 }
 

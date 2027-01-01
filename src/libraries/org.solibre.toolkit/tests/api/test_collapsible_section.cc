@@ -39,6 +39,7 @@ using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::NodeWithText;
 using solibre::toolkit::testing::ParentOf;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
@@ -187,19 +188,10 @@ void TestAClickTellsTheHandlerOnceWithTheNewStateAfterTheSectionHasIt() {
   Expect(Header(harness).item.label == "Expand Sound");
 }
 
-// The node whose text is `text`, or 0 when no node shows it.
-// jscpd:ignore-start (each test reads what it looks for)
-std::uint32_t NodeShowing(Harness &harness, const std::string &text) {
-  const auto shown = SentOf<app::SetText>(harness.Platform());
-  const auto found = std::ranges::find(shown, text, &app::SetText::text);
-  return found == shown.end() ? 0 : found->node;
-}
-// jscpd:ignore-end
-
 // The box the content shown as `text` is in, as the worker was last told.
 app::SetBox ContentBox(Harness &harness, const std::string &text) {
   return LastFor<app::SetBox>(harness.Platform(),
-                              ParentOf(harness, NodeShowing(harness, text)));
+                              ParentOf(harness, NodeWithText(harness, text)));
 }
 
 // A section holding a label of "Inside".
@@ -314,7 +306,7 @@ void TestTheFocusRingSettingDoesNotCoverTheContent() {
 
   Expect(harness.Run() == 1);
   const std::uint32_t button =
-      ParentOf(harness, NodeShowing(harness, "Inside"));
+      ParentOf(harness, NodeWithText(harness, "Inside"));
   Expect(LastFor<app::SetButton>(harness.Platform(), button).item.focus_ring);
 }
 

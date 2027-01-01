@@ -161,6 +161,18 @@ class Harness {
   return children;
 }
 
+/// The node whose text is `text`, or 0 when no node shows it.
+[[nodiscard]] inline std::uint32_t NodeWithText(Harness &harness,
+                                                const std::string &text) {
+  for (const auto &set :
+       SentOf<display::protocol::app::SetText>(harness.Platform())) {
+    if (set.text == text) {
+      return set.node;
+    }
+  }
+  return 0;
+}
+
 /// A wait that gives a connection that ended, with `cause` as its failure.
 [[nodiscard]] inline detail::Received Failed(const std::string &cause) {
   detail::Received failed;

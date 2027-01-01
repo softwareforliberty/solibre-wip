@@ -53,6 +53,7 @@ using solibre::toolkit::testing::ChildrenOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::NodeWithText;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
@@ -147,16 +148,6 @@ bool ButtonEnabled(Harness &harness, const std::string &title) {
     }
   }
   return enabled;
-}
-
-// The node whose text is `text`, or 0.
-std::uint32_t NodeWithText(Harness &harness, const std::string &text) {
-  for (const auto &set : SentOf<app::SetText>(harness.Platform())) {
-    if (set.text == text) {
-      return set.node;
-    }
-  }
-  return 0;
 }
 
 void TestTheContentGoesBetweenTheTextAndTheButtons() {

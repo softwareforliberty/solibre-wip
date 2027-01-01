@@ -32,7 +32,7 @@ constexpr int kButtonRowHeight = 48;
 // The bar's height, without a percentage.
 constexpr int kBarHeight = 6;
 // What the percentage adds: its label's line of 20, over the bar's 6.
-constexpr int kLabelHeight = 14;
+constexpr int kPercentageExtraHeight = 14;
 // The one button's place in the row.
 constexpr std::size_t kCancelButton = 0;
 
@@ -73,7 +73,7 @@ ProgressDialog::Show(Application &application,
   shape.height = kProgressDialogHeight;
   shape.close_button = options.closeable;
   if (options.percentage_places) {
-    shape.height += kLabelHeight;
+    shape.height += kPercentageExtraHeight;
   }
   if (options.cancel_title) {
     shape.buttons = {
@@ -89,9 +89,10 @@ ProgressDialog::Show(Application &application,
             [made](std::size_t /*index*/) { made->Canceled(); };
         detail::DialogFrame::State(*dialog).on_way_out_ =
             [made, closeable = options.closeable,
-             button = options.cancel_title.has_value()](detail::WayOut way) {
+             has_cancel =
+                 options.cancel_title.has_value()](detail::WayOut way) {
               if (way == detail::WayOut::kEscape) {
-                if (button) {
+                if (has_cancel) {
                   made->Canceled();
                 } else if (closeable) {
                   made->Closed();
@@ -134,9 +135,10 @@ void ProgressDialog::Canceled() {
     return;
   }
   canceled_ = true;
-  detail::DialogFrame::State(*this).EnableButton(kCancelButton, false);
+  detail::DialogState &state = detail::DialogFrame::State(*this);
+  state.EnableButton(kCancelButton, false);
   // The handler is copied: the dialog may be gone by the time it runs.
-  application_->Post([handler = on_canceled_] {
+  state.application_->Post([handler = on_canceled_] {
     if (handler) {
       handler();
     }

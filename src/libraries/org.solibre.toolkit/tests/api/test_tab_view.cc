@@ -43,19 +43,9 @@ using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::NodeWithText;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
-
-// The node that shows `text`.
-std::uint32_t NodeWithText(Harness &harness, const std::string &text) {
-  for (const auto &shown : SentOf<app::SetText>(harness.Platform())) {
-    if (shown.text == text) {
-      return shown.node;
-    }
-  }
-  Expect(false);
-  return 0;
-}
 
 // The first child of `parent` that is a box: a tab's accent line.
 std::uint32_t LineUnder(Harness &harness, std::uint32_t parent) {

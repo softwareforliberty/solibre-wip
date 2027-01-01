@@ -34,6 +34,7 @@ constexpr std::int32_t kWidth = 120;
 constexpr std::int32_t kHeight = 36;
 constexpr std::int32_t kButtonWidth = 24;
 constexpr std::int32_t kButtonHeight = kHeight / 2;
+constexpr const char *kButtonGap = "4";
 // The most characters the user may type.
 constexpr int kMostTyped = 32;
 // The X11 keysyms that step (R23).
@@ -45,7 +46,7 @@ detail::Properties NumberFieldLook() {
   detail::Properties look = detail::BoxLook(detail::Axis::kRow);
   look.item.width = kWidth;
   look.item.height = kHeight;
-  look.gap = "4";
+  look.gap = kButtonGap;
   return look;
 }
 

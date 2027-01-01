@@ -37,15 +37,8 @@ namespace {
 
 // The most bytes of a title, so that the header's name is never cut.
 constexpr std::size_t kMostTitle = 128;
-// The header is padded as a sidebar list's row is.
-constexpr int kRowPadding = 8;
 // The space between the header and the content.
 constexpr int kContentGap = 8;
-
-bool TitleOk(const std::string &title) {
-  return !title.empty() && title.size() <= kMostTitle &&
-         detail::IsDisplayText(title);
-}
 
 }  // namespace
 
@@ -53,7 +46,8 @@ CollapsibleSection::CollapsibleSection(Application &application)
     : Widget(std::make_unique<detail::WidgetNode>(
           detail::Kind::kBox, detail::BoxLook(detail::Axis::kColumn))),
       application_(&application),
-      header_(detail::MakeRowButton(kRowPadding)),
+      // The header is padded as a sidebar list's row is.
+      header_(detail::MakeRowButton(detail::kRowPadding)),
       slot_(std::make_unique<detail::ContentSlot>()) {
   NameClass("CollapsibleSection");
   Ignore(detail::edit::SetGap(Node().State(), Metric::Units(kContentGap)));
@@ -83,11 +77,11 @@ CollapsibleSection::Make(Application &application, const std::string &title) {
 
 std::expected<void, Error> CollapsibleSection::SetTitle(
     const std::string &title) {
-  if (!TitleOk(title)) {
+  if (!detail::IsTitle(title, kMostTitle)) {
     return std::unexpected(Error::kOutOfRange);
   }
   title_ = title;
-  Show();
+  Refresh();
   return {};
 }
 
@@ -95,7 +89,7 @@ const std::string &CollapsibleSection::Title() const { return title_; }
 
 void CollapsibleSection::SetExpanded(bool expanded) {
   expanded_ = expanded;
-  Show();
+  Refresh();
 }
 
 bool CollapsibleSection::IsExpanded() const { return expanded_; }
@@ -109,7 +103,7 @@ std::expected<std::reference_wrapper<Widget>, Error> CollapsibleSection::Place(
   auto placed = slot_->Set(std::move(content));
   if (placed) {
     has_content_ = true;
-    Show();
+    Refresh();
   }
   return placed;
 }
@@ -127,7 +121,7 @@ void CollapsibleSection::Click() {
   }
 }
 
-void CollapsibleSection::Show() {
+void CollapsibleSection::Refresh() {
   const StockIcon chevron =
       expanded_ ? StockIcon::kChevronDown : StockIcon::kChevronRight;
   Ignore(header_->SetContent(

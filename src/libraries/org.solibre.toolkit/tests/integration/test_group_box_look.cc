@@ -12,7 +12,9 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../api/harness.h"
+#include "../app_rig.h"
 #include "../loopback_platform.h"
+#include "../pixels.h"
 #include "../replaced_worker.h"
 #include "api/core_access.h"
 #include "core/layout.h"
@@ -48,33 +50,26 @@ using solibre::toolkit::GroupBox;
 using solibre::toolkit::Label;
 using solibre::toolkit::Window;
 using solibre::toolkit::detail::CoreAccess;
+using solibre::toolkit::testing::AppStage;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::GiveTheWorker;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::Loopback;
 using solibre::toolkit::testing::ParentOf;
+using solibre::toolkit::testing::PixelsIn;
 using solibre::toolkit::testing::SentToANewWorker;
-using solibre::toolkit::testing::StageOptions;
 using solibre::toolkit::testing::TextNode;
 // jscpd:ignore-end
 
 constexpr std::uint32_t kWindow = 1;
 constexpr SizeD kWindowSize{.width = 320, .height = 240};
 
-StageOptions Options() {
-  return {.scale = 1,
-          .desktop = false,
-          .bundle = "",
-          .screen_width = 1280,
-          .screen_height = 720};
-}
-
 // A window of one column, holding a group box titled `title` that takes the
 // column's height, with a label of "Inside" in it.
 class Rig {
  public:
-  explicit Rig(const std::string &title = "Sound") : joined_(Options()) {
+  explicit Rig(const std::string &title = "Sound") : joined_(AppStage("")) {
     constexpr solibre::toolkit::Size kSize{.width = 320, .height = 240};
     Window &window = joined_.application.CreateWindow("Groups", kSize)->get();
     auto column = std::make_unique<Column>();
@@ -165,16 +160,7 @@ struct Drawing {
 
 // Whether the two images differ at any pixel in `box`.
 bool DiffersIn(const Image &one, const Image &other, const RectF &box) {
-  const int right = static_cast<int>(box.x + box.width);
-  const int bottom = static_cast<int>(box.y + box.height);
-  for (int y = static_cast<int>(box.y); y < bottom; ++y) {
-    for (int x = static_cast<int>(box.x); x < right; ++x) {
-      if (one.At(x, y) != other.At(x, y)) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return PixelsIn(one, box) != PixelsIn(other, box);
 }
 
 Drawing Drawn(Variant variant, bool enabled = true) {
@@ -256,13 +242,15 @@ void TestAReplacedWorkerShowsTheSameGroup() {
   GroupBox &group = placed->get();
   Expect(group.SetContent(std::make_unique<Label>("Inside")).has_value());
   Expect(group.SetEnabled(false).has_value());
+  // jscpd:ignore-start (each widget's replaced-worker test reads its own)
   const auto replayed = SentToANewWorker(harness);
-  Joined fresh(Options());
+  Joined fresh(AppStage(""));
 
   GiveTheWorker(replayed, fresh);
 
   const Layout layout = fresh.stage.Laid(
       fresh.loop->Mirror().Committed(kWindow)->tree, kWindowSize);
+  // jscpd:ignore-end
   std::uint32_t title = 0;
   std::uint32_t inside = 0;
   bool disabled = false;

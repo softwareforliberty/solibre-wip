@@ -21,12 +21,12 @@
 // jscpd:ignore-end
 
 #include "content_slot.h"
+#include "core/display_text.h"
 #include "core/edits.h"
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
 #include "parts.h"
-#include "sidebar_parts.h"
 
 namespace solibre::toolkit {
 
@@ -38,7 +38,7 @@ constexpr int kBoxPadding = 12;
 
 // Whether `title` is a title, or there is none.
 bool TitleOk(const std::optional<std::string> &title) {
-  return !title || detail::RowTitleOk(*title);
+  return !title || detail::IsTitle(*title);
 }
 
 }  // namespace

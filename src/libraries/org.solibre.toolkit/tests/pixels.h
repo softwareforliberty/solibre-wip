@@ -26,6 +26,16 @@ namespace solibre::toolkit::testing {
   return pixels;
 }
 
+/// The pixel `along` units from the start of `box`, halfway down it, without
+/// its alpha.
+[[nodiscard]] inline std::uint32_t PixelAt(const display::testing::Image &image,
+                                           const display::RectF &box,
+                                           double along) {
+  return image.At(static_cast<int>(box.x + along),
+                  static_cast<int>(box.y + (box.height / 2))) &
+         0xFFFFFFU;
+}
+
 /// `color` as a pixel of an image, without its alpha.
 [[nodiscard]] inline std::uint32_t PixelOf(const display::Colour &color) {
   return display::testing::Rgb(color.red, color.green, color.blue);

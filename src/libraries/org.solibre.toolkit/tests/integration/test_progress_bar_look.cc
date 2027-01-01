@@ -14,6 +14,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../api/harness.h"
+#include "../app_rig.h"
 #include "../loopback_platform.h"
 #include "../pixels.h"
 #include "../replaced_worker.h"
@@ -45,6 +46,7 @@ using solibre::toolkit::ProgressBar;
 using solibre::toolkit::Widget;
 using solibre::toolkit::Window;
 using solibre::toolkit::detail::CoreAccess;
+using solibre::toolkit::testing::AppStage;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::GiveTheWorker;
 using solibre::toolkit::testing::Harness;
@@ -52,20 +54,11 @@ using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::Loopback;
 using solibre::toolkit::testing::PixelsIn;
 using solibre::toolkit::testing::SentToANewWorker;
-using solibre::toolkit::testing::StageOptions;
 
 constexpr std::uint32_t kWindow = 1;
 constexpr SizeD kWindowSize{.width = 640, .height = 400};
 constexpr int kTrack = 200;
 constexpr std::int64_t kSecond = 1000000;
-
-StageOptions Options() {
-  return {.scale = 1,
-          .desktop = false,
-          .bundle = "",
-          .screen_width = 1280,
-          .screen_height = 720};
-}
 
 // The nodes the app added under `parent`, in order.
 std::vector<std::uint32_t> ChildrenOf(const Loopback &loop,
@@ -90,7 +83,7 @@ struct Nodes {
 // A window of one column, and the worker's layout of it.
 class Rig {
  public:
-  Rig() : joined_(Options()) {
+  Rig() : joined_(AppStage("")) {
     // The core gives back each frame's buffer, for as long as a step lets the
     // time run: a running bar never stops.
     joined_.loop->WhenIdle([this] {
@@ -342,7 +335,7 @@ void TestAReplacedWorkerShowsTheSameValue() {
   Expect(progress.SetValue(0.25).has_value());
   Expect(progress.SetPercentageShown(true).has_value());
   const auto replayed = SentToANewWorker(harness);
-  Joined fresh(Options());
+  Joined fresh(AppStage(""));
 
   GiveTheWorker(replayed, fresh);
 

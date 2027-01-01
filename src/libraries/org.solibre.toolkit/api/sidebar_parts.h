@@ -23,6 +23,9 @@ namespace solibre::toolkit::detail {
 inline constexpr const char *kRowFill = "sidebar.item";
 inline constexpr const char *kRowFillSelected = "sidebar.item.fill.selected";
 
+/// The space at each side of a row's content.
+inline constexpr int kRowPadding = 8;
+
 /// Whether `title` is a row's title: 1 to 255 bytes of display text.
 [[nodiscard]] bool RowTitleOk(const std::string &title);
 

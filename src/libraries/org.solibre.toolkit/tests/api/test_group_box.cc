@@ -2,7 +2,6 @@
 //
 // The group box over a fake worker: its title and name, and its content.
 // jscpd:ignore-start (each test names the headers it uses)
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -32,8 +31,8 @@ using solibre::toolkit::Label;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::NodeWithText;
 using solibre::toolkit::testing::ParentOf;
-using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
 void TestATitleIsOneTo255BytesOfDisplayTextOrNone() {
@@ -51,13 +50,6 @@ GroupBox &Place(Harness &harness, const std::optional<std::string> &title) {
   auto placed = harness.MakeWindow().SetContent(std::move(*made));
   Expect(placed.has_value());
   return placed->get();
-}
-
-// The node whose text is `text`, or 0 when no node shows it.
-std::uint32_t NodeWithText(Harness &harness, const std::string &text) {
-  const auto shown = SentOf<app::SetText>(harness.Platform());
-  const auto found = std::ranges::find(shown, text, &app::SetText::text);
-  return found == shown.end() ? 0 : found->node;
 }
 
 void TestTheTitleSitsInTheGroupAboveItsBox() {

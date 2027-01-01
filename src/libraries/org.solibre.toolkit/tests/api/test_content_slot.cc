@@ -3,7 +3,6 @@
 // The one replaceable content of a box, over a fake worker: set, replaced,
 // hidden and shown, and content the window refuses.
 // jscpd:ignore-start (each test names the headers it uses)
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -40,15 +39,15 @@ using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::NodeWithText;
 using solibre::toolkit::testing::ParentOf;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
 // The parent of the node whose text is `text`, or 0 when no node shows it.
 std::uint32_t ParentOfText(Harness &harness, const std::string &text) {
-  const auto shown = SentOf<app::SetText>(harness.Platform());
-  const auto found = std::ranges::find(shown, text, &app::SetText::text);
-  return found == shown.end() ? 0 : ParentOf(harness, found->node);
+  const std::uint32_t node = NodeWithText(harness, text);
+  return node == 0 ? 0 : ParentOf(harness, node);
 }
 
 // A window whose content, a column, holds the box of `slot`, node 2.

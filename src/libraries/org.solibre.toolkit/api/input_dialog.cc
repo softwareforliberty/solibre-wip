@@ -74,11 +74,14 @@ std::expected<std::reference_wrapper<InputDialog>, Error> InputDialog::Show(
   // Only a field in a window can ask for the focus.
   asked.Focus();
   InputDialog *made = dialog.get();
+  // The state is the dialog's own, so the dialog and its field outlive what
+  // it holds.
+  detail::DialogState &state = detail::DialogFrame::State(*dialog);
   if (options.check) {
-    const auto judge = [made, check = *std::move(options.check)](
-                           const std::string &value) {
-      detail::DialogFrame::State(*made).EnableButton(kOkButton, check(value));
-    };
+    const auto judge =
+        [&state, check = *std::move(options.check)](const std::string &value) {
+          state.EnableButton(kOkButton, check(value));
+        };
     judge(asked.Text());
     // The edit stands as the user made it.
     asked.OnEdited(
@@ -87,17 +90,16 @@ std::expected<std::reference_wrapper<InputDialog>, Error> InputDialog::Show(
           return std::nullopt;
         });
   }
-  // The state is the dialog's own, so the dialog and its field outlive it.
-  detail::DialogFrame::State(*dialog).on_button_ = [made,
-                                                    &asked](std::size_t index) {
+  state.on_button_ = [made, &asked](std::size_t index) {
     made->Answered(index == kCancelButton
                        ? std::nullopt
                        : std::optional<std::string>(asked.Text()));
   };
-  detail::DialogFrame::State(*dialog).on_way_out_ =
-      [made](detail::WayOut /*way*/) { made->Answered(std::nullopt); };
+  state.on_way_out_ = [made](detail::WayOut /*way*/) {
+    made->Answered(std::nullopt);
+  };
   // The field keeps its Enter from the window, so it passes it on.
-  asked.OnSubmitted([made] { detail::DialogFrame::State(*made).Entered(); });
+  asked.OnSubmitted([&state] { state.Entered(); });
   return std::ref(*dialog);
 }
 
