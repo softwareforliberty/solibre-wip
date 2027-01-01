@@ -83,6 +83,16 @@ void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
   Expect(pages.at(5).sections.at(5).keywords.size() == 4);
 }
 
+// Covers: basic-widgets R41: the Windows & dialogs page ends with `Input
+// dialog`, keyed by `InputDialog`, after `About window`.
+void TestTheWindowsPageEndsWithInputDialog() {
+  const auto &sections = DemoPages().at(6).sections;
+
+  Expect(sections.size() == 7 && sections.at(5).title == "About window" &&
+         sections.at(6).title == "Input dialog");
+  Expect(sections.back().keywords == std::vector<std::string>{"InputDialog"});
+}
+
 // Covers: canvas-slider R28, R29: the Icons & images page's `Pointer area`
 // section follows Image, keyed by `PointerArea`.
 void TestTheIconsPageHasAPointerAreaAfterImage() {
@@ -169,5 +179,6 @@ int main() {
   TestEachSectionIsAChildRowKeyedByTheClassesItShows();
   TestTheIconsPageHasAPointerAreaAfterImage();
   TestTheLayoutPageEndsWithGroupBoxAndCollapsibleSection();
+  TestTheWindowsPageEndsWithInputDialog();
   return check_status();
 }

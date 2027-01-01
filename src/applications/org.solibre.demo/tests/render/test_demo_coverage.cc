@@ -61,7 +61,7 @@ const std::set<std::string> kExplicit{"PopUpMenu", "Menu", "MenuItem",
 
 // The classes no page shows yet, each until its section comes (basic-widgets
 // R41). A listed class that a page shows fails, so no name outlives that.
-const std::set<std::string> kNotShownYet{"InputDialog", "ProgressDialog"};
+const std::set<std::string> kNotShownYet{"ProgressDialog"};
 
 // The classes of every public header of the toolkit.
 std::vector<solibre::demo::testing::ScannedClass> ScannedClasses() {
@@ -249,6 +249,9 @@ void TestEveryPublicWidgetClassAppearsOnAPage() {
   }
   if (ClickOpens(kWindows, "Show Message", opens_a_window)) {
     shown.insert("MessageDialog");
+  }
+  if (ClickOpens(kWindows, "Show Input Dialog", opens_a_window)) {
+    shown.insert("InputDialog");
   }
   if (ClickOpens(kWindows, "Open\xE2\x80\xA6", [](Rig &opened) {
         return opened.choosers.Shown().size() == 1;

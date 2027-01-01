@@ -24,6 +24,7 @@
 #include "core/demo_state.h"
 #include "core/pages.h"
 #include "demo_result.h"
+#include "pages/input_dialog_section.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
 // jscpd:ignore-end
@@ -310,7 +311,11 @@ Result<BuiltPage> BuildWindowsPage(const PageSpec &spec,
                        files = *captions;
                        return {};
                      }),
-           AddAboutSection(*page, host)});
+           AddAboutSection(*page, host),
+           InSection(*page,
+                     [&host](Column &section) {
+                       return AddInputDialogs(host, section);
+                     })});
       !built) {
     return std::unexpected(built.error());
   }
