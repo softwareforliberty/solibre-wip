@@ -308,7 +308,8 @@ class WindowModel {
   // The groups' focus moves among them, and the scrolls.
   void EmitFocusMoves(std::vector<Outbound> &out);
   void EmitScrolls(std::vector<Outbound> &out);
-  // A set of the text area's text waits to be sent.
+  // A set of the text area's text, or a grid's cells or a call of it, waits
+  // to be sent.
   void AreaQueued(NodeState &node);
   // The app set a field's text: its whole text waits to be sent.
   void FieldTextQueued(NodeState &node);

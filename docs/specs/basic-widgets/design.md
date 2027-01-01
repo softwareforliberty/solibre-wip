@@ -455,7 +455,8 @@ no rule or breach is added or changed:
   therefore names its own keysyms, as `select.cc` does.
 - Nothing below the toolkit includes it (`toolkit-below`), and only the core's
   edits read a node's own enabled setting (`toolkit-own-enabled`): the
-  dialogs ask `IsEnabled`.
+  dialogs keep their own record of the buttons they disabled, and read no
+  node's setting.
 - `node-kinds` stays as it is, since no kind is added (R2).
 - Demo `core/` includes only the standard library and its own headers, and
   `pages/` only the public toolkit and the demo (`app-include`).
