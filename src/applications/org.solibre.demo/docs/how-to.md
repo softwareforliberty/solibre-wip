@@ -41,6 +41,16 @@ its owner can't be raised over; `Cancel` and Escape answer `none`, `Delete`
 answers `Delete`, and the caption says which. On `Behavior`, `Count` and then
 Super+Z (or `Edit`, `Undo Count`) counts back.
 
+## Try the input and progress dialogs
+
+On `Windows & dialogs`, `Show Input Dialog` asks for a name, and `Show Checked
+Input Dialog` for a number, its `OK` disabled until the text is digits; each
+caption gives the answer, or `none`. `Show Closeable Progress Dialog` starts
+work that goes on when you close the dialog, and the button shows it again;
+`Cancel` stops it, and the dialog stays until you close it. `Show Locked
+Progress Dialog` has no button and no close button, and closes when its work
+ends.
+
 ## Try the ready-made Open and Save windows
 
 On `Windows & dialogs`, `Open…` and `Save…` show the file chooser library's

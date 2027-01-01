@@ -159,6 +159,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [adoption](specs/adoption/)
 - [app-framework](specs/app-framework/)
 - [audit-fixes](specs/audit-fixes/)
+- [basic-widgets](specs/basic-widgets/)
 - [blockdev-failed-path](specs/blockdev-failed-path/)
 - [canvas-slider](specs/canvas-slider/)
 - [config](specs/config/)
