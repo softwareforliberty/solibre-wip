@@ -1338,6 +1338,22 @@ void TestMoreThan4096ChangesInOneTurnAreRefused() {
   Expect(window.model.Root().Adopt(*boxes.back()).has_value());
 }
 
+// A node that leaves before it was sent sends nothing, so it takes none of
+// the turn's 4,096 changes: a list of rows rebuilt many times in one turn
+// counts once.
+void TestANodeThatLeavesUnsentNoLongerCounts() {
+  Window window;
+  const Node box = MakeNode(Kind::kBox);
+  for (int time = 0; time < 3000; ++time) {
+    if (!window.model.Root().Adopt(*box).has_value()) {
+      Expect(false, "refused at " + std::to_string(time));
+      return;
+    }
+    window.model.Root().Release(*box);
+  }
+  Expect(window.pending.Count() == 2);
+}
+
 void TestAnEditOfASentNodeCountsAsOneChange() {
   Window window;
   const Node box = Add(window.model.Root(), Kind::kBox);
@@ -2366,6 +2382,7 @@ int main() {
   TestANodeBelow32LevelsIsRefused();
   TestASubtreeThatWouldGoTooDeepIsRefusedWhole();
   TestMoreThan4096ChangesInOneTurnAreRefused();
+  TestANodeThatLeavesUnsentNoLongerCounts();
   TestAnEditOfASentNodeCountsAsOneChange();
   TestAMotionCountsAsOneChangeEach();
   TestTheModelCountsMotionsAndRefusesThe257th();

@@ -710,11 +710,14 @@ void WindowModel::Leave(NodeState &subtree) {
     counts_.text_bytes -= node->counted_text_;
     counts_.motions -= node->motions_.size();
     counts_.grids -= node->NodeKind() == scene::Kind::kGrid ? 1 : 0;
-    // An id the worker was told of is its own until the removal is sent.
+    // An id the worker was told of is its own until the removal is sent. A
+    // node it was not told of sends neither its add nor its set, which the
+    // turn's changes no longer count.
     if (node->announced_) {
       release_after_flush_.push_back(node->id_);
     } else {
       free_.insert(node->id_);
+      pending_->Drop(kMessagesPerNode);
     }
     node->window_ = nullptr;
     node->id_ = 0;

@@ -43,6 +43,8 @@ class PendingChanges {
   [[nodiscard]] std::expected<void, Error> Room(std::size_t more) const;
   /// Counts `more` messages.
   void Add(std::size_t more) { count_ += more; }
+  /// Stops counting `fewer` messages that will not be sent after all.
+  void Drop(std::size_t fewer) { count_ -= fewer; }
   /// Counts nothing: the transaction was sent.
   void Reset() { count_ = 0; }
   /// The messages counted.
