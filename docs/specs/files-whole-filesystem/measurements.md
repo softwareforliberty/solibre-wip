@@ -33,12 +33,15 @@ terminal.
 
 ## Results
 
-Not yet measured. The finish runs the measurement once, briefly, to show the
-record works, and fills the table from the lines the steps above print.
+Measured once on commit `24f0a58a`, in a headless QEMU boot (TCG, scale 2)
+driven by QMP, with `~/big` holding 10,000 entries. The log of the run is the
+kernel log's `files: turn` lines; none printed for the four folders, so each
+turn took under 100 ms. A New Folder in `~/big` in the same run printed
+`files: turn 130 ms`, which shows the log records a turn of 100 ms or more.
 
 | Folder shown | Largest turn (ms) | Within 500 ms |
 | --- | --- | --- |
-| `/virtual/processes` | | |
-| `/virtual/kernel` | | |
-| `/virtual/devices` | | |
-| `~/big` (10,000 entries) | | |
+| `/virtual/processes` | < 100 | yes |
+| `/virtual/kernel` | < 100 | yes |
+| `/virtual/devices` | < 100 | yes |
+| `~/big` (10,000 entries) | < 100 | yes |
