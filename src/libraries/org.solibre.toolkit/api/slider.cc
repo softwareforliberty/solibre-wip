@@ -143,11 +143,6 @@ constexpr std::array<std::string_view, 3> kRoles = {
 constexpr std::array<std::pair<double, double>, 3> kSizes = {
     {{TickLook::kRegularLength, TickLook::kRegularGap}, {4, 2}, {8, 6}}};
 
-template <typename Choice>
-std::size_t At(Choice choice) {
-  return static_cast<std::size_t>(choice);
-}
-
 }  // namespace
 
 }  // namespace detail
@@ -299,9 +294,9 @@ std::expected<void, Error> Slider::SetTickMarkCount(int count) {
 }
 
 std::expected<void, Error> Slider::SetTickMarkValues(
-    const std::vector<double> &values) {
+    std::vector<double> values) {
   return ChangeMarks([&values](detail::SliderModel &model) {
-    return model.SetMarks(detail::MarkList{values});
+    return model.SetMarks(detail::MarkList{std::move(values)});
   });
 }
 
@@ -326,7 +321,7 @@ std::expected<void, Error> Slider::SetTickMarkLonger(TickMarkLonger longer) {
 std::expected<void, Error> Slider::SetTickMarkDistance(
     TickMarkDistance distance) {
   return Choose([distance](detail::TickLook &look) {
-    look.distance = detail::kDistances.at(detail::At(distance));
+    look.distance = detail::kDistances.at(std::to_underlying(distance));
   });
 }
 
@@ -338,13 +333,14 @@ std::expected<void, Error> Slider::SetTickMarkBar(TickMarkBar bar) {
 
 std::expected<void, Error> Slider::SetTickMarkColor(TickMarkColor color) {
   return Choose([color](detail::TickLook &look) {
-    look.role = detail::kRoles.at(detail::At(color));
+    look.role = detail::kRoles.at(std::to_underlying(color));
   });
 }
 
 std::expected<void, Error> Slider::SetTickMarkSize(TickMarkSize size) {
   return Choose([size](detail::TickLook &look) {
-    std::tie(look.length, look.gap) = detail::kSizes.at(detail::At(size));
+    std::tie(look.length, look.gap) =
+        detail::kSizes.at(std::to_underlying(size));
   });
 }
 

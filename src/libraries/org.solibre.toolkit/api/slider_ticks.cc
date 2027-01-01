@@ -82,6 +82,8 @@ TickLine::TickLine(Axis axis, const TickLook &look, double knob_size,
   if (axis == Axis::kColumn) {
     std::ranges::reverse(marks);
   }
+  cells_.reserve(marks.size() + 1);
+  marks_.reserve(marks.size() * (look.both_sides ? 2 : 1));
   std::int32_t from = 0;
   for (std::size_t cell = 0; cell <= marks.size(); ++cell) {
     const std::int32_t to =

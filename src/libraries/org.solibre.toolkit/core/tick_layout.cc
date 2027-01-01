@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <optional>
 #include <span>
 #include <vector>
@@ -27,6 +28,7 @@ bool FarEnough(double apart, double distance) {
 // The marks of `shown` intervals, all of one length.
 std::vector<ShownMark> Spread(int shown) {
   std::vector<ShownMark> marks;
+  marks.reserve(static_cast<std::size_t>(shown) + 1);
   for (int i = 0; i <= shown; ++i) {
     marks.push_back({.share = static_cast<double>(i) / shown,
                      .middle = 2 * i == shown,
@@ -90,6 +92,7 @@ std::vector<ShownMark> UnevenMarks(const MarkValues &values,
   std::vector<ShownMark> marks = {{.share = 0, .end = true}};
   const int kept =
       static_cast<int>(Kept(values, multiples, every, track_length, distance));
+  marks.reserve(static_cast<std::size_t>(kept) + 2);
   for (int i = 1; i <= kept; ++i) {
     marks.push_back({.share = values.ShareAt(i * every)});
   }

@@ -7,6 +7,7 @@
 #include <expected>
 #include <iterator>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <utility>
 #include <variant>
@@ -102,11 +103,11 @@ std::optional<MarkList> Tidied(std::vector<double> values, double minimum,
 std::expected<MarkForm, Error> CheckForm(const MarkForm &form, double minimum,
                                          double maximum) {
   if (const auto *list = std::get_if<MarkList>(&form)) {
-    const auto tidied = Tidied(list->values, minimum, maximum);
+    auto tidied = Tidied(list->values, minimum, maximum);
     if (!tidied) {
       return std::unexpected(Error::kOutOfRange);
     }
-    return *tidied;
+    return std::move(*tidied);
   }
   if (!std::visit([](const auto &one) { return Takes(one); }, form)) {
     return std::unexpected(Error::kOutOfRange);
@@ -170,7 +171,7 @@ double MarkValues::ValueAt(double index) const {
     return MultipleAt(index, minimum_, maximum_, interval->interval / 2);
   }
   const double from_minimum = HalfOf(minimum_, maximum_) * ShareAt(index);
-  return std::min(2 * ((minimum_ / 2) + from_minimum), maximum_);
+  return MultipleAt(1, minimum_, maximum_, from_minimum);
 }
 
 std::array<double, 4> MarkValues::Around(double number) const {
@@ -191,9 +192,7 @@ std::array<double, 4> MarkValues::Around(double number) const {
   if (!std::isfinite(ratio_)) {
     return {number, number, number, number};
   }
-  const double share =
-      ((number / 2) - (minimum_ / 2)) / HalfOf(minimum_, maximum_);
-  const double below = std::floor(share * ratio_);
+  const double below = std::floor(ShareOfValue(number) * ratio_);
   std::array<double, 4> values{};
   double index = below - 1;
   for (double &value : values) {
@@ -204,23 +203,19 @@ std::array<double, 4> MarkValues::Around(double number) const {
 }
 
 double MarkValues::Below(double value) const {
-  double next = value;
+  const auto around = Around(value);
   // In order, so the last one below is the nearest.
-  for (const double other : Around(value)) {
-    if (other < value) {
-      next = other;
-    }
-  }
-  return next;
+  const auto from_last = around | std::views::reverse;
+  const auto at = std::ranges::find_if(
+      from_last, [value](double other) { return other < value; });
+  return at != from_last.end() ? *at : value;
 }
 
 double MarkValues::Above(double value) const {
-  for (const double other : Around(value)) {
-    if (other > value) {
-      return other;
-    }
-  }
-  return value;
+  const auto around = Around(value);
+  const auto *const at = std::ranges::find_if(
+      around, [value](double other) { return other > value; });
+  return at != around.end() ? *at : value;
 }
 
 double MarkValues::Intervals() const {

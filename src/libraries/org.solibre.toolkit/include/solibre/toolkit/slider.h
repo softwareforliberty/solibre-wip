@@ -107,7 +107,7 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   /// Marks at `values` and no others, in any order, each once: up to 101
   /// different values within the range. No values removes the marks.
   [[nodiscard]] std::expected<void, Error> SetTickMarkValues(
-      const std::vector<double> &values);
+      std::vector<double> values);
   /// Removes the tick marks, if any.
   [[nodiscard]] std::expected<void, Error> RemoveTickMarks();
   /// How the tick marks look. Each of these seven changes one choice, which

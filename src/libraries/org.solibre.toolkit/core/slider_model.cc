@@ -74,7 +74,7 @@ std::expected<void, Error> SliderModel::SetStep(std::optional<double> step) {
 
 std::expected<void, Error> SliderModel::SetMarks(std::optional<MarkForm> form) {
   if (form) {
-    const auto checked = CheckForm(*form, minimum_, maximum_);
+    auto checked = CheckForm(*form, minimum_, maximum_);
     if (!checked) {
       return std::unexpected(checked.error());
     }
@@ -83,7 +83,7 @@ std::expected<void, Error> SliderModel::SetMarks(std::optional<MarkForm> form) {
     if (list != nullptr && list->values.empty()) {
       form.reset();
     } else {
-      form = *checked;
+      form = std::move(*checked);
     }
   }
   const bool was_locked = LockedMarks().has_value();

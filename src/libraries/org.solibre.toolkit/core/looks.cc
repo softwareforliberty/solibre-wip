@@ -1,6 +1,7 @@
 #include "looks.h"
 
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -331,7 +332,8 @@ Properties FillingLine(Axis axis, std::int32_t thickness) {
 
 // A number of half units as a padding writes it.
 std::string Halves(std::int32_t halves) {
-  return std::to_string(halves / 2) + (halves % 2 == 0 ? "" : ".5");
+  constexpr double kHalvesAUnit = 2;
+  return std::format("{}", halves / kHalvesAUnit);
 }
 
 }  // namespace
