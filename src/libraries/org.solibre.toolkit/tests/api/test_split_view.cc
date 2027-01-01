@@ -177,16 +177,19 @@ void TestADragToNothingGoesOnUntilTheLimitsAreSetThen() {
 
   Expect(heard == std::vector<int>{0, 150});
 
-  Harness set;
-  auto &other = ContentOf<SplitView>(set);
-  Expect(other.SetSidebarLimits(0, 320).has_value());
+  Harness limited;
+  auto &limited_split = ContentOf<SplitView>(limited);
+  Expect(limited_split.SetSidebarLimits(0, 320).has_value());
 
   InTurns(
-      set,
-      {[] {}, [&other] { Expect(other.SetSidebarLimits(0, 320).has_value()); }},
+      limited,
+      {[] {},
+       [&limited_split] {
+         Expect(limited_split.SetSidebarLimits(0, 320).has_value());
+       }},
       {Messages(Press(), DragBy(-200)), Messages(DragBy(-50), ReleaseBy(-50))});
 
-  Expect(other.SidebarWidth() == 0);
+  Expect(limited_split.SidebarWidth() == 0);
 }
 
 // Covers: controls-state-in-app-part-1 R15
