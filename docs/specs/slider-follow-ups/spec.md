@@ -406,8 +406,8 @@ that `set-box` has today, and the app can hear a slider's length through the
 existing `report-size` and `box-sized`. So nothing here clashes with
 `vibe/controls-state-in-app-part-1`. The one change to what the worker does:
 it sends `box-sized` for a box that asks in a window's first commit on that
-window's first layout, as toolkit-showcase R21 says, where it waited for a
-second commit.
+window's first layout, as toolkit-showcase's design says, where it waited
+for a second commit.
 
 ## Quality requirements
 
@@ -518,3 +518,4 @@ None.
 | 2027-01-01 | R20, A5 | The two upright sliders with tick marks are labeled `Vertical marks` and `Vertical marks, step` | The longer labels didn't fit two abreast in the 312 units of content at the least window width (R21) |
 | 2027-01-01 | Interfaces | `SetTickMarkValues` takes its list by value | It keeps the list it is given, so it takes it to move from; calls are written and behave the same |
 | 2027-01-01 | R10, Scope, Interfaces | The marks appear in a window that commits nothing after it opens, for which the worker sends `box-sized` on a window's first layout | The worker noted the asking boxes only on a later commit, so such a window showed no marks, for good. Approved by the user |
+| 2027-01-01 | Interfaces | The rule for a box's first report is cited from toolkit-showcase's design, not its R21 | R21 is about the sidebar's mode; the design states the rule |

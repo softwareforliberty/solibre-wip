@@ -167,7 +167,8 @@ class WindowScene {
   [[nodiscard]] std::vector<protocol::app::RowsWanted> TakeRowsWanted();
 
   /// The window was shown for the first time at `now`: the animations its
-  /// tree holds start.
+  /// tree holds start, and the boxes that ask for their size are noted, so
+  /// that the first layout reports them.
   void OnCreate(std::int64_t now, const Styling &styling);
 
   /// The window's tree was committed again at `now`: `tree` is the committed
