@@ -118,12 +118,14 @@ struct DividerShape {
 /// Sets whether the worker draws a focus ring when the node has focus
 /// (toolkit-polish R55); it is the node's own setting, not passed down.
 [[nodiscard]] Result SetFocusRing(NodeState &node, bool on);
-/// Sets whether a switch is on, which is sent with the latest flip heard of.
+/// Sets whether a switch is on, sent at the next commit. A set that changes
+/// nothing sends nothing (controls-state-in-app-part-1 R10).
 [[nodiscard]] Result SetOn(NodeState &node, bool on);
 /// How a choice is marked: unmarked, marked, or in between.
 enum class ChoiceMark : unsigned char { kOff, kOn, kMixed };
-/// Sets a choice's mark, which is sent with the latest choice heard of
-/// (toolkit-showcase R22, R23).
+/// Sets a choice's mark, sent at the next commit. A set that changes nothing
+/// sends nothing (toolkit-showcase R22, R23, controls-state-in-app-part-1
+/// R10).
 [[nodiscard]] Result SetChoiceMark(NodeState &node, ChoiceMark mark);
 /// The mark of a choice node.
 [[nodiscard]] ChoiceMark ChoiceMarkOf(const NodeState &node);
