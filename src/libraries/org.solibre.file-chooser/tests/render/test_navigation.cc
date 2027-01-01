@@ -1,4 +1,4 @@
-// Covers: file-libraries R6, R7
+// Covers: file-libraries R6, R7; files-whole-filesystem R7
 //
 // Navigation: the path bar's slot, which holds the path bar or Go to Folder's
 // field, and Back and Forward through the browser's history.
@@ -15,6 +15,7 @@
 #include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/path_bar.h>
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-operations/places.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -35,9 +36,11 @@ using solibre::display::NodeId;
 using solibre::display::Tree;
 using solibre::filechooser::Browser;
 using solibre::filechooser::Closing;
+using solibre::filechooser::Extent;
 using solibre::filechooser::GoToReason;
 using solibre::filechooser::Navigation;
 using solibre::filechooser::PathBar;
+using solibre::filechooser::Reach;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakeRowSelection;
 using solibre::filechooser::testing::Folder;
@@ -62,9 +65,9 @@ const std::string kBundle = "/system/current/applications/other.app";
 // a fake home folder of two folders, which records what the navigation tells.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  Rig()
+  explicit Rig(Reach reach = kChooser)
       : JoinedRig(AppStage(kBundle)),
-        browser(PlacesOf(kHome), folders, selection, kChooser),
+        browser(PlacesOf(kHome), folders, selection, reach),
         bar(joined.application, browser, [] {}),
         navigation(joined.application, browser, bar, folders,
                    {.shown = [this] { ++shown; },
@@ -77,6 +80,9 @@ struct Rig : JoinedRig {
     folders.Set(kHome, {Folder("documents"), Folder("music")});
     folders.Set(kHome + "/documents", {});
     folders.Set(kHome + "/music", {});
+    folders.Set(std::string(1, '/'), {Folder("system")});
+    folders.Set("/system", {Folder("current")});
+    folders.Set("/system/current", {});
     KeepFrames(*this);
     auto made = joined.application.CreateWindow(
         "Pick", {.width = 480, .height = 320},
@@ -260,6 +266,25 @@ void TestBackAndForwardMoveThroughTheHistory() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: files-whole-filesystem R7: the enclosing folder is shown and told,
+// and at the root nothing moves and nothing is told.
+void TestEnclosingShowsTheParentAndTellsOnlyWhenItMoved() {
+  Rig rig({.extent = Extent::kWhole, .with_trash = false});
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.ShowFolder("/system/current"));
+    rig.navigation.Enclosing();
+    Expect(rig.browser.Path() == "/system");
+    Expect(rig.shown == 1);
+    rig.navigation.Enclosing();
+    Expect(rig.browser.Path() == std::string(1, '/'));
+    Expect(rig.shown == 2);
+    rig.navigation.Enclosing();
+    Expect(rig.browser.Path() == std::string(1, '/'));
+    Expect(rig.shown == 2);
+  });
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -270,5 +295,6 @@ int main() {
   TestClosingTheFieldGivesThePathBarBackAndTellsWhy();
   TestLosingTheFocusClosesTheField();
   TestBackAndForwardMoveThroughTheHistory();
+  TestEnclosingShowsTheParentAndTellsOnlyWhenItMoved();
   return check_status();
 }

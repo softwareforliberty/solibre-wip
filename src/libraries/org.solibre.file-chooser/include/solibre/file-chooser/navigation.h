@@ -1,6 +1,7 @@
-// Go to Folder and Back and Forward as one view (file-libraries R6, R7): the
-// path bar's slot, which holds the path bar or Go to Folder's field, and the
-// moves through the browser's history.
+// Go to Folder, Back, Forward and Enclosing Folder as one view
+// (file-libraries R6, R7; files-whole-filesystem R7): the path bar's slot,
+// which holds the path bar or Go to Folder's field, and the moves through the
+// browser's history.
 #ifndef SOLIBRE_FILE_CHOOSER_NAVIGATION_H_
 #define SOLIBRE_FILE_CHOOSER_NAVIGATION_H_
 
@@ -31,14 +32,16 @@ enum class Closing : std::uint8_t {
   kFocusLost,
 };
 
-/// Go to Folder and Back and Forward over one browser, as one view.
+/// Go to Folder, Back, Forward and Enclosing Folder over one browser, as one
+/// view.
 class Navigation {
  public:
   /// What the owner hears. Each may be empty.
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   // Plain values that the owner sets.
   struct Hooks {
-    /// The browser moved, by Back, Forward or Enter: show it as it is.
+    /// The browser moved, by Back, Forward, Enclosing or Enter: show it as it
+    /// is.
     std::function<void()> shown;
     /// Enter named no folder it may show: why, and the text typed. The field
     /// stays open.
@@ -70,6 +73,9 @@ class Navigation {
   void Back();
   /// Moves forward in the browser's history and tells `shown`.
   void Forward();
+  /// Shows the folder that holds the shown one, and tells `shown` when it
+  /// moved (files-whole-filesystem R7).
+  void Enclosing();
 
   /// Puts the field, holding the shown folder and focused, in the path bar's
   /// place. Never from a handler of the field.

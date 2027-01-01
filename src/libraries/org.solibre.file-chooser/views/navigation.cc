@@ -48,6 +48,12 @@ void Navigation::Forward() {
   Shown();
 }
 
+void Navigation::Enclosing() {
+  if (browser_->ShowEnclosing()) {
+    Shown();
+  }
+}
+
 void Navigation::Shown() const {
   if (hooks_.shown) {
     hooks_.shown();
