@@ -1,4 +1,5 @@
 // Covers: canvas-slider R1, R2, R3, R5, R11, R13, R15, R16, R18, R19
+// Covers: slider-follow-ups R18, R34
 //
 // A pointer area and a slider over the loopback: the worker forwards what is
 // done to them and draws only what the app sends. Only the innermost box under
@@ -330,13 +331,11 @@ void TestAPressAndDragOfASliderReachTheAppAndTheValueDrawnWaitsForIt() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: canvas-slider R1, R2, R16
-void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
+// Tabs to `slider`, at 50, and presses Right, which takes it to 75 once the
+// app hears it.
+void CheckRightWaitsForTheAppAndGivesSeventyFive(Rig &rig, Slider &slider) {
   constexpr std::uint32_t kTabKey = 0xff09;
   constexpr std::uint32_t kRightKey = 0xff53;
-  Rig rig;
-  Slider &slider = SliderIn(rig, 50);
-  Expect(slider.SetStep(25).has_value());
   Values heard;
   HearValues(slider, heard);
 
@@ -357,6 +356,51 @@ void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
   });
 
   rig.RunWithNothingRejected();
+}
+
+// Covers: canvas-slider R1, R2, R16
+void TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt() {
+  Rig rig;
+  Slider &slider = SliderIn(rig, 50);
+  Expect(slider.SetStep(25).has_value());
+
+  CheckRightWaitsForTheAppAndGivesSeventyFive(rig, slider);
+}
+
+// A slider at 50, locked to marks every 25.
+Slider &LockedSliderIn(const Rig &rig) {
+  Slider &slider = SliderIn(rig, 50);
+  Expect(slider.SetTickMarkInterval(25).has_value());
+  Expect(slider.SetLocksToTickMarks(true).has_value());
+  return slider;
+}
+
+// Covers: slider-follow-ups R18, R34
+void TestAPressOnALockedSliderWaitsForTheAppAndGoesToAMark() {
+  Rig rig;
+  Slider &slider = LockedSliderIn(rig);
+  Values heard;
+  HearValues(slider, heard);
+
+  rig.Loop().Then([&] {
+    SendAlong(rig, worker_if::PointerKind::kPress, slider, 0.7);
+    Expect(heard.empty() && KnobWaits(rig, slider, 0.5, 0.75));
+  });
+  rig.Loop().Then([&] {
+    Expect(heard == Values{75});
+    Expect(KnobMoved(rig, slider, 0.5, 0.75));
+    SendAlong(rig, worker_if::PointerKind::kRelease, slider, 0.7);
+  });
+
+  rig.RunWithNothingRejected();
+}
+
+// Covers: slider-follow-ups R18, R34
+void TestAKeyOnALockedSliderWaitsForTheAppAndGoesToTheNextMark() {
+  Rig rig;
+  Slider &slider = LockedSliderIn(rig);
+
+  CheckRightWaitsForTheAppAndGivesSeventyFive(rig, slider);
 }
 
 // Covers: canvas-slider R2, R3
@@ -421,6 +465,8 @@ int main() {
   TestAPressAndDragOfASliderReachTheAppAndTheValueDrawnWaitsForIt();
   TestAKeyReachesTheAppAndTheValueDrawnWaitsForIt();
   TestABusyAppHearsAPressTheNewestDragAndTheRelease();
+  TestAPressOnALockedSliderWaitsForTheAppAndGoesToAMark();
+  TestAKeyOnALockedSliderWaitsForTheAppAndGoesToTheNextMark();
   TestASliderDisabledMidDragKeepsItsValue();
   TestTheFillEndsAtTheKnobsCenter();
   TestAVerticalSlidersFillEndsAtTheKnobsCenter();

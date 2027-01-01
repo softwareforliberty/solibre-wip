@@ -131,6 +131,12 @@ class SOLIBRE_TOOLKIT_EXPORT Slider final : public Widget {
   /// How thick the marks are.
   [[nodiscard]] std::expected<void, Error> SetTickMarkThickness(
       TickMarkThickness thickness);
+  /// Locks the knob to the tick marks, or unlocks it; off to begin with.
+  /// While locked, the values allowed are the marks', those the slider has no
+  /// room to show included, and the step decides nothing; with no marks the
+  /// lock is kept and does nothing. The value moves to the nearest allowed
+  /// one, and `OnChanged` doesn't run.
+  [[nodiscard]] std::expected<void, Error> SetLocksToTickMarks(bool locks);
   /// The value.
   [[nodiscard]] double Value() const;
   /// Sets what runs, on the thread of the event loop, once for each change the

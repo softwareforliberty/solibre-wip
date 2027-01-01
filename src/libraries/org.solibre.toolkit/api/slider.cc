@@ -312,6 +312,12 @@ std::expected<void, Error> Slider::SetTickMarkThickness(
   });
 }
 
+std::expected<void, Error> Slider::SetLocksToTickMarks(bool locks) {
+  detail::SliderModel next = state_->model;
+  next.SetLocked(locks);
+  return Keep(next);
+}
+
 void Slider::Point(const detail::PointerInput &input, bool vertical) {
   const double place = vertical ? input.y : input.x;
   const double length = vertical ? input.height : input.width;

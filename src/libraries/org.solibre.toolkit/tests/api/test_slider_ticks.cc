@@ -1,5 +1,5 @@
 // Covers: slider-follow-ups R1, R2, R4, R6, R9, R10, R11, R12, R13, R14, R16,
-// R19, R23, R27, R28, R29, R30, R32
+// R19, R23, R27, R28, R29, R30, R31, R32, R33, R34
 //
 // A slider's tick marks: the boxes of their line, and what the calls that set
 // them send over a fake platform.
@@ -733,9 +733,79 @@ void TestRemovingTheMarksCentersABarThatWasNot() {
   }
 }
 
+// Covers: slider-follow-ups R31, R33
+void TestLockingMovesTheValueToAMarkAndUnlockingLeavesIt() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  // No call of the app's runs the handler.
+  slider.OnChanged([](double /*value*/) { Expect(false); });
+  Expect(slider.SetStep(5).has_value());
+  Expect(slider.SetTickMarkInterval(25).has_value());
+
+  Expect(slider.SetLocksToTickMarks(true).has_value());
+  Expect(slider.Value() == 50);
+  Expect(slider.SetValue(30).has_value());
+  Expect(slider.Value() == 25);
+  Expect(slider.SetLocksToTickMarks(false).has_value());
+  Expect(slider.Value() == 25);
+}
+
+// Covers: slider-follow-ups R31
+void TestALockedSliderStopsAtAMarkThatIsLeftOut() {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 40);
+  Expect(slider.SetTickMarkPercentage(2).has_value());
+  Expect(slider.SetLocksToTickMarks(true).has_value());
+  std::size_t marks = 0;
+
+  InTurns(harness,
+          {[&] { marks = MarkCountOf(slider); },
+           [&] {
+             marks = MarkCountOf(slider);
+             Expect(slider.SetValue(42).has_value());
+           }},
+          {Messages(Heard(160))});
+
+  // Only every tenth percent has room to show, and 42 is still a stop.
+  Expect(marks == 11);
+  Expect(slider.Value() == 42);
+}
+
+// How many boxes and how many records a run sends for a slider with marks,
+// locked, that hears its length and then `events`, one a wait.
+std::pair<std::size_t, std::size_t> SentFor(
+    const std::vector<app::BoxPointer> &events) {
+  Harness harness;
+  Slider &slider = MakeSlider(harness, 0);
+  Expect(slider.SetTickMarks().has_value());
+  Expect(slider.SetLocksToTickMarks(true).has_value());
+  std::vector<solibre::toolkit::testing::Batch> later = {Messages(Heard(160))};
+  for (const app::BoxPointer &event : events) {
+    later.emplace_back(Messages(event));
+  }
+  Expect(harness.Run(later) == 1);
+  return {SentOf<app::NodeAdd>(harness.Platform()).size(),
+          SentOf<app::SetBox>(harness.Platform()).size()};
+}
+
+// Covers: slider-follow-ups R34
+void TestADragSendsFourSharesAndKeepsTheLine() {
+  const auto still = SentFor({});
+  const auto dragged = SentFor({Event(app::BoxPointerKind::kPress, 8),
+                                Event(app::BoxPointerKind::kDrag, 80),
+                                Event(app::BoxPointerKind::kDrag, 152)});
+
+  Expect(dragged.first == still.first);
+  // Two changes of the value, each the four shares of the track and knob.
+  Expect(dragged.second == still.second + 8);
+}
+
 }  // namespace
 
 int main() {
+  TestLockingMovesTheValueToAMarkAndUnlockingLeavesIt();
+  TestALockedSliderStopsAtAMarkThatIsLeftOut();
+  TestADragSendsFourSharesAndKeepsTheLine();
   TestEveryCombinationOfTheChoicesIsTakenAndDrawn();
   TestEachClosestDistanceShowsAsManyMarksAsHaveRoom();
   TestAChoiceSetBeforeTheMarksAreOnSendsNothingAndIsKept();
