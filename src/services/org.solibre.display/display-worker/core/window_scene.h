@@ -182,6 +182,12 @@ class WindowScene {
   /// next frame, which has the commit's tree, the last request winning.
   void RequestFocus(std::optional<NodeId> node);
 
+  /// The commit asked for a move of the focus inside a group: applied while
+  /// the next frame is made, so that frame shows it, with or without keyboard
+  /// focus. A request of the same commit comes after it
+  /// (controls-state-in-app-part-1 R12).
+  void MoveFocusWithin(const FocusMove &move);
+
   /// The commit asked that `list` scroll to `row` (files-app R38): applied in
   /// the next frame, after its layout, by the least distance that shows the
   /// row, or to its top when the row is higher than the list; a row at or
@@ -304,6 +310,8 @@ class WindowScene {
   void ApplyScrollRequests(std::int64_t now);
   /// Brings each scroll's asked-for node to its top (R12).
   void ApplyScrollToNodes(std::int64_t now);
+  /// Moves the focus as the commit asked, before the frame is resolved.
+  void ApplyFocusMoves(std::int64_t now);
   /// The tooltip's node under the pointer in `frame` at `now` (microseconds);
   /// says whether what shows changed.
   bool UpdateTooltip(const ResolvedFrame &frame, std::int64_t now);
@@ -546,6 +554,8 @@ class WindowScene {
   /// The focus request of the last commit not yet applied, whose node is empty
   /// for a clear, and the scrolls asked for, in order (files-app R37, R38).
   std::optional<std::optional<NodeId>> focus_request_;
+  /// The focus moves of the commits not yet applied, in order.
+  std::vector<FocusMove> focus_moves_;
   std::vector<std::pair<NodeId, std::uint32_t>> scroll_requests_;
   std::vector<FieldFocus> field_focus_;
   std::vector<protocol::app::TextPointer> text_pointers_;

@@ -1175,6 +1175,12 @@ Effects Interaction::ClearFocus(const ResolvedFrame &frame) {
   return effects;
 }
 
+Effects Interaction::MoveTo(NodeId node, const ResolvedFrame &frame) {
+  Effects effects;
+  MoveFocus(node, frame, effects);
+  return effects;
+}
+
 Effects Interaction::OnFocus(bool focused, const ResolvedFrame &frame) {
   Effects effects;
   keyboard_ = focused;

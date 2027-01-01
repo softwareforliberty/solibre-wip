@@ -1000,9 +1000,15 @@ void Worker::Present(const CommitResult &result) {
   Flush();
 }
 
-// Files-app R37, R38, R39: gives each window the focus request and the scrolls
-// of the commit, which it applies in its next frame.
+// Files-app R37, R38, R39 and controls-state-in-app-part-1 R12: gives each
+// window the focus moves, the focus request and the scrolls of the commit,
+// which it applies in its next frame.
 void Worker::AskScenes(const CommitResult &result) {
+  for (const FocusMove &move : result.moves) {
+    if (const auto found = shown_.find(move.window); found != shown_.end()) {
+      found->second.scene.MoveFocusWithin(move);
+    }
+  }
   for (const FocusRequest &request : result.focus) {
     if (const auto found = shown_.find(request.window); found != shown_.end()) {
       found->second.scene.RequestFocus(request.node);

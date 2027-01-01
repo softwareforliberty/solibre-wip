@@ -206,8 +206,8 @@ class Worker {
   void SendBoxPointers(WindowScene &scene);
   [[nodiscard]] protocol::app::KeepDrags KeepDragsOf(
       const protocol::app::BoxPointer &pointer) const;
-  /// Gives each window the focus request and the scrolls of a commit
-  /// (files-app R37, R38).
+  /// Gives each window the focus moves, the focus request and the scrolls of
+  /// a commit (files-app R37, R38; controls-state-in-app-part-1 R12).
   void AskScenes(const CommitResult &result);
   /// Tells the app each `box-sized` the scene's last layout made due.
   void SendBoxSizes(WindowScene &scene);

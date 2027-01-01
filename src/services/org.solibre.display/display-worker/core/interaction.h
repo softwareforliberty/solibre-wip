@@ -215,6 +215,12 @@ class Interaction {
   /// which also drops a request kept and spends the first focus.
   [[nodiscard]] Effects ClearFocus(const ResolvedFrame &frame);
 
+  /// A move inside a group gives `node` the focus, with or without keyboard
+  /// focus, and leaves a request kept as it is. The owner says whether the
+  /// move is due, as `frame` may not have the node yet
+  /// (controls-state-in-app-part-1 R12).
+  [[nodiscard]] Effects MoveTo(NodeId node, const ResolvedFrame &frame);
+
   /// A commit changed the tree: the hover, press, focus and key presses of a
   /// node that is gone, and the press, focus and key presses of one that is
   /// disabled, are dropped; a field disabled that had the focus is told

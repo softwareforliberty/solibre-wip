@@ -1212,6 +1212,29 @@ void WindowScene::RequestFocus(std::optional<NodeId> node) {
   stale_ = true;
 }
 
+void WindowScene::MoveFocusWithin(const FocusMove &move) {
+  focus_moves_.push_back(move);
+  stale_ = true;
+}
+
+// controls-state-in-app-part-1 R12: before the frame is resolved, so it shows
+// the move. The nodes are the committed tree's, as the frame last shown has
+// none the commit added.
+void WindowScene::ApplyFocusMoves(std::int64_t now) {
+  for (const FocusMove &move : std::exchange(focus_moves_, {})) {
+    const std::optional<NodeId> focus = interaction_.Focused();
+    if (!focus || !IsBelow(*tree_, *focus, move.within) ||
+        StateOf(*tree_, move.node) != NodeState::kEnabled) {
+      continue;
+    }
+    Effects effects = interaction_.MoveTo(move.node, shown_);
+    if (!move.reveal) {
+      effects.reveal.reset();
+    }
+    Apply(effects, now);
+  }
+}
+
 void WindowScene::ScrollToRow(NodeId list, std::uint32_t row) {
   std::erase_if(scroll_requests_,
                 [list](const auto &asked) { return asked.first == list; });
@@ -1354,6 +1377,7 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   UpdateScrollers(now, styling);
   ApplyScrollRequests(now);
   ApplyScrollToNodes(now);
+  ApplyFocusMoves(now);
   const StatesOf states = [this](NodeId node) {
     return interaction_.States(node);
   };
