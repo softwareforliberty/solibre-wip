@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-operations/places.h>
 
 namespace solibre::filechooser {
@@ -38,12 +39,13 @@ struct SidebarButton {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// The sidebar's buttons: the places, then the pinned folders, then the Trash
-/// when `with_trash`. A pin that isn't valid UTF-8 or isn't below the home
-/// folder is left out.
+/// The sidebar's buttons for a window of `reach`: at the whole extent
+/// `Computer` (`/`) first, then the places, then the pinned folders, then the
+/// Trash when the reach shows it. A pin that isn't valid UTF-8 is left out,
+/// and at the home extent so is a pin that isn't below the home folder.
 [[nodiscard]] std::vector<SidebarButton> SidebarButtons(
     const fileoperations::Places &places, const std::vector<std::string> &pins,
-    bool with_trash);
+    Reach reach);
 
 }  // namespace solibre::filechooser
 

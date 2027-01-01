@@ -11,13 +11,19 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-chooser/sidebar.h>
+#include "../support/fakes.h"
 
 namespace {
 
+using solibre::filechooser::Extent;
 using solibre::filechooser::PlaceName;
+using solibre::filechooser::Reach;
 using solibre::filechooser::SidebarButton;
 using solibre::filechooser::SidebarButtons;
+using solibre::filechooser::testing::kChooser;
+using solibre::filechooser::testing::kFiles;
 using solibre::fileoperations::kPlaces;
 using solibre::fileoperations::PlacesOf;
 using solibre::testing::Expect;
@@ -39,7 +45,7 @@ void TestThePlacesAreNamedLikeTheirFolders() {
 
 void TestTheSidebarIsThePlacesWithTheirNamesAndTheirRole() {
   const std::vector<SidebarButton> buttons =
-      SidebarButtons(PlacesOf(kHome), {}, false);
+      SidebarButtons(PlacesOf(kHome), {}, kChooser);
 
   Expect(buttons.size() == kPlaces);
   Expect(buttons.at(0).label == "Home");
@@ -51,7 +57,7 @@ void TestTheSidebarIsThePlacesWithTheirNamesAndTheirRole() {
 
 void TestPinnedFoldersFollowThePlacesByTheirDisplayNames() {
   const std::vector<SidebarButton> buttons = SidebarButtons(
-      PlacesOf(kHome), Pins{kHome + "/work", kHome + "/a/deep"}, false);
+      PlacesOf(kHome), Pins{kHome + "/work", kHome + "/a/deep"}, kChooser);
 
   Expect(buttons.size() == kPlaces + 2);
   Expect(buttons.at(kPlaces).label == "work");
@@ -65,7 +71,7 @@ void TestAPinThatIsNotValidUtf8OrNotBelowTheHomeFolderIsLeftOut() {
       SidebarButtons(PlacesOf(kHome),
                      Pins{kHome + "/bad\xFF", "/elsewhere/dir", kHome,
                           "/users/userx/a", kHome + "/ok"},
-                     false);
+                     kChooser);
 
   Expect(buttons.size() == kPlaces + 1);
   Expect(buttons.at(kPlaces).folder == kHome + "/ok");
@@ -75,7 +81,7 @@ void TestAPinnedFoldersLongNameIsCutLikeATitle() {
   const std::string name(200, 'n');
 
   const std::vector<SidebarButton> buttons =
-      SidebarButtons(PlacesOf(kHome), Pins{kHome + "/" + name}, false);
+      SidebarButtons(PlacesOf(kHome), Pins{kHome + "/" + name}, kChooser);
 
   Expect(buttons.at(kPlaces).label ==
          std::string(kKeptBytes, 'n') + "\xE2\x80\xA6");
@@ -83,12 +89,54 @@ void TestAPinnedFoldersLongNameIsCutLikeATitle() {
 
 void TestTheTrashPlaceIsLastWhenAskedWithItsRole() {
   const std::vector<SidebarButton> buttons =
-      SidebarButtons(PlacesOf(kHome), Pins{kHome + "/work"}, true);
+      SidebarButtons(PlacesOf(kHome), Pins{kHome + "/work"}, kFiles);
 
   Expect(buttons.size() == kPlaces + 2);
   Expect(buttons.back().label == "Trash");
   Expect(buttons.back().folder == kTrash + "/items");
   Expect(buttons.back().role == SidebarButton::Role::kTrash);
+}
+
+// Covers: files-whole-filesystem R4, R8: at the whole extent Computer comes
+// first, and every printable pin is shown; at the home extent a pin outside
+// the home folder is left out. The Trash comes with its reach at both.
+void TestTheWholeExtentHasComputerFirstAndEveryPrintablePin() {
+  const Reach whole{.extent = Extent::kWhole, .with_trash = true};
+  const std::string root(1, '/');
+  const Pins pins{"/system", kHome + "/work", kHome + "/bad\xFF"};
+
+  const std::vector<SidebarButton> buttons =
+      SidebarButtons(PlacesOf(kHome), pins, whole);
+
+  Expect(buttons.size() == 1 + kPlaces + 2 + 1);
+  Expect(buttons.at(0).label == "Computer");
+  Expect(buttons.at(0).folder == root);
+  Expect(buttons.at(0).role == SidebarButton::Role::kPlace);
+  Expect(buttons.at(1).label == "Home");
+  Expect(buttons.at(1 + kPlaces).folder == "/system");
+  Expect(buttons.at(1 + kPlaces).label == "system");
+  Expect(buttons.at(1 + kPlaces).role == SidebarButton::Role::kPinned);
+  Expect(buttons.at(1 + kPlaces + 1).folder == kHome + "/work");
+  Expect(buttons.back().role == SidebarButton::Role::kTrash);
+}
+
+void TestTheHomeExtentHasNoComputerAndOnlyPinsBelowHome() {
+  const std::vector<SidebarButton> buttons =
+      SidebarButtons(PlacesOf(kHome), Pins{"/system", kHome + "/work"}, kFiles);
+
+  Expect(buttons.size() == kPlaces + 1 + 1);
+  Expect(buttons.at(0).label == "Home");
+  Expect(buttons.at(kPlaces).folder == kHome + "/work");
+}
+
+void TestTheWholeExtentWithoutTheTrashHasNoTrashButton() {
+  const Reach whole{.extent = Extent::kWhole, .with_trash = false};
+
+  const std::vector<SidebarButton> buttons =
+      SidebarButtons(PlacesOf(kHome), {}, whole);
+
+  Expect(buttons.size() == 1 + kPlaces);
+  Expect(buttons.back().role != SidebarButton::Role::kTrash);
 }
 
 }  // namespace
@@ -100,5 +148,8 @@ int main() {
   TestAPinThatIsNotValidUtf8OrNotBelowTheHomeFolderIsLeftOut();
   TestAPinnedFoldersLongNameIsCutLikeATitle();
   TestTheTrashPlaceIsLastWhenAskedWithItsRole();
+  TestTheWholeExtentHasComputerFirstAndEveryPrintablePin();
+  TestTheHomeExtentHasNoComputerAndOnlyPinsBelowHome();
+  TestTheWholeExtentWithoutTheTrashHasNoTrashButton();
   return check_status();
 }

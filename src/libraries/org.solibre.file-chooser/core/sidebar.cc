@@ -1,3 +1,4 @@
+#include <solibre/file-chooser/reach.h>
 #include <solibre/file-chooser/sidebar.h>
 
 #include <array>
@@ -26,24 +27,30 @@ std::string PlaceName(std::size_t place) {
 
 std::vector<SidebarButton> SidebarButtons(const fileoperations::Places &places,
                                           const std::vector<std::string> &pins,
-                                          bool with_trash) {
+                                          Reach reach) {
   std::vector<SidebarButton> buttons;
   buttons.reserve(fileoperations::kPlaces);
+  const bool whole = reach.extent == Extent::kWhole;
+  if (whole) {
+    buttons.push_back({.label = std::string(kComputerName),
+                       .folder = std::string(1, '/'),
+                       .role = SidebarButton::Role::kPlace});
+  }
   for (std::size_t place = 0; place < fileoperations::kPlaces; ++place) {
     buttons.push_back({.label = PlaceName(place),
                        .folder = fileoperations::PlacePath(places, place),
                        .role = SidebarButton::Role::kPlace});
   }
   for (const std::string &pin : pins) {
-    if (fileoperations::Below(pin, places.home) &&
-        fileoperations::Printable(pin) == pin) {
+    const bool reached = whole || fileoperations::Below(pin, places.home);
+    if (reached && fileoperations::Printable(pin) == pin) {
       buttons.push_back(
           {.label = fileoperations::DisplayName(fileoperations::BaseName(pin)),
            .folder = pin,
            .role = SidebarButton::Role::kPinned});
     }
   }
-  if (with_trash) {
+  if (reach.with_trash) {
     buttons.push_back({.label = "Trash",
                        .folder = fileoperations::TrashItems(places),
                        .role = SidebarButton::Role::kTrash});

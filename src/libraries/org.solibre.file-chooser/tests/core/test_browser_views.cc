@@ -583,6 +583,21 @@ void TestTheSidebarHasNoTrashWithoutTheTrashReach() {
   Expect(buttons.at(7).label == "docs");
 }
 
+// Covers: files-whole-filesystem R4, R8: a whole window's sidebar starts with
+// Computer, and shows a pin outside the home folder.
+void TestTheWholeWindowsSidebarHasComputerAndEveryPin() {
+  Tree tree;
+  Browser browser(PlacesOf(kHome), tree, tree.selection,
+                  {.extent = Extent::kWhole, .with_trash = true});
+  browser.SetPins({"/system"});
+
+  const std::vector<SidebarButton> buttons = browser.Sidebar();
+
+  Expect(buttons.size() == 1 + 7 + 1 + 1);
+  Expect(buttons.at(0).label == "Computer");
+  Expect(buttons.at(8).folder == "/system");
+}
+
 // Covers: file-libraries R6: the Trash folder's own entry, `trash` in
 // `~/library`, is not a row without the Trash reach.
 void TestTheTrashFoldersEntryIsLeftOutOfItsParentWithoutTheTrash() {
@@ -671,6 +686,7 @@ int main() {
   TestLeaveDoesNothingToAWindowOutsideTheFolder();
   TestTheSidebarHasThePlacesThePinsAndTheTrashWithTheTrashReach();
   TestTheSidebarHasNoTrashWithoutTheTrashReach();
+  TestTheWholeWindowsSidebarHasComputerAndEveryPin();
   TestTheTrashFoldersEntryIsLeftOutOfItsParentWithoutTheTrash();
   TestAWindowWithoutTheTrashRefusesEveryPathAtOrBelowTheTrash();
   TestAPinnedFolderIsShownByShowFolder();
