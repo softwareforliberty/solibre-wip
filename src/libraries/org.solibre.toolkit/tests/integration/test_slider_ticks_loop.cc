@@ -320,22 +320,29 @@ void CheckPressesPastTheBox(Rig &rig, Slider &slider, bool vertical) {
   rig.Loop().Then([&slider] { Expect(std::abs(slider.Value() - 90) < 1.5); });
 }
 
-// The marks across a slider at 50, marked every 10 percent, at its own
-// thickness or at `thickness`. Where that is thinner than the marks reach,
-// presses past its box too.
-Reach MarksAcross(Orientation orientation, TickMarkBar bar,
-                  std::optional<int> thickness) {
-  const bool vertical = orientation == Orientation::kVertical;
-  Rig rig;
+// A slider at 50 in the rig, marked every 10 percent, at its own thickness or
+// at `thickness`, which the next commit shows.
+Slider &MarkedSliderIn(Rig &rig, Orientation orientation, TickMarkBar bar,
+                       std::optional<int> thickness) {
   Slider &slider = SliderIn(rig, 50, orientation);
   if (thickness) {
-    Expect((vertical ? slider.SetWidth(Length::Units(*thickness))
-                     : slider.SetHeight(Length::Units(*thickness)))
+    Expect((orientation == Orientation::kVertical
+                ? slider.SetWidth(Length::Units(*thickness))
+                : slider.SetHeight(Length::Units(*thickness)))
                .has_value());
   }
   Expect(slider.SetTickMarkBar(bar).has_value());
   Expect(slider.SetTickMarks().has_value());
   CommitAgain(rig, slider);
+  return slider;
+}
+
+// The marks across such a slider.
+Reach MarksAcross(Orientation orientation, TickMarkBar bar,
+                  std::optional<int> thickness) {
+  const bool vertical = orientation == Orientation::kVertical;
+  Rig rig;
+  const Slider &slider = MarkedSliderIn(rig, orientation, bar, thickness);
 
   Reach reach;
   rig.Loop().Then([&] {
@@ -344,16 +351,13 @@ Reach MarksAcross(Orientation orientation, TickMarkBar bar,
     const double across = vertical ? box.width : box.height;
     Expect(!thickness || across == *thickness);
   });
-  if (thickness == 24) {
-    CheckPressesPastTheBox(rig, slider, vertical);
-  }
 
   rig.RunWithNothingRejected();
   return reach;
 }
 
-// Covers: slider-follow-ups R13, R16
-void TestAnotherThicknessKeepsTheMarksAndAPressPastTheBoxDoesNothing() {
+// Covers: slider-follow-ups R13
+void TestAnotherThicknessKeepsTheMarks() {
   for (const Orientation orientation :
        {Orientation::kHorizontal, Orientation::kVertical}) {
     for (const auto bar : {TickMarkBar::kCentered, TickMarkBar::kNotCentered}) {
@@ -365,10 +369,27 @@ void TestAnotherThicknessKeepsTheMarksAndAPressPastTheBoxDoesNothing() {
   }
 }
 
+// Covers: slider-follow-ups R16
+void TestAPressOnAMarkPastTheBoxDoesNothing() {
+  // Thinner than the marks reach, whichever way the bar is.
+  constexpr int kThin = 24;
+  for (const Orientation orientation :
+       {Orientation::kHorizontal, Orientation::kVertical}) {
+    for (const auto bar : {TickMarkBar::kCentered, TickMarkBar::kNotCentered}) {
+      Rig rig;
+      Slider &slider = MarkedSliderIn(rig, orientation, bar, kThin);
+      CheckPressesPastTheBox(rig, slider,
+                             orientation == Orientation::kVertical);
+      rig.RunWithNothingRejected();
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
-  TestAnotherThicknessKeepsTheMarksAndAPressPastTheBoxDoesNothing();
+  TestAnotherThicknessKeepsTheMarks();
+  TestAPressOnAMarkPastTheBoxDoesNothing();
   TestAPressOnTheKnobAMarkAndTheSpaceRoundIt();
   TestEachMarkIsWithinADevicePixelOfTheKnobAtItsValue();
   TestAResizeMovesTheMarksWithTheTrackInOneFrame();
