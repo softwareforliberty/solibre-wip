@@ -475,6 +475,6 @@ window.
 | 2026-12-31 | Stepper | `SetFirstFocus(bool)` added | The demo's stepper must not take the window's first focus (toolkit-showcase R31) |
 | 2027-01-01 | Number field, Number field model | Renamed from the stepper, with its class, files and demo section | The user's decision (spec change log) |
 | 2027-01-01 | Decimals | A number too large becomes one more than the largest count, not that count | The number field took a value beyond a limit of 1,000,000,000 at 6 places for the limit |
-| 2027-01-01 | Input dialog | `check` is a `std::function`, not an optional one | An engaged optional holding an empty function was called, which ends a build without exceptions |
+| 2027-01-01 | Input dialog | `check` is a `std::function`, not an optional one | An engaged optional holding an empty function was called, which ends a build without exceptions. This differs from ADR 0023's optional, as the toolkit already takes an empty function for none (`List::SetTypeAhead`, `PointerArea::OnPointer`) |
 | 2027-01-01 | Turn's changes | A node that leaves unsent takes back what it added to the turn's count, and nothing once that transaction has gone | Rebuilt content filled the turn; taking back after a transaction had gone wrapped the count and froze every window's edits |
 | 2027-01-01 | Turn's changes | A node the worker was told of takes back too, and a turn that sends nothing starts the count again | Changes never sent stayed counted: for ever after a window made and closed with nothing else sent |

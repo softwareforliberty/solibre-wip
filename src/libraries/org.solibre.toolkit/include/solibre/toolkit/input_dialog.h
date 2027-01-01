@@ -28,9 +28,9 @@ struct InputDialogOptions {
   std::optional<std::string> placeholder = std::nullopt;
   /// The most code points the field holds, 1 to 1,024, or `TextField`'s own.
   std::optional<int> max_length = std::nullopt;
-  /// Says whether a text is acceptable, or none for every text. It runs for
-  /// the starting text and after each edit, and while it says no, the default
-  /// button is disabled and Enter answers nothing.
+  /// Says whether a text is acceptable, or an empty function for every text.
+  /// It runs for the starting text and after each edit, and while it says no,
+  /// the default button is disabled and Enter answers nothing.
   std::function<bool(const std::string &text)> check = nullptr;
   /// The default button's text, 1 to 64 bytes.
   std::string ok = "OK";

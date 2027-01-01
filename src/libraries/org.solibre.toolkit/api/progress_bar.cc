@@ -64,11 +64,13 @@ struct ProgressBar::State {
                                     : "");
   }
 
-  // Shows the value that took the place of one, when `had`, or of none: its
-  // percentage, and `bar` stopped or started when it gained or lost a value.
-  [[nodiscard]] std::expected<void, Error> Show(Box &bar, bool had) {
+  // Applies the value that took the place of one, when `had_value`, or of none:
+  // its percentage, and `bar` stopped or started when it gained or lost a
+  // value.
+  [[nodiscard]] std::expected<void, Error> ApplyValue(Box &bar,
+                                                      bool had_value) {
     const auto written = WritePercentage();
-    if (!written || had == value.has_value()) {
+    if (!written || had_value == value.has_value()) {
       return written;
     }
     return value ? bar.StopAnimation(Property::kOffset)
@@ -147,14 +149,14 @@ std::expected<void, Error> ProgressBar::SetValue(std::optional<double> value) {
     return shared;
   }
   const std::optional<double> before = std::exchange(state_->value, value);
-  auto shown = state_->Show(*bar_, before.has_value());
-  if (!shown) {
+  auto applied = state_->ApplyValue(*bar_, before.has_value());
+  if (!applied) {
     // Putting back what was just changed takes no room, as it is already due.
     state_->value = before;
     Ignore(state_->WritePercentage());
     Ignore(detail::edit::SetGrowShares(held));
   }
-  return shown;
+  return applied;
 }
 
 std::optional<double> ProgressBar::Value() const { return state_->value; }
